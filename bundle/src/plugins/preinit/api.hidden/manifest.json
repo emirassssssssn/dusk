@@ -1,11 +1,22 @@
 {
-  "id": "valenced.api.hidden",
+  "id": "duskcord.api.hidden",
   "name": "Developer Mode",
-  "description": "Exposes internal Valenced APIs for debugging.",
+  "description": "Exposes internal Duskcord APIs for debugging.",
   "author": {
     "name": "Valenced",
-    "links": [{ "url": "https://discord.com/invite/dtBTQHYSx4", "title": "Support Server" }]
+    "links": [
+      { "url": "https://github.com/Valenced/valenced", "title": "Source" }
+    ]
   },
+  "contributors": [
+    {
+      "name": "emirassn",
+      "id": "1237835085206650953",
+      "links": [
+        { "url": "https://discord.gg/D6HCcNKWEB", "title": "Support Server" }
+      ]
+    }
+  ],
   "icon": "WrenchIcon",
   "enabledByDefault": "dev"
 }

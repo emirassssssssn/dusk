@@ -1,0 +1,251 @@
+package app.duskcord.xposed.network.engine
+
+import java.io.IOException
+import java.io.InputStream
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * An HTTP proxy for the app's own connections, inside its own process.
+ *
+ * Networking libraries with native sockets of their own are out of reach for hooks on Java's, but all of them can be told
+ * to use a proxy. The app's TLS connections then come through here and leave through sockets that the engine can adjust.
+ * Apart from how the ClientHello is sent (see [Dialer]), everything is passed on as it is, and nothing can be decrypted.
+ */
+internal class LocalProxy(
+    private val engine: NetworkEngine,
+    private val dialer: Dialer,
+    private val workers: Workers,
+    /** Whether the connection from a port on the device to the proxy comes from the app. Others have no business here. */
+    private val isOwnConnection: (port: Int, proxyPort: Int) -> Boolean,
+) : AutoCloseable {
+    private var server: ServerSocket? = null
+    private var acceptor: Thread? = null
+    private val turnedAway = AtomicInteger()
+
+    /** Connections that didn't come from the app, as far as the proxy could tell. */
+    val refused: Int get() = turnedAway.get()
+
+    /** Where the proxy listens, on [HOST]. Null before [start]. */
+    @get:Synchronized
+    val port: Int? get() = server?.localPort
+
+    /** Starts the proxy, unless it already runs. */
+    @Synchronized
+    @Throws(IOException::class)
+    fun start() {
+        if (server != null) return
+        val server = ServerSocket(0, BACKLOG, InetAddress.getByName(HOST))
+        try {
+            // Better no proxy than one that turns the app away.
+            if (!recognizesApp(server)) throw IOException("Can't tell the app's connections from others")
+        } catch (e: IOException) {
+            server.close()
+            throw e
+        }
+        this.server = server
+        acceptor = acceptorFor(server)
+    }
+
+    private fun acceptorFor(server: ServerSocket) = Thread({ accept(server) }, "duskcord-net-proxy").apply {
+        isDaemon = true
+        start()
+    }
+
+    /**
+     * Accepts connections again if that ended for a reason that nobody thought of. The app can't reach anything without
+     * it, as it keeps connecting to the proxy.
+     *
+     * @return Whether it had ended.
+     */
+    @Synchronized
+    fun revive(): Boolean {
+        val server = server ?: return false
+        if (server.isClosed || acceptor?.isAlive != false) return false
+        acceptor = acceptorFor(server)
+        return true
+    }
+
+    /** Connects to the proxy from here. The system doesn't allow that on the main thread, not even within the device. */
+    private fun recognizesApp(server: ServerSocket): Boolean {
+        val check = workers.submit {
+            OwnSocket().use { own ->
+                own.connect(InetSocketAddress(HOST, server.localPort), CHECK_TIMEOUT_MS)
+                server.soTimeout = CHECK_TIMEOUT_MS
+                server.accept().use { it.port == own.localPort && isOwnConnection(it.port, it.localPort) }
+            }
+        }
+        return try {
+            check.get(2L * CHECK_TIMEOUT_MS, TimeUnit.MILLISECONDS).also { server.soTimeout = 0 }
+        } catch (e: ExecutionException) {
+            throw IOException(e.cause)
+        } catch (e: TimeoutException) {
+            throw IOException(e)
+        }
+    }
+
+    /** Stops accepting connections. Open ones end when either side closes them. */
+    @Synchronized
+    override fun close() {
+        server?.close()
+        server = null
+        // The system keeps the port open until nobody waits for connections on it anymore.
+        acceptor?.join(CHECK_TIMEOUT_MS.toLong())
+        acceptor = null
+    }
+
+    /** Nothing but [close] may end this: the app would wait for connections that nobody accepts. */
+    private fun accept(server: ServerSocket) {
+        while (!server.isClosed) {
+            try {
+                val client = server.accept()
+                try {
+                    workers.submit { client.use(::serveOwn) }
+                } catch (e: Throwable) {
+                    runCatching { client.close() }
+                    // The engine was stopped, and with it everything that could serve a connection. The app has to
+                    // hear that right away.
+                    if (e is RejectedExecutionException) return server.close()
+                    // No threads left, most likely. The system throws an error then.
+                    pause()
+                }
+            } catch (_: Throwable) {
+                // Out of file descriptors, most likely. That has to pass first.
+                if (!server.isClosed) pause()
+            }
+        }
+    }
+
+    private fun pause() = try {
+        Thread.sleep(PAUSE_MS)
+    } catch (_: InterruptedException) {
+        // Nobody has a reason for that, apart from the end of the process.
+    }
+
+    private fun serveOwn(client: Socket) {
+        if (isOwnConnection(client.port, client.localPort)) serve(client) else turnedAway.incrementAndGet()
+    }
+
+    private fun serve(client: Socket) {
+        client.tcpNoDelay = true
+        client.soTimeout = REQUEST_TIMEOUT_MS
+        val input = client.getInputStream().buffered()
+        val (host, port) = readTarget(input) ?: return client.answer("400 Bad Request")
+
+        engine.awaitReady()
+        val server = try {
+            dialer.connect(host, port)
+        } catch (_: IOException) {
+            return client.answer("502 Bad Gateway")
+        }
+        client.answer("200 Connection established")
+
+        val answered = try {
+            dialer.exchange(host, server, readStart(input))
+        } catch (e: Throwable) {
+            server.socket.close()
+            throw e
+        } ?: return client.reset()
+        answered.socket.use {
+            client.getOutputStream().write(answered.bytes)
+            relay(client, input, it)
+        }
+    }
+
+    /** Reads an HTTP CONNECT request. Returns null if it's anything else. */
+    private fun readTarget(input: InputStream): Pair<String, Int>? {
+        val request = input.readLine().split(' ')
+        var lines = 0
+        while (input.readLine().isNotEmpty()) if (++lines > MAX_HEADERS) return null
+
+        if (request.size != 3 || request[0] != "CONNECT") return null
+        val host = request[1].substringBeforeLast(':').removeSurrounding("[", "]")
+        val port = request[1].substringAfterLast(':').toIntOrNull()?.takeIf { it in 1..0xffff } ?: return null
+        return if (host.isEmpty()) null else host to port
+    }
+
+    private fun Socket.answer(status: String) = getOutputStream().write("HTTP/1.1 $status\r\n\r\n".toByteArray())
+
+    /** Lets the app see a broken connection, rather than one that ended normally. */
+    private fun Socket.reset() = setSoLinger(true, 0)
+
+    /** Reads what the app sends first. If that's a ClientHello, it's all of it. */
+    private fun readStart(input: InputStream): ByteArray {
+        val buffer = ByteArray(MAX_RECORD)
+        var size = 0
+        do {
+            val count = input.read(buffer, size, buffer.size - size)
+            if (count < 0) break
+            size += count
+            val expected = when {
+                buffer[0] != CONTENT_TYPE_HANDSHAKE -> 0
+                size < RECORD_HEADER -> RECORD_HEADER
+                else -> RECORD_HEADER + ((buffer[3].toInt() and 0xff shl 8) or (buffer[4].toInt() and 0xff))
+            }
+        } while (size < expected.coerceAtMost(buffer.size))
+        return buffer.copyOf(size)
+    }
+
+    /** Passes everything on in both directions until one side is done. */
+    private fun relay(client: Socket, input: InputStream, server: Socket) {
+        client.soTimeout = 0
+        val uploaded = CountDownLatch(1)
+        val downloaded = CountDownLatch(1)
+        workers.submit {
+            try {
+                pump(input, server)
+                downloaded.await(LINGER_MS, TimeUnit.MILLISECONDS)
+            } catch (_: IOException) {
+                // The other direction notices too, as the connection is closed now.
+            } finally {
+                server.close()
+                uploaded.countDown()
+            }
+        }
+        try {
+            pump(server.getInputStream(), client)
+            downloaded.countDown()
+            uploaded.await(LINGER_MS, TimeUnit.MILLISECONDS)
+        } catch (_: IOException) {
+            runCatching { client.reset() }
+        } finally {
+            downloaded.countDown()
+        }
+    }
+
+    private fun pump(from: InputStream, to: Socket) {
+        val out = to.getOutputStream()
+        val buffer = ByteArray(BUFFER)
+        while (true) {
+            val size = from.read(buffer)
+            if (size < 0) break
+            out.write(buffer, 0, size)
+        }
+        to.shutdownOutput()
+    }
+
+    companion object {
+        const val HOST = "127.0.0.1"
+
+        private const val CONTENT_TYPE_HANDSHAKE: Byte = 0x16
+        private const val BACKLOG = 64
+        private const val MAX_HEADERS = 64
+        private const val RECORD_HEADER = 5
+        private const val MAX_RECORD = RECORD_HEADER + (1 shl 14)
+        private const val BUFFER = 16 * 1024
+        private const val CHECK_TIMEOUT_MS = 1_000
+        private const val REQUEST_TIMEOUT_MS = 30_000
+        private const val PAUSE_MS = 100L
+
+        /** How long one direction may go on after the other one ended. */
+        private const val LINGER_MS = 10_000L
+    }
+}

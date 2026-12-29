@@ -1,4 +1,4 @@
-import { ReactNavigationNative } from '@valenced/externals/react-navigation'
-import { unproxify } from '@valenced/utils/proxy'
+import { ReactNavigationNative } from '@duskcord/externals/react-navigation'
+import { unproxify } from '@duskcord/utils/proxy'
 
 module.exports = unproxify(ReactNavigationNative)

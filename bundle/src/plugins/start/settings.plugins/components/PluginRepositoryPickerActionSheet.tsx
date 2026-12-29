@@ -1,10 +1,12 @@
-import { SheetHeader } from '@valenced/components'
-import { ActionSheetActionCreators } from '@valenced/discord/actions'
-import { Design } from '@valenced/discord/design'
-import { ReactNativeSafeAreaContext } from '@valenced/externals/react-native-safe-area-context'
-import { listRepos } from '@valenced/plugins/_/repositories'
+import { SheetHeader } from '@duskcord/components'
+import { ActionSheetActionCreators } from '@duskcord/discord/actions'
+import { Design } from '@duskcord/discord/design'
+import { ReactNativeSafeAreaContext } from '@duskcord/externals/react-native-safe-area-context'
+import { listRepos } from '@duskcord/plugins/_/repositories'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
+import { translatePlugin } from '~/plugins/messages'
+import { t } from '../messages'
 import { showErrorToast } from '../utils/alerts'
 import { findRepoListing } from '../utils/repos'
 import { messageOf } from '../utils/strings'
@@ -95,7 +97,7 @@ export default function PluginRepositoryPickerActionSheet({
         <BottomSheet
             header={
                 <SheetHeader
-                    title="Select repository"
+                    title={t.selectRepository}
                     action={
                         <RefreshButton
                             loading={loading}
@@ -108,7 +110,7 @@ export default function PluginRepositoryPickerActionSheet({
             <View style={[styles_.body, { paddingBottom: 16 + bottom }]}>
                 {offers?.length ? (
                     <RepositoryRadioGroup
-                        title={`Repositories serving ${name}`}
+                        title={t.repositoriesServing(translatePlugin(name))}
                         repos={offers}
                         value={selected}
                         onChange={url => {
@@ -129,8 +131,8 @@ export default function PluginRepositoryPickerActionSheet({
                     offers && (
                         <TableRowGroup>
                             <TableRow
-                                label="No repositories serve this plugin"
-                                subLabel="Add a repository that serves it, or refresh to check again."
+                                label={t.noRepositoriesServe}
+                                subLabel={t.noRepositoriesServeDescription}
                             />
                         </TableRowGroup>
                     )
@@ -152,7 +154,7 @@ export function openPluginRepositoryPickerActionSheet(
 ) {
     ActionSheetActionCreators.openLazy(
         Promise.resolve({ default: PluginRepositoryPickerActionSheet }),
-        'VALENCED_PLUGIN_REPOSITORY_PICKER',
+        'DUSKCORD_PLUGIN_REPOSITORY_PICKER',
         props,
         'stack',
     )

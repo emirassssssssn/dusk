@@ -1,11 +1,11 @@
-import { lookupModule } from '@valenced/modules/finders'
+import { lookupModule } from '@duskcord/modules/finders'
 import {
     withDependencies,
     withName,
     withProps,
-} from '@valenced/modules/finders/filters'
+} from '@duskcord/modules/finders/filters'
 import { ImportTrackerModuleId } from './patches/import-tracker'
-import type { Metro } from '@valenced/modules/types'
+import type { Metro } from '@duskcord/modules/types'
 import type { DiscordModules } from './types'
 
 const [, _asyncToGeneratorModuleId] = lookupModule(
@@ -24,3 +24,4 @@ export const [AppStartPerformance] = lookupModule(
 AppStartPerformance.mark('👊', 'Pre-init')
 
 import './patches/flux'
+import './patches/text-variants'

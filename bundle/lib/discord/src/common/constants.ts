@@ -1,6 +1,6 @@
-import { lookupModule } from '@valenced/modules/finders'
-import { withDependencies, withProps } from '@valenced/modules/finders/filters'
-import type { DiscordModules } from '@valenced/discord/types'
+import { lookupModule } from '@duskcord/modules/finders'
+import { withDependencies, withProps } from '@duskcord/modules/finders/filters'
+import type { DiscordModules } from '@duskcord/discord/types'
 
 const { partial, relative } = withDependencies
 
@@ -14,5 +14,5 @@ export const [Constants, ConstantsModuleId] = lookupModule(
                 ]),
             ),
         )
-        .keyAs('valenced.discord.common.Constants'),
+        .keyAs('duskcord.discord.common.Constants'),
 )

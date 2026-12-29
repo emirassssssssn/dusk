@@ -1,16 +1,17 @@
-import TableRowAssetIcon from '@valenced/components/TableRowAssetIcon'
-import { getBridgeInfo } from '@valenced/modules/native'
+import TableRowAssetIcon from '@duskcord/components/TableRowAssetIcon'
+import { getBridgeInfo } from '@duskcord/modules/native'
 import { Setting } from '../constants'
+import { t } from '../messages'
 import { CopyableSetting } from './shared'
-import type { SettingsItem } from '@valenced/discord/modules/settings'
+import type { SettingsItem } from '@duskcord/discord/modules/settings'
 
 const bridgeInfo = getBridgeInfo()
 
 const LoaderVersionSetting: SettingsItem = CopyableSetting(
     {
-        parent: Setting.Valenced,
+        parent: Setting.Duskcord,
         IconComponent: () => <TableRowAssetIcon name="SendMessageIcon" />,
-        useTitle: () => 'Loader',
+        useTitle: () => t.loader,
         usePredicate: () => Boolean(bridgeInfo),
     },
     () => `${bridgeInfo!.name} (${bridgeInfo!.version})`,

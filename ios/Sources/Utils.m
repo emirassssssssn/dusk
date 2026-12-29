@@ -8,19 +8,19 @@
 #import <dlfcn.h>
 #import <sys/utsname.h>
 
-NSURL *getValencedDirectory(void) {
+NSURL *getDuskcordDirectory(void) {
     NSFileManager *fm = [NSFileManager defaultManager];
     NSURL *docs = [[fm URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask] lastObject];
-    NSURL *valenced = [docs URLByAppendingPathComponent:@"valenced"];
-    if (![fm fileExistsAtPath:valenced.path]) {
-        [fm createDirectoryAtURL:valenced withIntermediateDirectories:YES attributes:nil error:nil];
+    NSURL *duskcord = [docs URLByAppendingPathComponent:@"duskcord"];
+    if (![fm fileExistsAtPath:duskcord.path]) {
+        [fm createDirectoryAtURL:duskcord withIntermediateDirectories:YES attributes:nil error:nil];
     }
-    return valenced;
+    return duskcord;
 }
 
-NSData *ValencedEmbeddedSection(const char *name) {
+NSData *DuskcordEmbeddedSection(const char *name) {
     Dl_info info;
-    if (!dladdr((void *)&ValencedEmbeddedSection, &info) || !info.dli_fbase) return nil;
+    if (!dladdr((void *)&DuskcordEmbeddedSection, &info) || !info.dli_fbase) return nil;
     unsigned long size = 0;
     uint8_t *p = getsectiondata((const struct mach_header_64 *)info.dli_fbase,
                                 "__DATA", name, &size);
@@ -112,7 +112,7 @@ static UIViewController *topPresentableViewController(UIViewController *start) {
 
 static void presentRecoveryAlert(UIViewController *presenter) {
     UIAlertController *alert =
-        [UIAlertController alertControllerWithTitle:@"Valenced Recovery Options"
+        [UIAlertController alertControllerWithTitle:@"Duskcord Recovery Options"
                                             message:nil
                                      preferredStyle:UIAlertControllerStyleActionSheet];
 
@@ -122,8 +122,8 @@ static void presentRecoveryAlert(UIViewController *presenter) {
 
     [alert addAction:[UIAlertAction actionWithTitle:@"Enter Recovery Mode" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
 
-        BridgeHandler getConstants = bridgeHandlers()[@"valenced.plugins.getConstants"];
-        BridgeHandler setSlot = bridgeHandlers()[@"valenced.plugins.states.setActiveSlot"];
+        BridgeHandler getConstants = bridgeHandlers()[@"duskcord.plugins.getConstants"];
+        BridgeHandler setSlot = bridgeHandlers()[@"duskcord.plugins.states.setActiveSlot"];
 
         NSString *errorMessage = nil;
         NSString *slot = nil;
@@ -146,7 +146,7 @@ static void presentRecoveryAlert(UIViewController *presenter) {
         }
 
         if (errorMessage) {
-            showErrorAlert(@"Valenced Recovery",
+            showErrorAlert(@"Duskcord Recovery",
                            [NSString stringWithFormat:@"Failed to enter recovery mode: %@", errorMessage],
                            nil);
             return;
@@ -158,7 +158,7 @@ static void presentRecoveryAlert(UIViewController *presenter) {
 #ifdef DEBUG
     [alert addAction:[UIAlertAction actionWithTitle:@"Delete Downloaded Bundle" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
 
-        NSURL *bundleFile = [[getValencedDirectory() URLByAppendingPathComponent:CACHE_DIR]
+        NSURL *bundleFile = [[getDuskcordDirectory() URLByAppendingPathComponent:CACHE_DIR]
                              URLByAppendingPathComponent:MAIN_SCRIPT_FILE];
         [[NSFileManager defaultManager] removeItemAtURL:bundleFile error:nil];
         reloadApp(presenter);
@@ -166,7 +166,7 @@ static void presentRecoveryAlert(UIViewController *presenter) {
 
     [alert addAction:[UIAlertAction actionWithTitle:@"Reset Loader Config" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
 
-        NSURL *configFile = [getValencedDirectory() URLByAppendingPathComponent:CONFIG_PATH];
+        NSURL *configFile = [getDuskcordDirectory() URLByAppendingPathComponent:CONFIG_PATH];
         [[NSFileManager defaultManager] removeItemAtURL:configFile error:nil];
         reloadApp(presenter);
     }]];
@@ -217,12 +217,12 @@ void showRecoveryAlert(UIViewController *presenter) {
 }
 
 void RegisterRecoveryBridgeMethods(void) {
-    bridgeHandlers()[@"valenced.showRecoveryAlert"] = ^NSDictionary *(NSArray *args) {
+    bridgeHandlers()[@"duskcord.showRecoveryAlert"] = ^NSDictionary *(NSArray *args) {
         showRecoveryAlert(nil);
         return @{@"result": [NSNull null]};
     };
 
-    bridgeHandlers()[@"valenced.alertError"] = ^NSDictionary *(NSArray *args) {
+    bridgeHandlers()[@"duskcord.alertError"] = ^NSDictionary *(NSArray *args) {
         if (![args.firstObject isKindOfClass:[NSString class]]) return @{@"error": @"Expected a string error argument"};
         if (args.count < 2 || ![args[1] isKindOfClass:[NSString class]]) return @{@"error": @"Expected a string version argument"};
         NSString *errorString = args[0];
@@ -232,11 +232,11 @@ void RegisterRecoveryBridgeMethods(void) {
         NSString *deviceModel = [UIDevice currentDevice].model;
 
         NSString *message = [NSString stringWithFormat:
-                             @"Valenced: %@\nDiscord: %@\nDevice: %@\n\n\n%@",
+                             @"Duskcord: %@\nDiscord: %@\nDevice: %@\n\n\n%@",
                              version, discordVersion, deviceModel, errorString];
 
         dispatch_async(dispatch_get_main_queue(), ^{
-            UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Valenced Error"
+            UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Duskcord Error"
                                                                            message:message
                                                                     preferredStyle:UIAlertControllerStyleAlert];
 
@@ -259,13 +259,13 @@ void RegisterRecoveryBridgeMethods(void) {
     };
 }
 
-static const char *const kFsQueueKey = "app.valenced.fsQueue.ctx";
+static const char *const kFsQueueKey = "app.duskcord.fsQueue.ctx";
 
 dispatch_queue_t fsQueue(void) {
     static dispatch_queue_t queue;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        queue = dispatch_queue_create("app.valenced.fsQueue", DISPATCH_QUEUE_SERIAL);
+        queue = dispatch_queue_create("app.duskcord.fsQueue", DISPATCH_QUEUE_SERIAL);
         dispatch_queue_set_specific(queue, (void *)kFsQueueKey, (__bridge void *)queue, NULL);
     });
     return queue;

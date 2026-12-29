@@ -5,8 +5,8 @@
  * Also avoids cloning exports, allowing for patches to be applied directly without checking for clones.
  */
 
-import { callNativeMethodSync } from '@valenced/modules/native'
-import { getErrorStack } from '@valenced/utils/error'
+import { callNativeMethodSync } from '@duskcord/modules/native'
+import { getErrorStack } from '@duskcord/utils/error'
 import { FullVersion } from '~constants'
 import { loadModuleFromSegment, mList } from './patches'
 import {
@@ -65,7 +65,7 @@ export const metroRequire = (moduleId => {
         const msg = `Module ${moduleId} failed to initialize:\n\n${getErrorStack(e)}`
 
         if (__DEV__) {
-            callNativeMethodSync('valenced.alertError', [msg, FullVersion])
+            callNativeMethodSync('duskcord.alertError', [msg, FullVersion])
         } else {
             nativeLoggingHook(msg, 2)
         }
@@ -172,4 +172,10 @@ function dataProperty(target: object, key: string, value: unknown) {
         writable: true,
         value,
     })
+}
+
+declare module '@duskcord/modules/native' {
+    export interface NativeMethods {
+        'duskcord.alertError': [[error: string, version: string], void]
+    }
 }

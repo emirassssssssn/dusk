@@ -1,9 +1,9 @@
 import type { RouteNames } from './constants'
 
-declare module '@valenced/externals/react-navigation' {
-    interface ReactNavigationParamList extends ValencedSettingsParamList {}
+declare module '@duskcord/externals/react-navigation' {
+    interface ReactNavigationParamList extends DuskcordSettingsParamList {}
 }
 
-type ValencedSettingsParamList = {
+type DuskcordSettingsParamList = {
     [K in (typeof RouteNames)[keyof typeof RouteNames]]: object
 }

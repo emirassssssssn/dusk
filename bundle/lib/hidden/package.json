@@ -1,5 +1,5 @@
 {
-  "name": "@valenced/hidden",
+  "name": "@duskcord/hidden",
   "private": true,
   "type": "module",
   "exports": {

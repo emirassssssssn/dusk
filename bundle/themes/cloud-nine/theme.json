@@ -1,0 +1,15 @@
+{
+  "format": 2,
+  "id": "cloud-nine",
+  "name": "Cloud Nine",
+  "description": "A calm light gray with a touch of lavender",
+  "author": "Duskcord",
+  "version": "1.0.0",
+  "base": "light",
+  "tags": ["light", "lavender", "calm"],
+  "palette": {
+    "background": "#eef0f7",
+    "text": "#262a3b",
+    "accent": "#5b5bd6"
+  }
+}

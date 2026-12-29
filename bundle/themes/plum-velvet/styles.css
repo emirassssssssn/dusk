@@ -1,0 +1,12 @@
+/* Your own name in the accent */
+message:self {
+    name-color: var(--accent);
+}
+
+/* Messages that mention you glow softly in the same color */
+@if --glow {
+    message:mentioned {
+        background: theme(CONTROL_PRIMARY_BACKGROUND_DEFAULT, 16%);
+        border-left-color: var(--accent);
+    }
+}

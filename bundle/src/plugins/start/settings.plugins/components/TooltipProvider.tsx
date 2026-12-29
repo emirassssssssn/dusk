@@ -1,4 +1,4 @@
-import { Design } from '@valenced/discord/design'
+import { Design } from '@duskcord/discord/design'
 import {
     createContext,
     useCallback,
@@ -11,6 +11,7 @@ import {
     ClickOutsideProvider,
     useClickOutside,
 } from 'react-native-click-outside'
+import { t } from '../messages'
 import type { View } from 'react-native'
 
 const { useTooltip } = Design
@@ -28,14 +29,12 @@ export const PluginTooltip = {
 
 export type PluginTooltip = (typeof PluginTooltip)[keyof typeof PluginTooltip]
 
-const Labels: Record<PluginTooltip, string> = {
-    [PluginTooltip.Start]: 'Plugin must be started first',
-    [PluginTooltip.Essential]:
-        'Plugin needed for Valenced to function properly',
-    [PluginTooltip.PendingUpdate]:
-        'Plugin has a pending update, reload to apply it',
-    [PluginTooltip.ControlBlocked]:
-        'Plugin is pending a reload, or is currently being started/stopped',
+/** Labels are functions, as they are read when they are shown. */
+const Labels: Record<PluginTooltip, () => string> = {
+    [PluginTooltip.Start]: () => t.tooltipStart,
+    [PluginTooltip.Essential]: () => t.tooltipEssential,
+    [PluginTooltip.PendingUpdate]: () => t.tooltipPendingUpdate,
+    [PluginTooltip.ControlBlocked]: () => t.tooltipControlBlocked,
 }
 
 interface PluginTooltipsContextValue {
@@ -61,25 +60,25 @@ export default function PluginTooltipsProvider({
     const controlBlocked = useRef<View | null>(null)
 
     useTooltip(enableTarget, {
-        label: Labels[PluginTooltip.Start],
+        label: Labels[PluginTooltip.Start](),
         position: 'top',
         visible: visible === PluginTooltip.Start,
     })
 
     useTooltip(essentialTarget, {
-        label: Labels[PluginTooltip.Essential],
+        label: Labels[PluginTooltip.Essential](),
         position: 'top',
         visible: visible === PluginTooltip.Essential,
     })
 
     useTooltip(pendingUpdateTarget, {
-        label: Labels[PluginTooltip.PendingUpdate],
+        label: Labels[PluginTooltip.PendingUpdate](),
         position: 'top',
         visible: visible === PluginTooltip.PendingUpdate,
     })
 
     useTooltip(controlBlocked, {
-        label: Labels[PluginTooltip.ControlBlocked],
+        label: Labels[PluginTooltip.ControlBlocked](),
         position: 'top',
         visible: visible === PluginTooltip.ControlBlocked,
     })

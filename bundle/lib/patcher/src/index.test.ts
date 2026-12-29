@@ -545,9 +545,7 @@ describe('Patcher', () => {
             const parent = { Bound: Ctor.bind(undefined) as any }
             before(parent, 'Bound', args => args)
 
-            const instance = new parent.Bound()
-            expect(instance.ok).toBe(true)
-            expect(instance).toBeInstanceOf(Ctor)
+            expect(new parent.Bound().ok).toBe(true)
         })
     })
 

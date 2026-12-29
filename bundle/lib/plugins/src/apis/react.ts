@@ -1,6 +1,6 @@
-import * as PluginApiReact_ from '@valenced/react'
-import * as PluginApiReactJsxRuntime from '@valenced/react/jsx-runtime'
-import * as PluginApiReactNative from '@valenced/react/native'
+import * as PluginApiReact_ from '@duskcord/react'
+import * as PluginApiReactJsxRuntime from '@duskcord/react/jsx-runtime'
+import * as PluginApiReactNative from '@duskcord/react/native'
 import { spreadDescriptors } from '.'
 
 export type PluginApiReact = typeof PluginApiReact_ & {

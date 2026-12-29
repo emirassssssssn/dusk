@@ -1,6 +1,6 @@
 #import "Plugins/PluginManifest.h"
 
-#import "ValencedCoreBridge.h"
+#import "DuskcordCoreBridge.h"
 
 @implementation PluginDependency
 
@@ -53,13 +53,13 @@
     NSString *json = [[NSString alloc] initWithData:jsonData encoding:NSUTF8StringEncoding];
 
     char *parseError = NULL;
-    char *normalized = ValencedCore_ManifestParse(json.UTF8String, &parseError);
+    char *normalized = DuskcordCore_ManifestParse(json.UTF8String, &parseError);
     if (!normalized) {
-        if (error) *error = ValencedCore_ConsumeError(parseError);
+        if (error) *error = DuskcordCore_ConsumeError(parseError);
         return nil;
     }
 
-    NSData *normalizedData = [ValencedCore_ConsumeString(normalized) dataUsingEncoding:NSUTF8StringEncoding];
+    NSData *normalizedData = [DuskcordCore_ConsumeString(normalized) dataUsingEncoding:NSUTF8StringEncoding];
     NSDictionary *parsed = normalizedData ? [NSJSONSerialization JSONObjectWithData:normalizedData options:0 error:nil] : nil;
     if (![parsed isKindOfClass:[NSDictionary class]]) {
         if (error) *error = @"Normalized manifest is not a dictionary";
@@ -96,16 +96,10 @@
     }
 
     NSString *distScript = nil;
-    NSString *distIos = nil;
     NSDictionary *dist = parsed[@"dist"];
     if ([dist isKindOfClass:[NSDictionary class]]) {
         id script = dist[@"script"];
         if ([script isKindOfClass:[NSString class]] && ((NSString *) script).length > 0) distScript = script;
-        id ios = dist[@"ios"];
-        if ([ios isKindOfClass:[NSDictionary class]]) {
-            id iosPath = ((NSDictionary *) ios)[@"path"];
-            if ([iosPath isKindOfClass:[NSString class]] && ((NSString *) iosPath).length > 0) distIos = iosPath;
-        }
     }
 
     NSMutableArray<NSString *> *contributors = [NSMutableArray array];
@@ -125,7 +119,6 @@
                                                  dependencies:dependencies
                                                       version:version];
     manifest->_distScript = [distScript copy];
-    manifest->_distIos = [distIos copy];
     return manifest;
 }
 
@@ -150,12 +143,6 @@
         @"dependencies": deps,
     }];
     if (self.icon) dict[@"icon"] = self.icon;
-    if (self.distScript || self.distIos) {
-        NSMutableDictionary *dist = [NSMutableDictionary dictionary];
-        if (self.distScript) dist[@"script"] = self.distScript;
-        if (self.distIos) dist[@"ios"] = @{@"path": self.distIos};
-        dict[@"dist"] = dist;
-    }
     return dict;
 }
 
@@ -170,7 +157,6 @@
     m->_dependencies = [self.dependencies copy];
     m->_version = self.version;
     m->_distScript = [self.distScript copy];
-    m->_distIos = [self.distIos copy];
     return m;
 }
 

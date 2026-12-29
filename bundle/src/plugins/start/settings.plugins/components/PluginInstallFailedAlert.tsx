@@ -1,7 +1,8 @@
-import { Design } from '@valenced/discord/design'
-import { Clipboard } from '@valenced/externals/react-native-clipboard'
-import { formatPluginSystemErrorPayload } from '@valenced/plugins/_'
-import type { PluginSystemErrorPayload } from '@valenced/plugins/_'
+import { Design } from '@duskcord/discord/design'
+import { Clipboard } from '@duskcord/externals/react-native-clipboard'
+import { formatPluginSystemErrorPayload } from '@duskcord/plugins/_'
+import { t } from '../messages'
+import type { PluginSystemErrorPayload } from '@duskcord/plugins/_'
 
 const { AlertModal, AlertActionButton, Text } = Design
 
@@ -12,17 +13,17 @@ export default function PluginInstallFailedAlert({
 }) {
     return (
         <AlertModal
-            title="Plugin install failed"
+            title={t.installFailedTitle}
             content={
-                <Text variant="body-md/medium" color="text-feedback-critical">
+                <Text variant="text-md/medium" color="text-feedback-critical">
                     {error.message}
                 </Text>
             }
             actions={
                 <>
-                    <AlertActionButton text="Got it" />
+                    <AlertActionButton text={t.gotIt} />
                     <AlertActionButton
-                        text="Copy details"
+                        text={t.copyDetails}
                         variant="secondary"
                         onPress={() => {
                             Clipboard.setString(

@@ -2,7 +2,7 @@
 
 #import <limits.h>
 
-#import "ValencedCoreBridge.h"
+#import "DuskcordCoreBridge.h"
 
 @implementation PluginVersion
 
@@ -15,13 +15,13 @@
 
 + (nullable PluginVersion *)versionFromString:(NSString *)value error:(NSString * _Nullable * _Nullable)error {
     char *parseError = NULL;
-    char *canonical = ValencedCore_VersionParse(value.UTF8String, &parseError);
+    char *canonical = DuskcordCore_VersionParse(value.UTF8String, &parseError);
     if (!canonical) {
-        if (error) *error = ValencedCore_ConsumeError(parseError);
+        if (error) *error = DuskcordCore_ConsumeError(parseError);
         return nil;
     }
 
-    NSString *text = ValencedCore_ConsumeString(canonical);
+    NSString *text = DuskcordCore_ConsumeString(canonical);
     NSString *numbersPart = text;
     NSString *label = nil;
     NSRange dash = [text rangeOfString:@"-"];
@@ -38,8 +38,8 @@
 }
 
 - (NSComparisonResult)compare:(PluginVersion *)other {
-    int result = ValencedCore_VersionCompare(self.stringValue.UTF8String, other.stringValue.UTF8String);
-    if (result == VALENCED_CORE_INVALID || result == 0) return NSOrderedSame;
+    int result = DuskcordCore_VersionCompare(self.stringValue.UTF8String, other.stringValue.UTF8String);
+    if (result == DUSKCORD_CORE_INVALID || result == 0) return NSOrderedSame;
     return result < 0 ? NSOrderedAscending : NSOrderedDescending;
 }
 
@@ -93,12 +93,12 @@
 
 + (nullable PluginVersionRange *)versionRangeFromString:(NSString *)value error:(NSString * _Nullable * _Nullable)error {
     char *parseError = NULL;
-    char *canonical = ValencedCore_VersionRangeParse(value.UTF8String, &parseError);
+    char *canonical = DuskcordCore_VersionRangeParse(value.UTF8String, &parseError);
     if (!canonical) {
-        if (error) *error = ValencedCore_ConsumeError(parseError);
+        if (error) *error = DuskcordCore_ConsumeError(parseError);
         return nil;
     }
-    return [self versionRangeWithCanonical:ValencedCore_ConsumeString(canonical)];
+    return [self versionRangeWithCanonical:DuskcordCore_ConsumeString(canonical)];
 }
 
 - (NSArray<PluginVersionRangeBound *> *)bounds {
@@ -126,7 +126,7 @@
 }
 
 - (BOOL)satisfies:(PluginVersion *)version {
-    return ValencedCore_VersionRangeSatisfies(self.stringValue.UTF8String, version.stringValue.UTF8String) == 1;
+    return DuskcordCore_VersionRangeSatisfies(self.stringValue.UTF8String, version.stringValue.UTF8String) == 1;
 }
 
 - (NSString *)stringValue {

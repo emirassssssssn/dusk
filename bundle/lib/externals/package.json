@@ -1,5 +1,5 @@
 {
-  "name": "@valenced/externals",
+  "name": "@duskcord/externals",
   "private": true,
   "type": "module",
   "exports": {

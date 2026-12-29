@@ -1,5 +1,6 @@
-import { getAssetIdByName } from '@valenced/assets'
-import { Design } from '@valenced/discord/design'
+import { getAssetIdByName } from '@duskcord/assets'
+import { Design } from '@duskcord/discord/design'
+import { t } from '../messages'
 
 const { Button } = Design
 
@@ -17,7 +18,7 @@ export default function RefreshButton({
             size="sm"
             variant="secondary"
             icon={RetryIcon}
-            text="Refresh"
+            text={t.refresh}
             loading={loading}
             disabled={loading}
             onPress={onPress}

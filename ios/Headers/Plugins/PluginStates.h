@@ -17,7 +17,7 @@ typedef NS_ENUM(NSInteger, PluginFlag) {
     PluginFlagStartedLate = 1 << 3,
 };
 
-FOUNDATION_EXPORT NSDictionary *PluginStatePayloadForFlags(NSInteger flags);
+NSDictionary *PluginStatePayloadForFlags(NSInteger flags);
 
 @interface PluginsStates : NSObject
 

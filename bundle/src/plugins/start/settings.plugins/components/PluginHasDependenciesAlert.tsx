@@ -1,10 +1,13 @@
-import { Design } from '@valenced/discord/design'
+import { Design } from '@duskcord/discord/design'
+import { fill } from '@duskcord/utils/intl/react'
 import { useState } from 'react'
 import { View } from 'react-native'
+import { translatePlugin } from '~/plugins/messages'
+import { t } from '../messages'
 import { useAlertBodyHeight } from '../utils/dialogs'
 import { PLUGIN_CARD_ESTIMATED_SIZE } from './PluginCard'
 import { PluginFlashList, pluginCardDataOf } from './PluginList'
-import type { AnyPlugin } from '@valenced/plugins/_'
+import type { AnyPlugin } from '@duskcord/plugins/_'
 
 const { AlertModal, AlertActionButton, Text } = Design
 
@@ -24,15 +27,19 @@ export default function PluginHasDependenciesAlert({
 
     return (
         <AlertModal
-            title="Plugin needs other plugins"
+            title={t.needsOthersTitle}
             content={
                 <Text color="text-default">
-                    Plugin{' '}
-                    <Text variant="body-md/semibold" color="text-default">
-                        {plugin.manifest.name}
-                    </Text>{' '}
-                    depends on {dependencies.length} other plugins to function.
-                    Continuing will also enable these plugins:
+                    {fill(t.needsOthersDescription(dependencies.length), {
+                        name: (
+                            <Text
+                                variant="text-md/semibold"
+                                color="text-default"
+                            >
+                                {translatePlugin(plugin.manifest.name)}
+                            </Text>
+                        ),
+                    })}
                 </Text>
             }
             extraContent={
@@ -51,10 +58,10 @@ export default function PluginHasDependenciesAlert({
                 <>
                     <AlertActionButton
                         onPress={action}
-                        text="Enable all"
+                        text={t.enableAll}
                         variant="primary"
                     />
-                    <AlertActionButton text="Cancel" variant="secondary" />
+                    <AlertActionButton text={t.cancel} variant="secondary" />
                     {actionsEnd}
                 </>
             }

@@ -1,7 +1,7 @@
-import { NotFoundResult } from '@valenced/modules/finders'
-import { onModuleInitialized } from '@valenced/modules/metro/subscriptions'
-import { getInitializedModuleExports } from '@valenced/modules/metro/utils'
-import { noop } from '@valenced/utils/callback'
+import { NotFoundResult } from '@duskcord/modules/finders'
+import { onModuleInitialized } from '@duskcord/modules/metro/subscriptions'
+import { getInitializedModuleExports } from '@duskcord/modules/metro/utils'
+import { noop } from '@duskcord/utils/callback'
 import { mImportedPaths } from '../../patches/import-tracker'
 import { onModuleFinishedImporting } from './metro/subscriptions'
 import type {
@@ -10,8 +10,8 @@ import type {
     LookupNotFoundResult,
     WaitForModulesCallback,
     WaitForModulesUnsubscribeFunction,
-} from '@valenced/modules/finders'
-import type { Metro } from '@valenced/modules/types'
+} from '@duskcord/modules/finders'
+import type { Metro } from '@duskcord/modules/types'
 
 /**
  * Lookup an initialized module by its imported path.

@@ -1,5 +1,6 @@
-import { TableRowAssetIcon } from '@valenced/components'
-import { Design } from '@valenced/discord/design'
+import { TableRowAssetIcon } from '@duskcord/components'
+import { Design } from '@duskcord/discord/design'
+import { t } from '../messages'
 import type { PluginRef } from '../utils/repos'
 
 const { TableRow } = Design
@@ -15,7 +16,7 @@ export function RepositoryPickerRow({
     return (
         <TableRow
             icon={<TableRowAssetIcon name="GlobeEarthIcon" />}
-            label="Repository"
+            label={t.repository}
             subLabel={text}
             arrow={Boolean(onPress)}
             onPress={onPress}
@@ -39,13 +40,13 @@ export function RefPickerRow({
         pluginRef?.type === 'channel'
             ? pluginRef.compatible
                 ? pluginRef.channel
-                : `${pluginRef.channel} (exact)`
+                : t.channelExact(pluginRef.channel)
             : null
 
     return (
         <TableRow
             icon={<TableRowAssetIcon name="LocationIcon" />}
-            label={channel ? 'Channel' : 'Version'}
+            label={channel ? t.channel : t.version}
             subLabel={channel ? `${channel} • ${version}` : version}
             arrow={Boolean(onPress)}
             onPress={onPress}

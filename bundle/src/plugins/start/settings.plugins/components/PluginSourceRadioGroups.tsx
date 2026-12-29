@@ -1,9 +1,10 @@
-import { Design } from '@valenced/discord/design'
+import { Design } from '@duskcord/discord/design'
+import { t } from '../messages'
 import { formatBytes } from '../utils/strings'
 import type {
     RepoPluginListing,
     VersionCandidate,
-} from '@valenced/plugins/_/repositories'
+} from '@duskcord/plugins/_/repositories'
 
 const { TableRadioGroup, TableRadioRow } = Design
 
@@ -26,7 +27,7 @@ function describeVersion(
     const broken = constraints.candidates[version]?.breaks
     if (!broken) return constraints.reason
     if (broken.length)
-        return `Breaks ${broken.map(constraints.nameOf).join(', ')}`
+        return t.breaksPlugins(broken.map(constraints.nameOf).join(', '))
     return fallback
 }
 
@@ -34,7 +35,7 @@ const isUnavailable = (version: string, constraints?: VersionConstraints) =>
     Boolean(constraints && !(version in constraints.candidates))
 
 export function RepositoryRadioGroup({
-    title = 'Repository',
+    title = t.repository,
     repos,
     value,
     onChange,
@@ -95,11 +96,11 @@ export function ChannelRadioGroup({
 }) {
     return (
         <TableRadioGroup
-            title={compatible ? 'Newest compatible' : 'Follow a channel'}
+            title={compatible ? t.newestCompatible : t.followChannel}
             description={
                 compatible
-                    ? 'Installs the newest version of the channel that works with your setup. Updates install automatically as the channel moves.'
-                    : 'Installs exactly what the channel points to. Updates install automatically as the channel moves.'
+                    ? t.newestCompatibleDescription
+                    : t.followChannelDescription
             }
             value={value}
             onChange={(channel: string | null) => {
@@ -112,7 +113,7 @@ export function ChannelRadioGroup({
                     label={channel}
                     subLabel={describeVersion(
                         version,
-                        compatible ? `Up to v${version}` : `v${version}`,
+                        compatible ? t.upToVersion(version) : `v${version}`,
                         constraints,
                     )}
                     value={channel}
@@ -140,8 +141,8 @@ export function VersionRadioGroup({
 }) {
     return (
         <TableRadioGroup
-            title="Stay on a version"
-            description="Pauses updates for this plugin."
+            title={t.stayOnVersion}
+            description={t.stayOnVersionDescription}
             value={value}
             onChange={(version: string | null) => {
                 if (version && version !== value) onChange(version)

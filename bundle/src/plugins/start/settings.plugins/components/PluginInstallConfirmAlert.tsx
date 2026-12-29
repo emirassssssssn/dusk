@@ -1,12 +1,14 @@
-import Checkbox from '@valenced/components/Checkbox'
-import { Design } from '@valenced/discord/design'
-import { confirmInstallFile } from '@valenced/plugins/_'
+import Checkbox from '@duskcord/components/Checkbox'
+import { Design } from '@duskcord/discord/design'
+import { confirmInstallFile } from '@duskcord/plugins/_'
 import { useMemo, useState } from 'react'
 import { View } from 'react-native'
+import { translatePlugin } from '~/plugins/messages'
+import { t } from '../messages'
 import { useAlertBodyHeight } from '../utils/dialogs'
 import { PLUGIN_CARD_ESTIMATED_SIZE } from './PluginCard'
 import { PluginFlashList } from './PluginList'
-import type { PluginInstallReadyEvent } from '@valenced/plugins/_'
+import type { PluginInstallReadyEvent } from '@duskcord/plugins/_'
 import type { ReactNode } from 'react'
 import type { PluginCardData } from './PluginList'
 
@@ -100,7 +102,7 @@ export default function PluginInstallConfirmAlert({
                                 extrasOf={item => ({
                                     actions: selectable && (
                                         <Checkbox
-                                            aria-label="Install"
+                                            aria-label={t.install}
                                             checked={included.has(item.id)}
                                             disabled={
                                                 !isSkippable(item, included)
@@ -115,8 +117,7 @@ export default function PluginInstallConfirmAlert({
                                                   !included.has(item.id),
                                               )
                                         : undefined,
-                                    accessibilityHint:
-                                        'Toggles installing this plugin',
+                                    accessibilityHint: t.togglesInstalling,
                                 })}
                             />
                         )}
@@ -126,14 +127,14 @@ export default function PluginInstallConfirmAlert({
             actions={
                 <>
                     <AlertActionButton
-                        text="Install"
+                        text={t.install}
                         variant="primary"
                         loading={busy}
                         disabled={busy}
                         onPress={() => onConfirm(included)}
                     />
                     <AlertActionButton
-                        text="Cancel"
+                        text={t.cancel}
                         variant="secondary"
                         onPress={onCancel}
                     />
@@ -154,15 +155,14 @@ export function PluginFileInstallConfirmAlert({
 
     return (
         <PluginInstallConfirmAlert
-            title={`Install ${manifest.name}?`}
+            title={t.installTitle(translatePlugin(manifest.name))}
             extraContent={
                 replaces != null && (
                     <Text
-                        variant="body-md/medium"
+                        variant="text-md/medium"
                         color="text-feedback-warning"
                     >
-                        This replaces the installed version {replaces}. The
-                        update applies after a reload.
+                        {t.replacesInstalled(replaces)}
                     </Text>
                 )
             }

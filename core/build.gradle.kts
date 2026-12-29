@@ -5,14 +5,14 @@ plugins {
     `maven-publish`
 }
 
-val appleTargets = findProperty("valenced.appleTargets")?.toString() == "true" ||
+val appleTargets = findProperty("duskcord.appleTargets")?.toString() == "true" ||
     System.getProperty("os.name").equals("Mac OS X", ignoreCase = true)
 
 kotlin {
     jvmToolchain(libs.versions.javaVersion.get().toInt())
 
     android {
-        namespace = "app.valenced.core"
+        namespace = "app.duskcord.core"
         compileSdk = libs.versions.compileSdk.get().toInt()
         minSdk = libs.versions.minSdkLibrary.get().toInt()
 
@@ -27,7 +27,7 @@ kotlin {
         iosSimulatorArm64()
 
         iosArm64.binaries.framework {
-            baseName = "ValencedCore"
+            baseName = "DuskcordCore"
             isStatic = true
         }
     }
@@ -49,17 +49,17 @@ kotlin {
 // commonMain can't read BuildConfig, so the API version arrives as a generated constant.
 val generateCoreConstants = tasks.register("generateCoreConstants") {
     val apiVersion = libs.versions.apiVersion.get()
-    val outputDir = layout.buildDirectory.dir("generated/valenced/commonMain/kotlin")
+    val outputDir = layout.buildDirectory.dir("generated/duskcord/commonMain/kotlin")
 
     inputs.property("apiVersion", apiVersion)
     outputs.dir(outputDir)
 
     doLast {
-        val file = outputDir.get().file("app/valenced/core/CoreConstants.kt").asFile
+        val file = outputDir.get().file("app/duskcord/core/CoreConstants.kt").asFile
         file.parentFile.mkdirs()
         file.writeText(
             """
-            package app.valenced.core
+            package app.duskcord.core
 
             /** The published `:android:api` version, mirrored from `gradle/libs.versions.toml`. */
             internal const val API_VERSION_STRING: String = "$apiVersion"
@@ -78,7 +78,7 @@ if (appleTargets && !isMacHost) {
     val konanVersion = libs.versions.kotlin.get()
 
     val overlayDir = rootProject.layout.projectDirectory.dir(".konan-overlay")
-    val runtimeCacheDir = File(gradle.gradleUserHomeDir, "caches/valenced")
+    val runtimeCacheDir = File(gradle.gradleUserHomeDir, "caches/duskcord")
 
     val theosDir = providers.environmentVariable("THEOS")
         .orElse(providers.systemProperty("user.home").map { "$it/theos" })
@@ -118,12 +118,12 @@ if (appleTargets && !isMacHost) {
     }
 
     val iosMain = kotlin.targets.getByName("iosArm64").compilations.getByName("main")
-    val coreStaticLib = layout.buildDirectory.file("bin/iosArm64/debugStatic/libValencedCore.a")
+    val coreStaticLib = layout.buildDirectory.file("bin/iosArm64/debugStatic/libDuskcordCore.a")
     val overlayCompilerJar = overlayDir.file("konan/lib/kotlin-native-compiler-embeddable.jar")
 
-    tasks.register<JavaExec>("linkValencedCoreStaticIosArm64") {
+    tasks.register<JavaExec>("linkDuskcordCoreStaticIosArm64") {
         group = "ios"
-        description = "Cross-links libValencedCore.a for iOS arm64 on a non-macOS host."
+        description = "Cross-links libDuskcordCore.a for iOS arm64 on a non-macOS host."
         dependsOn(tasks.named("compileKotlinIosArm64"), provisionOverlay)
 
         inputs.files(iosMain.output.classesDirs).withPropertyName("klib")
@@ -166,11 +166,11 @@ if (appleTargets && !isMacHost) {
 }
 
 // Forks publish to their own repository's packages.
-val githubRepository = providers.environmentVariable("GITHUB_REPOSITORY").getOrElse("Valenced/valenced")
+val githubRepository = providers.environmentVariable("GITHUB_REPOSITORY").getOrElse("emirassssssssn/dusk")
 
 publishing {
     publications.withType<MavenPublication>().configureEach {
-        groupId = "app.valenced"
+        groupId = "app.duskcord"
         version = libs.versions.apiVersion.get()
     }
 

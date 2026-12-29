@@ -1,6 +1,7 @@
 export * from '../apis'
 export * from './constants'
 export * from './dependencies'
+export * from './dev-plugins'
 export * from './emitter'
 export * from './errors'
 export * from './external-plugins'

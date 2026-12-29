@@ -4,7 +4,7 @@
 #import "Logger.h"
 
 extern "C" void RegisterAdditionalBridgeMethods(void) {
-    bridgeHandlers()[@"valenced.app.reload"] = ^NSDictionary *(NSArray *args) {
+    bridgeHandlers()[@"duskcord.app.reload"] = ^NSDictionary *(NSArray *args) {
         dispatch_async(dispatch_get_main_queue(), ^{
             UIViewController *rootVC = [UIApplication sharedApplication].windows.firstObject.rootViewController;
             reloadApp(rootVC);
@@ -12,24 +12,24 @@ extern "C" void RegisterAdditionalBridgeMethods(void) {
         return @{@"result": [NSNull null]};
     };
 
-    bridgeHandlers()[@"valenced.fs.getConstants"] = ^NSDictionary *(NSArray *args) {
-        NSURL *valencedDir = getValencedDirectory();
-        NSURL *filesDir = valencedDir;
-        NSURL *cacheDir = [valencedDir URLByAppendingPathComponent:CACHE_DIR];
+    bridgeHandlers()[@"duskcord.fs.getConstants"] = ^NSDictionary *(NSArray *args) {
+        NSURL *duskcordDir = getDuskcordDirectory();
+        NSURL *filesDir = duskcordDir;
+        NSURL *cacheDir = [duskcordDir URLByAppendingPathComponent:CACHE_DIR];
         return @{@"result": @{
-            @"data": valencedDir.path,
+            @"data": duskcordDir.path,
             @"files": filesDir.path,
             @"cache": cacheDir.path,
         }};
     };
 
-    bridgeHandlers()[@"valenced.fs.exists"] = ^NSDictionary *(NSArray *args) {
+    bridgeHandlers()[@"duskcord.fs.exists"] = ^NSDictionary *(NSArray *args) {
         NSString *path = argString(args, 0, nil);
         if (!path) return @{@"error": @"Expected a string path argument"};
         return @{@"result": @([[NSFileManager defaultManager] fileExistsAtPath:path])};
     };
 
-    bridgeHandlers()[@"valenced.fs.read"] = ^NSDictionary *(NSArray *args) {
+    bridgeHandlers()[@"duskcord.fs.read"] = ^NSDictionary *(NSArray *args) {
         NSString *path = argString(args, 0, nil);
         if (!path) return @{@"error": @"Expected a string path argument"};
         BOOL isDir = NO;
@@ -45,7 +45,7 @@ extern "C" void RegisterAdditionalBridgeMethods(void) {
         return @{@"result": content ?: @""};
     };
 
-    bridgeHandlers()[@"valenced.fs.write"] = ^NSDictionary *(NSArray *args) {
+    bridgeHandlers()[@"duskcord.fs.write"] = ^NSDictionary *(NSArray *args) {
         NSString *path = argString(args, 0, nil);
         NSString *contents = argString(args, 1, nil);
         if (!path) return @{@"error": @"Expected a string path argument"};
@@ -66,7 +66,7 @@ extern "C" void RegisterAdditionalBridgeMethods(void) {
         return @{@"result": [NSNull null]};
     };
 
-    bridgeHandlers()[@"valenced.fs.delete"] = ^NSDictionary *(NSArray *args) {
+    bridgeHandlers()[@"duskcord.fs.delete"] = ^NSDictionary *(NSArray *args) {
         NSString *path = argString(args, 0, nil);
         if (!path) return @{@"error": @"Expected a string path argument"};
         NSFileManager *fm = [NSFileManager defaultManager];

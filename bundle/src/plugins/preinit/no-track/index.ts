@@ -1,12 +1,12 @@
-import { withDependencies, withProps } from '@valenced/modules/finders/filters'
-import { instead } from '@valenced/patcher'
+import { withDependencies, withProps } from '@duskcord/modules/finders/filters'
+import { instead } from '@duskcord/patcher'
 import {
     isPluginStartedLate,
     registerInternalPlugin,
-} from '@valenced/plugins/_'
-import { noop } from '@valenced/utils/callback'
-import { getCurrentStack } from '@valenced/utils/error'
-import { lazyModule } from '@valenced/utils/modules/lazy'
+} from '@duskcord/plugins/_'
+import { noop } from '@duskcord/utils/callback'
+import { getCurrentStack } from '@duskcord/utils/error'
+import { lazyModule } from '@duskcord/utils/modules/lazy'
 import manifest from './manifest.json'
 
 // The paths Discord posts analytics, metrics and client telemetry to.

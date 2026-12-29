@@ -22,7 +22,7 @@ static const NSTimeInterval UpdaterTimeoutCached = 5.0;
 
 - (void)load {
     NSFileManager *fm = [NSFileManager defaultManager];
-    NSURL *configURL = [getValencedDirectory() URLByAppendingPathComponent:CONFIG_PATH];
+    NSURL *configURL = [getDuskcordDirectory() URLByAppendingPathComponent:CONFIG_PATH];
     if (![fm fileExistsAtPath:configURL.path]) return;
 
     NSData *data = [NSData dataWithContentsOfURL:configURL];
@@ -56,24 +56,24 @@ static const NSTimeInterval UpdaterTimeoutCached = 5.0;
 }
 
 - (NSURL *)bundleFile {
-    return [[getValencedDirectory() URLByAppendingPathComponent:CACHE_DIR]
+    return [[getDuskcordDirectory() URLByAppendingPathComponent:CACHE_DIR]
             URLByAppendingPathComponent:MAIN_SCRIPT_FILE];
 }
 
 - (NSURL *)etagFile {
-    return [[getValencedDirectory() URLByAppendingPathComponent:CACHE_DIR]
+    return [[getDuskcordDirectory() URLByAppendingPathComponent:CACHE_DIR]
             URLByAppendingPathComponent:ETAG_PATH];
 }
 
 - (NSURL *)configFile {
-    return [getValencedDirectory() URLByAppendingPathComponent:CONFIG_PATH];
+    return [getDuskcordDirectory() URLByAppendingPathComponent:CONFIG_PATH];
 }
 
 - (void)initConfig {
     NSFileManager *fm = [NSFileManager defaultManager];
-    [fm createDirectoryAtURL:[getValencedDirectory() URLByAppendingPathComponent:PRELOADS_DIR]
+    [fm createDirectoryAtURL:[getDuskcordDirectory() URLByAppendingPathComponent:PRELOADS_DIR]
       withIntermediateDirectories:YES attributes:nil error:nil];
-    [fm createDirectoryAtURL:[getValencedDirectory() URLByAppendingPathComponent:CACHE_DIR]
+    [fm createDirectoryAtURL:[getDuskcordDirectory() URLByAppendingPathComponent:CACHE_DIR]
       withIntermediateDirectories:YES attributes:nil error:nil];
 
     NSURL *configURL = [self configFile];
@@ -118,7 +118,7 @@ static const NSTimeInterval UpdaterTimeoutCached = 5.0;
                          showDialog:(BOOL)showDialog {
     NSURL *url = [self resolveDownloadURL];
     if (!url) return NO;
-    ValencedLog(@"[Updater] Fetching JS bundle from: %@", url.absoluteString);
+    DuskcordLog(@"[Updater] Fetching JS bundle from: %@", url.absoluteString);
 
     NSURL *bundleFile = [self bundleFile];
     NSURL *etagFile = [self etagFile];
@@ -158,13 +158,13 @@ static const NSTimeInterval UpdaterTimeoutCached = 5.0;
     [session finishTasksAndInvalidate];
 
     if (waitResult != 0) {
-        ValencedLog(@"[Updater] Download timed out after %.1fs", timeout);
+        DuskcordLog(@"[Updater] Download timed out after %.1fs", timeout);
         if (showDialog) [self showErrorDialog:@"Request timed out"];
         return NO;
     }
 
     if (responseError) {
-        ValencedLog(@"[Updater] Failed to download script: %@", responseError.localizedDescription);
+        DuskcordLog(@"[Updater] Failed to download script: %@", responseError.localizedDescription);
         if (showDialog) [self showErrorDialog:responseError.localizedDescription ?: @"Unknown network error"];
         return NO;
     }
@@ -179,17 +179,17 @@ static const NSTimeInterval UpdaterTimeoutCached = 5.0;
             else
                 [fm removeItemAtURL:etagFile error:nil];
         });
-        ValencedLog(@"[Updater] Bundle updated (%lu bytes)", (unsigned long)responseData.length);
+        DuskcordLog(@"[Updater] Bundle updated (%lu bytes)", (unsigned long)responseData.length);
         if (showDialog) {
             if (userInitiated) [self showSuccessDialog]; else [self showUpdateDialog];
         }
         return YES;
     }
     if (httpResponse.statusCode == 304) {
-        ValencedLog(@"[Updater] Server responded with 304, no changes");
+        DuskcordLog(@"[Updater] Server responded with 304, no changes");
         return YES;
     }
-    ValencedLog(@"[Updater] Unexpected HTTP %ld", (long)httpResponse.statusCode);
+    DuskcordLog(@"[Updater] Unexpected HTTP %ld", (long)httpResponse.statusCode);
     return hasCache;
 }
 
@@ -206,7 +206,7 @@ static const NSTimeInterval UpdaterTimeoutCached = 5.0;
 
 - (void)showUpdateDialog {
     UIAlertController *alert =
-        [UIAlertController alertControllerWithTitle:@"Valenced Update Downloaded"
+        [UIAlertController alertControllerWithTitle:@"Duskcord Update Downloaded"
                                             message:@"A reload is required for changes to take effect."
                                      preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"Reload" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
@@ -218,7 +218,7 @@ static const NSTimeInterval UpdaterTimeoutCached = 5.0;
 
 - (void)showSuccessDialog {
     UIAlertController *alert =
-        [UIAlertController alertControllerWithTitle:@"Valenced Update Successful"
+        [UIAlertController alertControllerWithTitle:@"Duskcord Update Successful"
                                             message:@"A reload is required for changes to take effect."
                                      preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"Reload" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
@@ -230,11 +230,11 @@ static const NSTimeInterval UpdaterTimeoutCached = 5.0;
 
 - (void)showErrorDialog:(NSString *)error {
     NSString *message = [NSString stringWithFormat:
-                         @"Unable to download the latest version of Valenced.\n"
+                         @"Unable to download the latest version of Duskcord.\n"
                          @"This is usually caused by bad network connection.\n\n"
                          @"Error: %@", error ?: @"Unknown error"];
     UIAlertController *alert =
-        [UIAlertController alertControllerWithTitle:@"Valenced Update Failed"
+        [UIAlertController alertControllerWithTitle:@"Duskcord Update Failed"
                                             message:message
                                      preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"Dismiss" style:UIAlertActionStyleCancel handler:nil]];

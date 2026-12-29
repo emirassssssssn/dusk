@@ -1,12 +1,12 @@
-import defer * as Actions from '@valenced/discord/actions'
-import { onFluxEventDispatched } from '@valenced/discord/flux'
-import { withName } from '@valenced/modules/finders/filters'
-import { callNativeMethod } from '@valenced/modules/native'
-import { isDefaultsOnlyBoot, registerInternalPlugin } from '@valenced/plugins/_'
-import { onRunApplicationFinished } from '@valenced/react/native'
-import { asap } from '@valenced/utils/callback'
-import { getErrorStack } from '@valenced/utils/error'
-import { lazyModule } from '@valenced/utils/modules/lazy'
+import defer * as Actions from '@duskcord/discord/actions'
+import { onFluxEventDispatched } from '@duskcord/discord/flux'
+import { withName } from '@duskcord/modules/finders/filters'
+import { callNativeMethod } from '@duskcord/modules/native'
+import { isDefaultsOnlyBoot, registerInternalPlugin } from '@duskcord/plugins/_'
+import { onRunApplicationFinished } from '@duskcord/react/native'
+import { asap } from '@duskcord/utils/callback'
+import { getErrorStack } from '@duskcord/utils/error'
+import { lazyModule } from '@duskcord/utils/modules/lazy'
 import { AppState } from 'react-native'
 import { FullVersion } from '~constants'
 import { cache as assetsCache } from '../../../../lib/assets/src/caches'
@@ -15,6 +15,7 @@ import { mErrorChain } from '../../../../lib/modules/src/metro/runtime'
 import defer * as Alerts from './components/alerts'
 import defer * as ErrorBoundaryScreen from './components/ErrorBoundaryScreen'
 import manifest from './manifest.json'
+import { t } from './messages'
 import type { Component, ReactNode } from 'react'
 
 registerInternalPlugin(manifest, {
@@ -30,14 +31,14 @@ registerInternalPlugin(manifest, {
         asap(() => {
             if (isDefaultsOnlyBoot) {
                 Actions.AlertActionCreators.openAlert(
-                    'valenced-recovery',
+                    'duskcord-recovery',
                     <Alerts.RecoveryModal />,
                 )
             }
 
             if (assetsCache.outdated || modulesCache.outdated) {
                 Actions.AlertActionCreators.openAlert(
-                    'valenced-loader-outdated',
+                    'duskcord-loader-outdated',
                     <Alerts.LoaderOutdatedModal />,
                 )
             }
@@ -65,21 +66,19 @@ function freezeDetectionService() {
                 if (AppState.currentState !== 'active') return
 
                 try {
-                    let text =
-                        'App was unable to start. This is likely caused by a plugin.\n\n' +
-                        'You can launch Recovery Mode in the Recovery menu.'
+                    let text = t.unableToStart
 
                     if (mErrorChain.length > 0) {
-                        text += `\n\nErroring modules chain: ${mErrorChain.map(([id]) => id).join(', ')}`
-                        text += `\n\nStacks:\n\n${mErrorChain.map(([id, stack]) => `[${id}] ${getErrorStack(stack)}`).join('\n\n')}`
+                        text += `\n\n${t.erroringModules(mErrorChain.map(([id]) => id).join(', '))}`
+                        text += `\n\n${t.stacks}\n\n${mErrorChain.map(([id, stack]) => `[${id}] ${getErrorStack(stack)}`).join('\n\n')}`
                     } else {
-                        text += '\n\nNo erroring modules were detected.'
+                        text += `\n\n${t.noErroringModules}`
                     }
 
-                    callNativeMethod('valenced.alertError', [text, FullVersion])
+                    callNativeMethod('duskcord.alertError', [text, FullVersion])
                 } catch (e) {
                     console.error(
-                        'Failed to call native method "valenced.alertError":',
+                        'Failed to call native method "duskcord.alertError":',
                         e,
                     )
                 }
@@ -131,6 +130,9 @@ function errorBoundaryService() {
                 return (
                     <ErrorBoundaryScreen.default
                         error={this.state.error}
+                        componentStack={this.state.info?.componentStack}
+                        // The boundary stays the same each time that its page breaks
+                        page={this}
                         reload={this.handleReload.bind(this)}
                         rerender={() => {
                             this.setState({

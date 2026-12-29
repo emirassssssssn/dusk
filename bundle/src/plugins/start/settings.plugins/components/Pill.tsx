@@ -1,6 +1,6 @@
-import { getAssetIdByName } from '@valenced/assets'
-import { Tokens } from '@valenced/discord/common/tokens'
-import { Design } from '@valenced/discord/design'
+import { getAssetIdByName } from '@duskcord/assets'
+import { Tokens } from '@duskcord/discord/common/tokens'
+import { Design } from '@duskcord/discord/design'
 import { Image, Pressable } from 'react-native'
 
 const { Text } = Design
@@ -38,7 +38,7 @@ export default function Pill({
             {icon != null && <Image source={icon} style={styles_.pillIcon} />}
             <Text
                 color="control-secondary-text-default"
-                variant="body-sm/semibold"
+                variant="text-sm/semibold"
                 lineClamp={1}
                 style={styles_.pillText}
             >

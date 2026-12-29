@@ -42,6 +42,9 @@ export default async function buildTypes(log = true): Promise<void> {
     try {
         const libraries = getLibraries()
 
+        for (const { name, specifier } of libraries)
+            console.debug(chalk.gray(`📄 ${name} -> ${specifier}`))
+
         for (const { entry } of PluginTypes)
             console.debug(
                 chalk.gray(`🔌 ${entry} -> ${TypesPackageName}/${entry}`),

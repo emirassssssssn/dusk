@@ -7,13 +7,13 @@
 extern "C" {
 #endif
 
-NSURL      *getValencedDirectory(void);
+NSURL      *getDuskcordDirectory(void);
 void        showErrorAlert(NSString *title, NSString *message, void (^completion)(void));
 void        showRecoveryAlert(UIViewController *presenter);
 void        RegisterRecoveryBridgeMethods(void);
 void        reloadApp(UIViewController *viewController);
 BOOL        isHermesBytecode(NSData *data);
-NSData     *ValencedEmbeddedSection(const char *name);
+NSData     *DuskcordEmbeddedSection(const char *name);
 dispatch_queue_t fsQueue(void);
 BOOL        onFsQueue(void);
 void        dispatchSyncFs(void (^block)(void));

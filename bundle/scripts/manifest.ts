@@ -3,8 +3,8 @@ import { dirname } from 'path'
 import { fileURLToPath } from 'url'
 import { ReservedDependencyIds } from '../lib/plugins/src/_internal/manifest'
 import { formatPluginContributor } from '../lib/plugins/src/utils'
-import { exists, stringEnv } from './_shared'
-import type { InternalPluginManifest } from '@valenced/plugins/_'
+import { boolEnv, exists, stringEnv } from './_shared'
+import type { InternalPluginManifest } from '@duskcord/plugins/_'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 export const PluginsDir = `${__dirname}/../src/plugins`
@@ -72,6 +72,13 @@ export async function getInternalPluginManifests(
                 throw new Error(`Internal plugin at ${where} has no ID`)
 
             if (manifest.build?.devOnly && !dev) continue
+
+            // Stubs of the default repository
+            if (
+                manifest.defaultSource === true &&
+                !boolEnv('DUSKCORD_DEFAULT_PLUGIN_REPOSITORY_STUBS', false)
+            )
+                continue
 
             const clash = seen.get(manifest.id)
             if (clash)
@@ -143,7 +150,7 @@ export async function getInternalPluginManifests(
                               // stringEnv quotes values for build defines
                               repo: JSON.parse(
                                   stringEnv(
-                                      'VALENCED_DEFAULT_PLUGIN_REPOSITORY_URL',
+                                      'DUSKCORD_DEFAULT_PLUGIN_REPOSITORY_URL',
                                   ),
                               ),
                           }

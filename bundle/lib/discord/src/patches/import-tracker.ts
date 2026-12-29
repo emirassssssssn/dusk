@@ -1,7 +1,7 @@
-import { getModules } from '@valenced/modules/finders'
-import { withProps } from '@valenced/modules/finders/filters'
-import { mInitializingId } from '@valenced/modules/metro/patches'
-import type { Metro } from '@valenced/modules/types'
+import { getModules } from '@duskcord/modules/finders'
+import { withProps } from '@duskcord/modules/finders/filters'
+import { mInitializingId } from '@duskcord/modules/metro/patches'
+import type { Metro } from '@duskcord/modules/types'
 
 export type ModuleFinishedImportingCallback = (
     id: Metro.ModuleID,

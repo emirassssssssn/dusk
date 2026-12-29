@@ -1,5 +1,7 @@
-import { Design } from '@valenced/discord/design'
-import type { Repo } from '@valenced/plugins/_/repositories'
+import { Design } from '@duskcord/discord/design'
+import { fill } from '@duskcord/utils/intl/react'
+import { t } from '../messages'
+import type { Repo } from '@duskcord/plugins/_/repositories'
 
 const { AlertModal, AlertActionButton, Text } = Design
 
@@ -12,23 +14,29 @@ export default function RepoRemoveConfirmationAlert({
 }) {
     return (
         <AlertModal
-            title="Remove repository?"
+            title={t.removeRepositoryTitle}
             content={
                 <Text color="text-default">
-                    <Text variant="body-md/semibold" color="text-default">
-                        {repo.name ?? repo.url}
-                    </Text>{' '}
-                    will be removed.
+                    {fill(t.removeRepositoryDescription, {
+                        name: (
+                            <Text
+                                variant="text-md/semibold"
+                                color="text-default"
+                            >
+                                {repo.name ?? repo.url}
+                            </Text>
+                        ),
+                    })}
                 </Text>
             }
             actions={
                 <>
                     <AlertActionButton
                         onPress={action}
-                        text="Remove"
+                        text={t.remove}
                         variant="destructive"
                     />
-                    <AlertActionButton text="Cancel" variant="secondary" />
+                    <AlertActionButton text={t.cancel} variant="secondary" />
                 </>
             }
         />

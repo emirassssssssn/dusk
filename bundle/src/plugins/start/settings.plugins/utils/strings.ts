@@ -2,15 +2,15 @@ import {
     getInternalPluginMeta,
     isPluginPendingUpdate,
     isPluginSystemErrorPayload,
-} from '@valenced/plugins/_'
-import { listRepos } from '@valenced/plugins/_/repositories'
-import { formatVersion } from '@valenced/plugins/utils'
-import { noop } from '@valenced/utils/callback'
+} from '@duskcord/plugins/_'
+import { listRepos } from '@duskcord/plugins/_/repositories'
+import { formatVersion } from '@duskcord/plugins/utils'
+import { noop } from '@duskcord/utils/callback'
+import { getLanguage } from '@duskcord/utils/intl'
 import { useEffect, useState } from 'react'
-import type { AnyPlugin } from '@valenced/plugins/_'
-
-export const pluralize = (count: number, noun: string) =>
-    `${count} ${noun}${count === 1 ? '' : 's'}`
+import { translatePlugin } from '~/plugins/messages'
+import { t } from '../messages'
+import type { AnyPlugin } from '@duskcord/plugins/_'
 
 export const formatRepository = (url: string, name: string | null) =>
     name ? `${name} (${url})` : url
@@ -19,8 +19,10 @@ export function versionTextOf(plugin: AnyPlugin) {
     const running = formatVersion(plugin.manifest.version)
     const installed = getInternalPluginMeta(plugin).pendingVersion
     if (installed && installed !== running)
-        return `v${running} \u2192 v${installed} after reload`
-    return `v${running}${isPluginPendingUpdate(plugin) ? ' (update pending reload)' : ''}`
+        return t.versionAfterReload(running, installed)
+    return isPluginPendingUpdate(plugin)
+        ? t.versionUpdatePending(running)
+        : `v${running}`
 }
 
 export function useRepositoryText(repo: string | null, builtIn: boolean) {
@@ -35,7 +37,21 @@ export function useRepositoryText(repo: string | null, builtIn: boolean) {
     }, [repo])
 
     if (repo) return formatRepository(repo, name)
-    return builtIn ? 'Built-in' : 'Sideloaded'
+    return builtIn ? t.builtIn : t.sideloaded
+}
+
+/**
+ * Whether the translation of a plugin's name or description contains {@link search}.
+ * Letters are compared by the rules of the language, as the `I` of Turkish has its own.
+ */
+export function translationIncludes(text: string, search: string) {
+    const translated = translatePlugin(text)
+    if (translated === text) return false
+
+    const language = getLanguage()
+    return translated
+        .toLocaleLowerCase(language)
+        .includes(search.toLocaleLowerCase(language))
 }
 
 export function messageOf(e: unknown) {

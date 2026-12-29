@@ -1,16 +1,16 @@
-import { getAssetByName } from '@valenced/assets'
-import { ImportTrackerModuleId } from '@valenced/discord/common/import-tracker'
-import { TokensModuleId } from '@valenced/discord/common/tokens'
-import { lookupModule } from '@valenced/modules/finders'
+import { getAssetByName } from '@duskcord/assets'
+import { ImportTrackerModuleId } from '@duskcord/discord/common/import-tracker'
+import { TokensModuleId } from '@duskcord/discord/common/tokens'
+import { lookupModule } from '@duskcord/modules/finders'
 import {
     createFilterGenerator,
     withDependencies,
-} from '@valenced/modules/finders/filters'
-import { isModuleExportBad } from '@valenced/modules/metro/utils'
+} from '@duskcord/modules/finders/filters'
+import { isModuleExportBad } from '@duskcord/modules/metro/utils'
 import { FilterScopes } from '../../modules/src/finders/filters/constants'
-import type { DiscordModules } from '@valenced/discord/types'
-import type { Filter, FilterGenerator } from '@valenced/modules/finders/filters'
-import type { Metro } from '@valenced/modules/types'
+import type { DiscordModules } from '@duskcord/discord/types'
+import type { Filter, FilterGenerator } from '@duskcord/modules/finders/filters'
+import type { Metro } from '@duskcord/modules/types'
 
 const { last } = withDependencies
 
@@ -19,16 +19,16 @@ const depsFilters: Record<string, Filter> = {}
 /**
  * Builds a dependency filter for an icon component.
  *
- * **357017+**:
- * `[React, (ReactNative), ReactJsxRuntime, Tokens, BaseIconImage, ...Assets, ImportTracker]`
- *
- * **Assets are sorted by module ID, after `BaseIconImage`.**
- *
- * **349205 - 352206**:
+ * **349205+**:
  * `[_objectWithoutProperties, React, (ReactNative), ReactJsxRuntime, ReactCompiler, c, Tokens, Asset, BaseIconImage, (...Assets), ImportTracker]`
  *
+ * **Assets are sorted by module ID, with `BaseIconImage` after the first one.**
+ *
+ * **Before**:
+ * `[React, (ReactNative), ReactJsxRuntime, Tokens, (BaseIconImage), (...Assets), ImportTracker]`
+ *
  * `ReactNative` is only present on components with multiple assets, and it sits right after `React`,
- * so everything from `Tokens` onwards is at a fixed distance from the end.
+ * so everything from `ReactJsxRuntime` onwards is at a fixed distance from the end on both shapes.
  *
  * @param names The component name, then the asset names if the component has multiple assets.
  * @returns The filter, or `undefined` if any of the assets aren't registered yet.
@@ -50,12 +50,15 @@ function depsFilterFor(names: string[]) {
         mids.push(mid)
     }
 
+    const [firstMid, ...restMids] = [...mids].sort((a, b) => a - b)
+
     return (depsFilters[key] = withDependencies(
         last([
             TokensModuleId,
+            firstMid,
             // BaseIconImage
             null,
-            ...mids.sort((a, b) => a - b),
+            ...restMids,
             ImportTrackerModuleId,
         ]),
     ))
@@ -109,7 +112,7 @@ export const withGeneratedIconComponent = createFilterGenerator<
         return depsFilterFor(names)?.(id, exports, initialized) ?? false
     },
     names =>
-        `valenced.utils.discord.generatedIconComponent(${names.join(',')})`,
+        `duskcord.utils.discord.generatedIconComponent(${names.join(',')})`,
     FilterScopes.Uninitialized | FilterScopes.Initialized,
 ) as WithGeneratedIconComponent
 

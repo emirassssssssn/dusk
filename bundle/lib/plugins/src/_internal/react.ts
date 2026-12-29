@@ -91,3 +91,25 @@ export function usePluginSource(
         () => getInternalPluginMeta(plugin).source,
     )
 }
+
+/** Subscribes to whether a plugin runs from the computer link. */
+export function useIsDevPlugin(plugin: AnyPlugin): boolean {
+    const subscribe = useCallback(
+        (onChange: () => void) => {
+            const handler = (updated: AnyPlugin) => {
+                if (updated === plugin) onChange()
+            }
+
+            pEmitter.on('metadataUpdate', handler)
+            return () => {
+                pEmitter.off('metadataUpdate', handler)
+            }
+        },
+        [plugin],
+    )
+
+    return useSyncExternalStore(
+        subscribe,
+        () => getInternalPluginMeta(plugin).dev !== undefined,
+    )
+}

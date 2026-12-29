@@ -29,9 +29,9 @@ static BOOL           gScriptsInjected = NO;
 // The bundle shipped next to the tweak, built by the :bundle Gradle project.
 static NSData *loadShippedBundle(void)
 {
-    NSData *embedded = ValencedEmbeddedSection("__vbundle");
+    NSData *embedded = DuskcordEmbeddedSection("__vbundle");
     if (embedded.length > 0) {
-        ValencedLog(@"Using embedded bundle (%lu bytes)", (unsigned long)embedded.length);
+        DuskcordLog(@"Using embedded bundle (%lu bytes)", (unsigned long)embedded.length);
         return embedded;
     }
     NSMutableArray<NSBundle *> *bundles = [NSMutableArray array];
@@ -39,14 +39,14 @@ static NSData *loadShippedBundle(void)
     if (classBundle) [bundles addObject:classBundle];
     NSBundle *mainBundle = [NSBundle mainBundle];
     if (mainBundle) [bundles addObject:mainBundle];
-    NSBundle *identifierBundle = [NSBundle bundleWithIdentifier:@"app.valenced.tweak"];
+    NSBundle *identifierBundle = [NSBundle bundleWithIdentifier:@"app.duskcord.tweak"];
     if (identifierBundle) [bundles addObject:identifierBundle];
     for (NSBundle *b in bundles) {
-        NSString *path = [b pathForResource:@"valenced" ofType:@"bundle"];
+        NSString *path = [b pathForResource:@"duskcord" ofType:@"bundle"];
         if (path) {
             NSData *d = [NSData dataWithContentsOfFile:path];
             if (d.length > 0) {
-                ValencedLog(@"Using fallback bundle at %@", path);
+                DuskcordLog(@"Using fallback bundle at %@", path);
                 return d;
             }
         }
@@ -55,10 +55,10 @@ static NSData *loadShippedBundle(void)
     if (dladdr((void *)&loadShippedBundle, &info) && info.dli_fname) {
         NSString *dylibPath = [NSString stringWithUTF8String:info.dli_fname];
         NSString *dir = [dylibPath stringByDeletingLastPathComponent];
-        NSString *p = [dir stringByAppendingPathComponent:@"valenced.bundle"];
+        NSString *p = [dir stringByAppendingPathComponent:@"duskcord.bundle"];
         NSData *d = [NSData dataWithContentsOfFile:p];
         if (d.length > 0) {
-            ValencedLog(@"Using fallback bundle at %@", p);
+            DuskcordLog(@"Using fallback bundle at %@", p);
             return d;
         }
     }
@@ -69,12 +69,12 @@ static NSURL *materializeEmbeddedBundle(NSData *bundle)
 {
     if (bundle.length == 0) return nil;
     NSFileManager *fm = [NSFileManager defaultManager];
-    NSURL *cacheDir = [getValencedDirectory() URLByAppendingPathComponent:CACHE_DIR];
+    NSURL *cacheDir = [getDuskcordDirectory() URLByAppendingPathComponent:CACHE_DIR];
     [fm createDirectoryAtURL:cacheDir withIntermediateDirectories:YES attributes:nil error:nil];
-    NSURL *fileURL = [cacheDir URLByAppendingPathComponent:@"valenced.embedded.bundle"];
+    NSURL *fileURL = [cacheDir URLByAppendingPathComponent:@"duskcord.embedded.bundle"];
     NSError *error = nil;
     if (![bundle writeToURL:fileURL options:NSDataWritingAtomic error:&error]) {
-        ValencedLog(@"Failed to materialize embedded bundle: %@", error);
+        DuskcordLog(@"Failed to materialize embedded bundle: %@", error);
         return nil;
     }
     return fileURL;
@@ -90,7 +90,7 @@ static id makeRCTSource(NSURL *url, NSData *data)
         [source setValue:url forKey:@"url"];
         [source setValue:data forKey:@"data"];
     } @catch (NSException *e) {
-        ValencedLog(@"Failed to construct RCTSource: %@ %@", e.name, e.reason);
+        DuskcordLog(@"Failed to construct RCTSource: %@ %@", e.name, e.reason);
         return nil;
     }
     return source;
@@ -101,20 +101,20 @@ static void loadScriptSource(id instance, NSURL *url, NSData *data)
     if (!instance || !url || data.length == 0) return;
     id source = makeRCTSource(url, data);
     if (!source) {
-        ValencedLog(@"Failed to create RCTSource for %@", url.lastPathComponent ?: url.absoluteString);
+        DuskcordLog(@"Failed to create RCTSource for %@", url.lastPathComponent ?: url.absoluteString);
         return;
     }
     if (![instance respondsToSelector:@selector(_loadScriptFromSource:)]) {
-        ValencedLog(@"RCTInstance does not respond to _loadScriptFromSource:");
+        DuskcordLog(@"RCTInstance does not respond to _loadScriptFromSource:");
         return;
     }
     [instance _loadScriptFromSource:source];
 }
 
 #ifdef DEBUG
-static void injectPreloads(id instance, NSURL *valencedDir)
+static void injectPreloads(id instance, NSURL *duskcordDir)
 {
-    NSURL *preloadsDirectory = [valencedDir URLByAppendingPathComponent:PRELOADS_DIR];
+    NSURL *preloadsDirectory = [duskcordDir URLByAppendingPathComponent:PRELOADS_DIR];
     NSFileManager *fm = [NSFileManager defaultManager];
     if (![fm fileExistsAtPath:preloadsDirectory.path]) return;
 
@@ -130,7 +130,7 @@ static void injectPreloads(id instance, NSURL *valencedDir)
         {
             NSData *data = [NSData dataWithContentsOfURL:fileURL];
             if (data.length > 0) {
-                ValencedLog(@"Running preload: %@", fileURL.lastPathComponent);
+                DuskcordLog(@"Running preload: %@", fileURL.lastPathComponent);
                 loadScriptSource(instance, fileURL, data);
             }
         }
@@ -138,20 +138,20 @@ static void injectPreloads(id instance, NSURL *valencedDir)
 }
 #endif
 
-static void injectValencedScripts(id instance)
+static void injectDuskcordScripts(id instance)
 {
     @try {
         NSURL *bundleURL = nil;
         NSData *bundleData = nil;
 
 #ifdef DEBUG
-        injectPreloads(instance, getValencedDirectory());
+        injectPreloads(instance, getDuskcordDirectory());
         Updater *updater = [Updater sharedUpdater];
         if ([updater resolveDownloadURL]) {
             NSURL *devBundleURL = [updater bundleFile];
             NSData *devBundle = devBundleURL ? [NSData dataWithContentsOfURL:devBundleURL] : nil;
             if (devBundle.length > 0) {
-                ValencedLog(@"Loading development bundle: %@", devBundleURL.path);
+                DuskcordLog(@"Loading development bundle: %@", devBundleURL.path);
                 loadScriptSource(instance, devBundleURL, devBundle);
                 return;
             }
@@ -162,16 +162,16 @@ static void injectValencedScripts(id instance)
         if (bundleData.length > 0) {
             bundleURL = materializeEmbeddedBundle(bundleData);
             if (!bundleURL) {
-                bundleURL = [[getValencedDirectory() URLByAppendingPathComponent:CACHE_DIR]
-                    URLByAppendingPathComponent:@"valenced.embedded.bundle"];
+                bundleURL = [[getDuskcordDirectory() URLByAppendingPathComponent:CACHE_DIR]
+                    URLByAppendingPathComponent:@"duskcord.embedded.bundle"];
             }
-            ValencedLog(@"Loading valenced:bundle (%lu bytes)", (unsigned long)bundleData.length);
+            DuskcordLog(@"Loading duskcord:bundle (%lu bytes)", (unsigned long)bundleData.length);
             loadScriptSource(instance, bundleURL, bundleData);
         } else {
-            ValencedLog(@"No bundle available at all");
+            DuskcordLog(@"No bundle available at all");
         }
     } @catch (NSException *e) {
-        ValencedLog(@"Valenced script injection exception: %@ %@", e.name, e.reason);
+        DuskcordLog(@"Duskcord script injection exception: %@ %@", e.name, e.reason);
     }
 }
 
@@ -186,7 +186,7 @@ static void injectValencedScripts(id instance)
     Updater *updater = [Updater sharedUpdater];
     [updater initConfig];
     if ([updater resolveDownloadURL]) {
-        ValencedLog(@"Fetching development bundle...");
+        DuskcordLog(@"Fetching development bundle...");
         [updater downloadScriptUserInitiated:NO showDialog:NO];
     }
 #endif
@@ -194,12 +194,12 @@ static void injectValencedScripts(id instance)
     @try {
         injectPreBundle(runtime);
     } @catch (NSException *e) {
-        ValencedLog(@"injectPreBundle exception: %@ %@", e.name, e.reason);
+        DuskcordLog(@"injectPreBundle exception: %@ %@", e.name, e.reason);
     }
     @try {
         [[PluginLoader sharedLoader] loadPlugins];
     } @catch (NSException *e) {
-        ValencedLog(@"loadPlugins exception: %@ %@", e.name, e.reason);
+        DuskcordLog(@"loadPlugins exception: %@ %@", e.name, e.reason);
     }
 
     %orig;
@@ -216,11 +216,11 @@ static void injectValencedScripts(id instance)
         return;
     }
     gScriptsInjected = YES;
-    ValencedLog(@"Intercepted script load, injecting Valenced before host bundle");
+    DuskcordLog(@"Intercepted script load, injecting Duskcord before host bundle");
     @try {
-        injectValencedScripts(self);
+        injectDuskcordScripts(self);
     } @catch (NSException *e) {
-        ValencedLog(@"Valenced script injection failed: %@ %@", e.name, e.reason);
+        DuskcordLog(@"Duskcord script injection failed: %@ %@", e.name, e.reason);
     }
     %orig;
     gScriptsInjected = NO;
@@ -254,11 +254,14 @@ static void injectValencedScripts(id instance)
 
 %end
 
+extern "C" void ThemesApplyAtBoot(void);
+
 %ctor
 {
     @autoreleasepool
     {
         %init;
         RegisterBridgeMethods();
+        ThemesApplyAtBoot();
     }
 }

@@ -1,13 +1,15 @@
-import { Design } from '@valenced/discord/design'
-import { Clipboard } from '@valenced/externals/react-native-clipboard'
-import { formatVersion } from '@valenced/plugins/utils'
+import { Design } from '@duskcord/discord/design'
+import { Clipboard } from '@duskcord/externals/react-native-clipboard'
+import { formatVersion } from '@duskcord/plugins/utils'
+import { translatePlugin } from '~/plugins/messages'
+import { t } from '../messages'
 import { PluginIcon } from './PluginIcon'
-import type { DiscordModules } from '@valenced/discord/types'
-import type { AnyPlugin } from '@valenced/plugins/_'
+import type { DiscordModules } from '@duskcord/discord/types'
+import type { AnyPlugin } from '@duskcord/plugins/_'
 import type {
     PluginDependencyConstraint,
     PluginManifest,
-} from '@valenced/plugins/types'
+} from '@duskcord/plugins/types'
 
 const { ActionSheet, Stack, TableRow, TableRowGroup } = Design
 
@@ -27,7 +29,10 @@ interface PluginRowProps {
 }
 
 const formatDependencyRequirement = (dependency: PluginDependencyConstraint) =>
-    `(${dependency.version ?? '*'} ${dependency.optional ? 'optional' : 'required'})`
+    t.dependencyRequirement(
+        dependency.version ?? '*',
+        Boolean(dependency.optional),
+    )
 
 function PluginRow({
     plugin,
@@ -54,7 +59,7 @@ function PluginRow({
                     size={24}
                 />
             }
-            label={name}
+            label={translatePlugin(name)}
             subLabel={subLabel}
             variant={variant}
             onPress={() => Clipboard.setString(subLabel)}
@@ -102,7 +107,10 @@ export default function PluginRelationsListActionSheet({
                                             />
                                         }
                                         label={plugin}
-                                        subLabel={`${plugin} (not installed) ${formatDependencyRequirement(dep)}`}
+                                        subLabel={t.notInstalledRequirement(
+                                            plugin,
+                                            formatDependencyRequirement(dep),
+                                        )}
                                         variant="danger"
                                         onPress={() =>
                                             Clipboard.setString(plugin)

@@ -13,14 +13,14 @@ static NSMutableDictionary<NSString *, BridgeHandler> *gBridgeHandlers = nil;
 static jsi::Runtime *gJsiRuntime = nullptr;
 static id gJsiInstance = nil;
 
-NSString * const EVENT_DOWNLOAD_PROGRESS = @"valenced.plugins.events.downloadProgress";
-NSString * const EVENT_PLUGIN_INSTALL_READY = @"valenced.plugins.events.pluginInstallFileReady";
-NSString * const EVENT_PLUGIN_INSTALL_RESULT = @"valenced.plugins.events.pluginInstallResult";
-NSString * const EVENT_PLUGIN_UPDATED = @"valenced.plugins.events.pluginUpdated";
-NSString * const EVENT_PLUGIN_ERRORED = @"valenced.plugins.events.pluginErrored";
-NSString * const EVENT_REPO_STATE_UPDATE = @"valenced.plugins.events.repoStateUpdate";
-NSString * const EVENT_DEPENDENCIES_UPDATED = @"valenced.plugins.events.dependenciesUpdated";
-NSString * const EVENT_PLUGIN_STOPPING = @"valenced.plugins.stopping";
+NSString * const EVENT_DOWNLOAD_PROGRESS = @"duskcord.plugins.events.downloadProgress";
+NSString * const EVENT_PLUGIN_INSTALL_READY = @"duskcord.plugins.events.pluginInstallFileReady";
+NSString * const EVENT_PLUGIN_INSTALL_RESULT = @"duskcord.plugins.events.pluginInstallResult";
+NSString * const EVENT_PLUGIN_UPDATED = @"duskcord.plugins.events.pluginUpdated";
+NSString * const EVENT_PLUGIN_ERRORED = @"duskcord.plugins.events.pluginErrored";
+NSString * const EVENT_REPO_STATE_UPDATE = @"duskcord.plugins.events.repoStateUpdate";
+NSString * const EVENT_DEPENDENCIES_UPDATED = @"duskcord.plugins.events.dependenciesUpdated";
+NSString * const EVENT_PLUGIN_STOPPING = @"duskcord.plugins.stopping";
 
 NSMutableDictionary<NSString *, BridgeHandler> *bridgeHandlers(void) {
     static std::once_flag once;
@@ -52,7 +52,7 @@ static jsi::Value callJSFunctionOnRuntime(jsi::Runtime &runtime, NSString *event
             jsi::Value callable = runtime.global().getProperty(runtime, "RN$CallableModules");
             if (callable.isObject()) {
                 jsi::Object modules = callable.asObject(runtime);
-                jsi::Value module = modules.getProperty(runtime, "ValencedBridge");
+                jsi::Value module = modules.getProperty(runtime, "DuskcordBridge");
                 if (module.isObject()) {
                     jsi::Object bridge = module.asObject(runtime);
                     jsi::Value fn = bridge.getProperty(runtime, [eventName UTF8String]);
@@ -63,14 +63,14 @@ static jsi::Value callJSFunctionOnRuntime(jsi::Runtime &runtime, NSString *event
                 }
             }
 
-            ValencedLog(@"EmitJSEvent: no handler for %@", eventName);
+            DuskcordLog(@"EmitJSEvent: no handler for %@", eventName);
         }
         catch (const std::exception &e) {
-            ValencedLog(@"EmitJSEvent error (%@): %s", eventName, e.what());
+            DuskcordLog(@"EmitJSEvent error (%@): %s", eventName, e.what());
         }
     }
     @catch (NSException *exc) {
-        ValencedLog(@"EmitJSEvent ObjC exception (%@): %@", eventName, exc.reason ?: @"");
+        DuskcordLog(@"EmitJSEvent ObjC exception (%@): %@", eventName, exc.reason ?: @"");
     }
     return jsi::Value::undefined();
 }
@@ -82,16 +82,16 @@ static void dispatchOnJsThread(void (^block)(jsi::Runtime &runtime)) {
             try {
                 block(rt);
             } catch (const std::exception &e) {
-                ValencedLog(@"EmitJSEvent: executor exception: %s", e.what());
+                DuskcordLog(@"EmitJSEvent: executor exception: %s", e.what());
             } catch (...) {
-                ValencedLog(@"EmitJSEvent: unknown executor exception");
+                DuskcordLog(@"EmitJSEvent: unknown executor exception");
             }
         };
         ((void (*)(id, SEL, std::function<void(jsi::Runtime &)> &&))objc_msgSend)(
             instance, @selector(callFunctionOnBufferedRuntimeExecutor:), std::move(executor));
         return;
     }
-    ValencedLog(@"EmitJSEvent: no RCTInstance, dropping event");
+    DuskcordLog(@"EmitJSEvent: no RCTInstance, dropping event");
 }
 
 void EmitJSEventArgs(NSString *eventName, NSArray *args) {
@@ -100,12 +100,12 @@ void EmitJSEventArgs(NSString *eventName, NSArray *args) {
         if (instance && [instance respondsToSelector:@selector(callFunctionOnJSModule:method:args:)]) {
             ((void (*)(id, SEL, id, id, id))objc_msgSend)(
                 instance, @selector(callFunctionOnJSModule:method:args:),
-                @"ValencedBridge", eventName, args);
+                @"DuskcordBridge", eventName, args);
             return;
         }
     }
     @catch (NSException *exc) {
-        ValencedLog(@"EmitJSEvent callFunctionOnJSModule exception (%@): %@",
+        DuskcordLog(@"EmitJSEvent callFunctionOnJSModule exception (%@): %@",
                     eventName, exc.reason ?: @"");
         return;
     }
@@ -144,31 +144,17 @@ void RegisterPluginLoaderMethods(void);
 void RegisterRepoMethods(void);
 void RegisterCachesMethods(void);
 void RegisterAdditionalBridgeMethods(void);
-}
-
-void RegisterNativeMethod(NSString *name, NativeMethodHandler handler) {
-    if (!name || !handler) return;
-    NSMutableDictionary<NSString *, BridgeHandler> *registry = bridgeHandlers();
-    if (registry[name]) ValencedLog(@"Bridge method already exists and will be overridden: %@", name);
-    registry[name] = ^NSDictionary *(NSArray *args) {
-        id result = handler(args);
-        return @{@"result": result ?: [NSNull null]};
-    };
-}
-
-void UnregisterNativeMethod(NSString *name) {
-    if (!name) return;
-    [bridgeHandlers() removeObjectForKey:name];
+void RegisterThemesBridgeMethods(void);
 }
 
 void RegisterBridgeMethods(void) {
     ensureHandler(@{
-        @"valenced.__callableReturn": ^NSDictionary *(NSArray *args) {
+        @"duskcord.__callableReturn": ^NSDictionary *(NSArray *args) {
             return @{@"result": [NSNull null]};
         },
 
-        @"valenced.info": ^NSDictionary *(NSArray *args) {
-            return @{@"result": @{@"name": @"ValencedTweak", @"version": VERSION_CODE}};
+        @"duskcord.info": ^NSDictionary *(NSArray *args) {
+            return @{@"result": @{@"name": @"DuskcordTweak", @"version": VERSION_CODE}};
         },
 
     });
@@ -179,10 +165,11 @@ void RegisterBridgeMethods(void) {
     RegisterCachesMethods();
     RegisterAdditionalBridgeMethods();
     RegisterRecoveryBridgeMethods();
+    RegisterThemesBridgeMethods();
 }
 
 NSDictionary *callBridgeMethodHelper(NSString *methodName, NSArray *args) {
-    BOOL pluginSystem = [methodName hasPrefix:@"valenced.plugins."];
+    BOOL pluginSystem = [methodName hasPrefix:@"duskcord.plugins."];
     @try {
         BridgeHandler handler = bridgeHandlers()[methodName];
         if (!handler) {
@@ -211,9 +198,9 @@ NSDictionary *callBridgeMethodHelper(NSString *methodName, NSArray *args) {
 void injectPreBundle(jsi::Runtime &runtime) {
     try {
         jsi::Object loaderObj(runtime);
-        loaderObj.setProperty(runtime, "loaderName", jsi::String::createFromUtf8(runtime, "ValencedTweak"));
+        loaderObj.setProperty(runtime, "loaderName", jsi::String::createFromUtf8(runtime, "DuskcordTweak"));
         loaderObj.setProperty(runtime, "loaderVersion", jsi::String::createFromUtf8(runtime, [VERSION_CODE UTF8String]));
-        runtime.global().setProperty(runtime, "__VALENCED_LOADER__", loaderObj);
+        runtime.global().setProperty(runtime, "__DUSKCORD_LOADER__", loaderObj);
 
         jsi::Function symbolFor = runtime.global()
             .getPropertyAsObject(runtime, "Symbol")
@@ -222,24 +209,24 @@ void injectPreBundle(jsi::Runtime &runtime) {
             .getPropertyAsObject(runtime, "Reflect")
             .getPropertyAsFunction(runtime, "set");
 
-        jsi::Value syncKey = symbolFor.call(runtime, jsi::String::createFromUtf8(runtime, "valenced.bridge.call.sync"));
-        jsi::Value asyncKey = symbolFor.call(runtime, jsi::String::createFromUtf8(runtime, "valenced.bridge.call.async"));
+        jsi::Value syncKey = symbolFor.call(runtime, jsi::String::createFromUtf8(runtime, "duskcord.bridge.call.sync"));
+        jsi::Value asyncKey = symbolFor.call(runtime, jsi::String::createFromUtf8(runtime, "duskcord.bridge.call.async"));
 
         auto syncCall = jsi::Function::createFromHostFunction(
             runtime,
-            jsi::PropNameID::forUtf8(runtime, "valencedBridgeCallSync"),
+            jsi::PropNameID::forUtf8(runtime, "duskcordBridgeCallSync"),
             1,
             [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) -> jsi::Value {
                 NSString *methodName = @"";
                 NSArray *objcArgs = @[];
                 if (count >= 1 && args[0].isObject()) {
                     jsi::Object payload = args[0].asObject(rt);
-                    jsi::Value valencedVal = payload.getProperty(rt, "valenced");
-                    if (valencedVal.isObject()) {
-                        jsi::Object valenced = valencedVal.asObject(rt);
-                        jsi::Value methodVal = valenced.getProperty(rt, "method");
+                    jsi::Value duskcordVal = payload.getProperty(rt, "duskcord");
+                    if (duskcordVal.isObject()) {
+                        jsi::Object duskcord = duskcordVal.asObject(rt);
+                        jsi::Value methodVal = duskcord.getProperty(rt, "method");
                         if (methodVal.isString()) methodName = [JSI toNSString:methodVal runtime:rt];
-                        jsi::Value argsVal = valenced.getProperty(rt, "args");
+                        jsi::Value argsVal = duskcord.getProperty(rt, "args");
                         if (argsVal.isObject() && argsVal.asObject(rt).isArray(rt))
                             objcArgs = [JSI toObjC:argsVal runtime:rt];
                     }
@@ -255,19 +242,19 @@ void injectPreBundle(jsi::Runtime &runtime) {
 
         auto asyncCall = jsi::Function::createFromHostFunction(
             runtime,
-            jsi::PropNameID::forUtf8(runtime, "valencedBridgeCallAsync"),
+            jsi::PropNameID::forUtf8(runtime, "duskcordBridgeCallAsync"),
             1,
             [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) -> jsi::Value {
                 NSString *methodName = @"";
                 NSArray *objcArgs = @[];
                 if (count >= 1 && args[0].isObject()) {
                     jsi::Object payload = args[0].asObject(rt);
-                    jsi::Value valencedVal = payload.getProperty(rt, "valenced");
-                    if (valencedVal.isObject()) {
-                        jsi::Object valenced = valencedVal.asObject(rt);
-                        jsi::Value methodVal = valenced.getProperty(rt, "method");
+                    jsi::Value duskcordVal = payload.getProperty(rt, "duskcord");
+                    if (duskcordVal.isObject()) {
+                        jsi::Object duskcord = duskcordVal.asObject(rt);
+                        jsi::Value methodVal = duskcord.getProperty(rt, "method");
                         if (methodVal.isString()) methodName = [JSI toNSString:methodVal runtime:rt];
-                        jsi::Value argsVal = valenced.getProperty(rt, "args");
+                        jsi::Value argsVal = duskcord.getProperty(rt, "args");
                         if (argsVal.isObject() && argsVal.asObject(rt).isArray(rt))
                             objcArgs = [JSI toObjC:argsVal runtime:rt];
                     }
@@ -288,6 +275,6 @@ void injectPreBundle(jsi::Runtime &runtime) {
             reflectSet.call(runtime, static_cast<const jsi::Value *>(setArgs), static_cast<size_t>(3));
         }
     }
-    catch (const jsi::JSError &e) { ValencedLog(@"injectPreBundle: JSError: %s", e.what()); }
-    catch (const std::exception &e) { ValencedLog(@"injectPreBundle: exception: %s", e.what()); }
+    catch (const jsi::JSError &e) { DuskcordLog(@"injectPreBundle: JSError: %s", e.what()); }
+    catch (const std::exception &e) { DuskcordLog(@"injectPreBundle: exception: %s", e.what()); }
 }

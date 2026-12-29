@@ -1,8 +1,9 @@
-import { getAssetIdByName } from '@valenced/assets'
-import { styles } from '@valenced/components/_'
-import FormSwitch from '@valenced/components/FormSwitch'
-import { Tokens } from '@valenced/discord/common/tokens'
-import { Design } from '@valenced/discord/design'
+import { getAssetIdByName } from '@duskcord/assets'
+import { styles } from '@duskcord/components/_'
+import Chip from '@duskcord/components/Chip'
+import FormSwitch from '@duskcord/components/FormSwitch'
+import { Tokens } from '@duskcord/discord/common/tokens'
+import { Design } from '@duskcord/discord/design'
 import {
     getInternalPluginMeta,
     isPluginEnabled,
@@ -13,16 +14,20 @@ import {
     isPluginPendingUpdate,
     isPluginStarted,
     isPluginStopped,
-} from '@valenced/plugins/_'
+} from '@duskcord/plugins/_'
 import {
+    useIsDevPlugin,
     usePluginEnabledInActiveSlot,
     usePluginFlags,
     usePluginSource,
     usePluginStatus,
-} from '@valenced/plugins/_/react'
-import { parsePluginContributor } from '@valenced/plugins/utils'
+} from '@duskcord/plugins/_/react'
+import { parsePluginContributor } from '@duskcord/plugins/utils'
+import { useLanguage } from '@duskcord/utils/intl/react'
 import { memo, useCallback, useMemo, useState } from 'react'
 import { Image, Pressable, View } from 'react-native'
+import { translatePlugin } from '~/plugins/messages'
+import { t } from '../messages'
 import { handleDisablePlugin, handleEnablePlugin } from '../utils/actions'
 import { openPluginSettings, showErrorToast } from '../utils/alerts'
 import {
@@ -30,11 +35,11 @@ import {
     showPluginContributorsActionSheet,
     showPluginOptionsActionSheet,
 } from '../utils/sheets'
-import { messageOf, pluralize } from '../utils/strings'
+import { messageOf } from '../utils/strings'
 import Pill from './Pill'
 import { PluginIcon } from './PluginIcon'
 import { PluginTooltip, usePluginTooltip } from './TooltipProvider'
-import type { AnyPlugin, InternalPluginMeta } from '@valenced/plugins/_'
+import type { AnyPlugin, InternalPluginMeta } from '@duskcord/plugins/_'
 import type { ReactNode } from 'react'
 import type { PluginRef } from '../utils/repos'
 import type { BrowseEntry } from './PluginList'
@@ -87,6 +92,7 @@ export const PluginCard = memo(function PluginCard({
     accessibilityHint,
     ...props
 }: PluginCardProps) {
+    useLanguage()
     const styles_ = usePluginCardStyles()
     const info = <PluginInfo {...props} aligned />
 
@@ -95,7 +101,7 @@ export const PluginCard = memo(function PluginCard({
             {onPress ? (
                 <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={props.info.name}
+                    accessibilityLabel={translatePlugin(props.info.name)}
                     accessibilityHint={accessibilityHint}
                     android_ripple={CardRipple}
                     style={[styles_.cardContent, styles.grow]}
@@ -121,39 +127,47 @@ export const PluginInfoStatusIcon = memo(function PluginInfoStatusIcon({
     usePluginFlags(plugin)
     usePluginStatus(plugin)
     usePluginSource(plugin)
+    const isDev = useIsDevPlugin(plugin)
 
     const icons = [
         {
+            key: 'computer',
+            text: t.statusFromComputer,
+            condition: isDev,
+            source: getAssetIdByName('ScreenIcon')!,
+            extraStyles: [],
+        },
+        {
             key: 'reload',
-            text: 'This plugin requires a reload to apply changes.',
+            text: t.statusPendingReload,
             condition: isPluginPendingReload(plugin),
             source: getAssetIdByName('RetryIcon')!,
             extraStyles: [],
         },
         {
             key: 'update',
-            text: 'This plugin requires a reload to apply an update.',
+            text: t.statusPendingUpdate,
             condition: isPluginPendingUpdate(plugin),
             source: getAssetIdByName('RefreshIcon')!,
             extraStyles: [],
         },
         {
             key: 'updatePaused',
-            text: 'Updates are paused for this plugin.',
+            text: t.statusUpdatesPaused,
             condition: meta.source?.held === true,
             source: getAssetIdByName('PauseIcon')!,
             extraStyles: [styles_.iconWarning],
         },
         {
             key: 'error',
-            text: 'This plugin has an error.',
+            text: t.statusError,
             condition: isPluginErrored(plugin) || isPluginFailed(plugin),
             source: getAssetIdByName('CircleErrorIcon')!,
             extraStyles: [styles_.iconError],
         },
         {
             key: 'stopped',
-            text: 'This plugin is stopped.',
+            text: t.statusStopped,
             condition: isPluginEnabled(plugin) && isPluginStopped(plugin),
             source: getAssetIdByName('HandRequestSpeakIcon')!,
             extraStyles: [styles_.iconWarning],
@@ -185,6 +199,7 @@ export const PluginAuthor = memo(function PluginAuthor({
     author: string
     contributors?: string[]
 }) {
+    useLanguage()
     const styles_ = usePluginCardStyles()
     const parsed = parsePluginContributor(author)
 
@@ -239,7 +254,7 @@ export const PluginAuthor = memo(function PluginAuthor({
     return (
         <Pressable
             accessibilityRole="button"
-            accessibilityHint="Shows contacts of the author and contributors"
+            accessibilityHint={t.showsContacts}
             android_ripple={AuthorRipple}
             style={styles_.author}
             onPress={() =>
@@ -259,9 +274,9 @@ export const PluginAuthor = memo(function PluginAuthor({
                     ? contributorNames
                         ? `, ${contributorNames}` +
                           (contributorsLeft
-                              ? `, ${pluralize(contributorsLeft, 'contributor')}`
+                              ? `, ${t.contributors(contributorsLeft)}`
                               : '')
-                        : `, ${pluralize(count, 'contributor')}`
+                        : `, ${t.contributors(count)}`
                     : ''}
             </Text>
         </Pressable>
@@ -270,8 +285,8 @@ export const PluginAuthor = memo(function PluginAuthor({
 
 export const PluginInfo = memo(function PluginInfo({
     info: {
-        name,
-        description,
+        name: originalName,
+        description: originalDescription,
         icon,
         version,
         size,
@@ -285,7 +300,13 @@ export const PluginInfo = memo(function PluginInfo({
     footer,
     aligned,
 }: PluginInfoProps) {
+    useLanguage()
     const styles_ = usePluginCardStyles()
+    // Plugins that come with Duskcord have translations
+    const name = translatePlugin(originalName)
+    const description = translatePlugin(originalDescription)
+    // The author is an element of its own, between the texts around it
+    const [beforeAuthor, afterAuthor] = t.byAuthor.split('{author}')
 
     return (
         <Stack spacing={6}>
@@ -313,11 +334,11 @@ export const PluginInfo = memo(function PluginInfo({
                     (onPressVersion ? (
                         <Pill
                             label={version ? `${version} \u2022 ${size}` : size}
-                            accessibilityLabel={`Change version of ${name}`}
+                            accessibilityLabel={t.changeVersionOf(name)}
                             onPress={onPressVersion}
                         />
                     ) : (
-                        <Text color="text-subtle" variant="body-sm/medium">
+                        <Text color="text-subtle" variant="text-sm/medium">
                             {version ? `${version} \u2022 ${size}` : size}
                         </Text>
                     ))}
@@ -334,10 +355,23 @@ export const PluginInfo = memo(function PluginInfo({
                         align="baseline"
                         style={[styles_.byline, styles.grow]}
                     >
-                        <Text color="text-subtle" variant="heading-md/medium">
-                            by{' '}
-                        </Text>
+                        {beforeAuthor ? (
+                            <Text
+                                color="text-subtle"
+                                variant="heading-md/medium"
+                            >
+                                {beforeAuthor}
+                            </Text>
+                        ) : null}
                         {author}
+                        {afterAuthor ? (
+                            <Text
+                                color="text-subtle"
+                                variant="heading-md/medium"
+                            >
+                                {afterAuthor}
+                            </Text>
+                        ) : null}
                         {version && !size ? (
                             <Text
                                 color="text-subtle"
@@ -361,7 +395,7 @@ export const PluginInfo = memo(function PluginInfo({
                             <Pill
                                 label={repository}
                                 icon={GlobeEarthIcon}
-                                accessibilityLabel={`Change repository of ${name}`}
+                                accessibilityLabel={t.changeRepositoryOf(name)}
                                 onPress={onPressRepository}
                             />
                         </View>
@@ -377,7 +411,7 @@ export const PluginInfo = memo(function PluginInfo({
                             />
                             <Text
                                 color="text-subtle"
-                                variant="body-sm/medium"
+                                variant="text-sm/medium"
                                 lineClamp={1}
                             >
                                 {repository}
@@ -385,7 +419,7 @@ export const PluginInfo = memo(function PluginInfo({
                         </Stack>
                     ))}
                 {Boolean(description) && (
-                    <Text style={styles.grow} variant="body-md/medium">
+                    <Text style={styles.grow} variant="text-md/medium">
                         {description}
                     </Text>
                 )}
@@ -402,6 +436,7 @@ export const InstalledPluginCard = memo(function InstalledPluginCard({
     plugin: AnyPlugin
     meta: InternalPluginMeta
 }) {
+    useLanguage()
     const savedEnabled = usePluginEnabledInActiveSlot(plugin)
 
     const {
@@ -435,7 +470,7 @@ export const InstalledPluginCard = memo(function InstalledPluginCard({
         <PluginCard
             info={info}
             extraInfo={<PluginInfoStatusIcon plugin={plugin} />}
-            accessibilityHint="Opens plugin options"
+            accessibilityHint={t.opensOptions}
             onPress={() => {
                 showPluginOptionsActionSheet(plugin)
             }}
@@ -516,6 +551,7 @@ export const BrowsePluginCard = memo(function BrowsePluginCard({
     entry: BrowseEntry
     onInstall: (id: string, repo: string, ref: PluginRef) => Promise<unknown>
 }) {
+    useLanguage()
     const [installing, setInstalling] = useState(false)
     const { listing } = entry
 
@@ -534,16 +570,17 @@ export const BrowsePluginCard = memo(function BrowsePluginCard({
     return (
         <PluginCard
             info={listing}
-            accessibilityHint="Opens install options"
+            accessibilityHint={t.opensInstallOptions}
             onPress={showSheet}
+            footer={<PluginTags tags={listing.tags} />}
             actions={
                 <Button
                     size="sm"
-                    text="Install"
+                    text={t.install}
                     icon={DownloadIcon}
                     loading={installing}
                     disabled={installing}
-                    accessibilityHint="Long press for install options"
+                    accessibilityHint={t.longPressInstallOptions}
                     onPress={() =>
                         install(entry.repoUrl, {
                             type: 'channel',
@@ -557,6 +594,20 @@ export const BrowsePluginCard = memo(function BrowsePluginCard({
         />
     )
 })
+
+/** The tags of a plugin of a repository, as small labels. */
+export function PluginTags({ tags }: { tags?: readonly string[] }) {
+    const styles_ = usePluginCardStyles()
+    if (!tags?.length) return null
+
+    return (
+        <View style={styles_.tags}>
+            {tags.map(tag => (
+                <Chip key={tag} label={tag} size="sm" />
+            ))}
+        </View>
+    )
+}
 
 const usePluginCardStyles = createStyles({
     card: {
@@ -604,5 +655,11 @@ const usePluginCardStyles = createStyles({
     },
     pillRow: {
         flexDirection: 'row',
+    },
+    tags: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        gap: 6,
+        paddingTop: 2,
     },
 })

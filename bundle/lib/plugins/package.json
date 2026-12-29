@@ -1,5 +1,5 @@
 {
-  "name": "@valenced/plugins",
+  "name": "@duskcord/plugins",
   "private": true,
   "type": "module",
   "exports": {

@@ -124,7 +124,7 @@ static BOOL isSelfCall(void)
 %hook NSFileManager
 - (NSURL *)containerURLForSecurityApplicationGroupIdentifier:(NSString *)groupIdentifier
 {
-    ValencedLog(@"containerURLForSecurityApplicationGroupIdentifier called! %@",
+    DuskcordLog(@"containerURLForSecurityApplicationGroupIdentifier called! %@",
              groupIdentifier ?: @"nil");
 
     NSArray *paths    = [self URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask];

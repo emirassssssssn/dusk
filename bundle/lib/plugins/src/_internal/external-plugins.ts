@@ -1,6 +1,6 @@
-import { registerJSMethod } from '@valenced/modules/native'
-import { noop } from '@valenced/utils/callback'
-import { getErrorStack } from '@valenced/utils/error'
+import { registerJSMethod } from '@duskcord/modules/native'
+import { noop } from '@duskcord/utils/callback'
+import { getErrorStack } from '@duskcord/utils/error'
 import {
     addPluginFlags,
     disablePluginInActiveSlot,
@@ -57,6 +57,18 @@ type PluginInstallResult =
 
 /** Registers a freshly installed plugin and reports it as installed. */
 function registerInstalledPlugin(plugin: ExternalPlugin) {
+    // A plugin from the computer with this ID makes way for the installed one
+    const dev = pList.get(plugin.manifest.id)
+    const devMeta = dev && getInternalPluginMeta(dev).dev
+    if (devMeta && !devMeta.replaced) {
+        // After the task that runs for it now, or this would find it still there
+        devMeta.end(true).then(
+            () => registerInstalledPlugin(plugin),
+            () => registerInstalledPlugin(plugin),
+        )
+        return
+    }
+
     try {
         registerExternalPlugin(plugin)
     } catch (e) {
@@ -77,7 +89,7 @@ function registerInstalledPlugin(plugin: ExternalPlugin) {
 /** Registers native event listeners and imports native-discovered plugins. */
 export function registerExternalPlugins() {
     registerJSMethod(
-        'valenced.plugins.events.pluginInstallResult',
+        'duskcord.plugins.events.pluginInstallResult',
         async function installedHandler(result: PluginInstallResult) {
             if (result.error !== false) {
                 pEmitter.emit('install', { error: result.error })
@@ -90,7 +102,7 @@ export function registerExternalPlugins() {
     )
 
     registerJSMethod(
-        'valenced.plugins.events.pluginUpdated',
+        'duskcord.plugins.events.pluginUpdated',
         async function updatePendingHandler({
             id,
             version,
@@ -116,14 +128,14 @@ export function registerExternalPlugins() {
     )
 
     registerJSMethod(
-        'valenced.plugins.events.pluginInstallFileReady',
+        'duskcord.plugins.events.pluginInstallFileReady',
         (event: PluginInstallReadyEvent) => {
             pEmitter.emit('installReady', event)
         },
     )
 
     registerJSMethod(
-        'valenced.plugins.events.dependenciesUpdated',
+        'duskcord.plugins.events.dependenciesUpdated',
         (update: {
             unsatisfiedOptionalDependencies: Record<
                 PluginManifest['id'],
@@ -151,7 +163,7 @@ export function registerExternalPlugins() {
 
     registerRepositoryEvents()
 
-    const externals = callPluginSystemMethodSync('valenced.plugins.list', [])
+    const externals = callPluginSystemMethodSync('duskcord.plugins.list', [])
     if (!externals) return
 
     for (const external of externals)
@@ -246,6 +258,13 @@ export async function setUpdatesPaused(plugin: AnyPlugin, paused: boolean) {
  * Optional dependents stopped by the disable cascade are restarted. Required dependents stay disabled.
  */
 export async function uninstallExternalPlugin(plugin: AnyPlugin) {
+    // A plugin from the computer that native never installed only ends its run
+    const { dev } = getInternalPluginMeta(plugin)
+    if (dev && !dev.replaced) {
+        await dev.end()
+        return
+    }
+
     // Read before disabling, which would modify the list.
     const optionals = getLinkedOptionalDependents(plugin)
 
@@ -253,7 +272,7 @@ export async function uninstallExternalPlugin(plugin: AnyPlugin) {
         await disablePluginInActiveSlot(plugin)
 
     const { restored } = await callPluginSystemMethod(
-        'valenced.plugins.uninstall',
+        'duskcord.plugins.uninstall',
         [plugin.manifest.id],
     )
 
@@ -266,7 +285,7 @@ export async function uninstallExternalPlugin(plugin: AnyPlugin) {
 
 /** Resyncs plugin source metadata from native registry. */
 export async function resyncPluginSources() {
-    const externals = await callPluginSystemMethod('valenced.plugins.list', [])
+    const externals = await callPluginSystemMethod('duskcord.plugins.list', [])
     if (!externals) return
 
     for (const external of externals) {
@@ -284,24 +303,24 @@ export function confirmInstallFile(
     token: string,
     accepted: boolean,
 ): Promise<{ result: 'installed' | 'pending' | 'cancelled' }> {
-    return callPluginSystemMethod('valenced.plugins.confirmInstallFile', [
+    return callPluginSystemMethod('duskcord.plugins.confirmInstallFile', [
         token,
         accepted,
     ])
 }
 
-declare module '@valenced/modules/native' {
+declare module '@duskcord/modules/native' {
     interface NativeMethods {
-        'valenced.plugins.list': [[], ExternalPlugin[] | null]
-        'valenced.plugins.uninstall': [
+        'duskcord.plugins.list': [[], ExternalPlugin[] | null]
+        'duskcord.plugins.uninstall': [
             [string],
             {
                 /** Set if a stub has to be restored. */
                 restored: ExternalPlugin | null
             },
         ]
-        'valenced.plugins.installFile': [[], null]
-        'valenced.plugins.confirmInstallFile': [
+        'duskcord.plugins.installFile': [[], null]
+        'duskcord.plugins.confirmInstallFile': [
             [token: string, accepted: boolean],
             { result: 'installed' | 'pending' | 'cancelled' },
         ]

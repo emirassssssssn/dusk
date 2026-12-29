@@ -228,11 +228,11 @@ private:
     }
     catch (const jsi::JSError &e)
     {
-        ValencedLog(@"[JSI] evaluate error: JSError for '%@': %s", tag, e.what());
+        DuskcordLog(@"[JSI] evaluate error: JSError for '%@': %s", tag, e.what());
     }
     catch (const std::exception &e)
     {
-        ValencedLog(@"[JSI] evaluate error: exception for '%@': %s", tag, e.what());
+        DuskcordLog(@"[JSI] evaluate error: exception for '%@': %s", tag, e.what());
     }
 }
 

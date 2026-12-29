@@ -4,48 +4,42 @@ ARCHS = arm64
 INSTALL_TARGET_PROCESSES = Discord
 THEOS_PACKAGE_SCHEME = rootless
 FINALPACKAGE = 1
-VERSION_CODE = 1.0.0
+# Gradle passes the real versions, see build.gradle.kts
+VERSION_CODE ?= 1.0.0
+API_VERSION_CODE ?= 1.0.0
 
 THEOS ?= $(HOME)/theos
 export THEOS
 
 include $(THEOS)/makefiles/common.mk
 
-TWEAK_NAME = ValencedTweak
-ValencedTweak_LOGOS_DEFAULT_GENERATOR = libhooker
+TWEAK_NAME = DuskcordTweak
 
-ValencedTweak_FILES = $(wildcard Sources/*.x Sources/*.xm Sources/*.m Sources/*.mm Sources/**/*.x Sources/**/*.xm Sources/**/*.m Sources/**/*.mm)
-ValencedTweak_CFLAGS = -fobjc-arc -DPACKAGE_VERSION='@"$(THEOS_PACKAGE_BASE_VERSION)"' -DVERSION_CODE='@"$(VERSION_CODE)"' -I$(THEOS_PROJECT_DIR)/Headers
-ValencedTweak_CCFLAGS = -std=c++17 -Wno-c++11-narrowing -I$(THEOS_PROJECT_DIR)/Headers
-ValencedTweak_FRAMEWORKS = Foundation UIKit CoreGraphics CoreText CoreFoundation UniformTypeIdentifiers
-ValencedTweak_LDFLAGS = -undefined dynamic_lookup -lz
+DuskcordTweak_FILES = $(wildcard Sources/*.x Sources/*.xm Sources/*.m Sources/*.mm Sources/**/*.x Sources/**/*.xm Sources/**/*.m Sources/**/*.mm)
+DuskcordTweak_CFLAGS = -fobjc-arc -DPACKAGE_VERSION='@"$(THEOS_PACKAGE_BASE_VERSION)"' -DVERSION_CODE='@"$(VERSION_CODE)"' -DAPI_VERSION_CODE='@"$(API_VERSION_CODE)"' -I$(THEOS_PROJECT_DIR)/Headers
+DuskcordTweak_CCFLAGS = -std=c++17 -Wno-c++11-narrowing -I$(THEOS_PROJECT_DIR)/Headers
+DuskcordTweak_FRAMEWORKS = Foundation UIKit CoreGraphics CoreText CoreFoundation UniformTypeIdentifiers
+DuskcordTweak_LDFLAGS = -undefined dynamic_lookup -lz
 
-ifneq ($(filter-out 0 false,$(VALENCED_FORCE_SHELLED)),)
-ValencedTweak_CFLAGS += -DVALENCED_FORCE_SHELLED
-ValencedTweak_CCFLAGS += -DVALENCED_FORCE_SHELLED
-endif
-
-ifneq ($(VALENCED_CORE_LIB),)
-ValencedTweak_LDFLAGS += -Wl,-force_load,$(VALENCED_CORE_LIB)
+ifneq ($(DUSKCORD_CORE_LIB),)
+DuskcordTweak_LDFLAGS += -Wl,-force_load,$(DUSKCORD_CORE_LIB)
 else
-ValencedTweak_FRAMEWORKS += ValencedCore
-ValencedTweak_CFLAGS += -F$(VALENCED_CORE_FW)
-ValencedTweak_CCFLAGS += -F$(VALENCED_CORE_FW)
-ValencedTweak_LDFLAGS += -F$(VALENCED_CORE_FW) -Wl,-force_load,$(VALENCED_CORE_FW)/ValencedCore
+# The framework is static, so loading its binary is all that's needed
+DuskcordTweak_LDFLAGS += -Wl,-force_load,$(DUSKCORD_CORE_FW)/DuskcordCore
 endif
 
-ifneq ($(VALENCED_BUNDLE_DIR),)
-ValencedTweak_LDFLAGS += -Wl,-sectcreate,__DATA,__vbundle,$(VALENCED_BUNDLE_DIR)/valenced.bundle
-ValencedTweak_LDFLAGS += -Wl,-sectcreate,__DATA,__vmanifest,$(VALENCED_BUNDLE_DIR)/manifest.json
+ifneq ($(DUSKCORD_BUNDLE_DIR),)
+DuskcordTweak_LDFLAGS += -Wl,-sectcreate,__DATA,__vbundle,$(DUSKCORD_BUNDLE_DIR)/duskcord.bundle
+DuskcordTweak_LDFLAGS += -Wl,-sectcreate,__DATA,__vmanifest,$(DUSKCORD_BUNDLE_DIR)/manifest.json
 endif
 
 include $(THEOS_MAKE_PATH)/tweak.mk
 
 after-stage::
 	$(ECHO_NOTHING)find $(THEOS_STAGING_DIR) -name ".DS_Store" -delete$(ECHO_END)
-ifneq ($(VALENCED_BUNDLE_DIR),)
-	$(ECHO_NOTHING)cp $(VALENCED_BUNDLE_DIR)/valenced.bundle $(THEOS_STAGING_DIR)/Library/MobileSubstrate/DynamicLibraries/$(ECHO_END)
-	$(ECHO_NOTHING)cp $(VALENCED_BUNDLE_DIR)/manifest.json $(THEOS_STAGING_DIR)/Library/MobileSubstrate/DynamicLibraries/valenced.manifest.json$(ECHO_END)
-	$(ECHO_NOTHING)mkdir -p $(THEOS_STAGING_DIR)/Library/MobileSubstrate/DynamicLibraries/ValencedManifest.bundle$(ECHO_END)
-	$(ECHO_NOTHING)cp $(VALENCED_BUNDLE_DIR)/manifest.json $(THEOS_STAGING_DIR)/Library/MobileSubstrate/DynamicLibraries/ValencedManifest.bundle/valenced.manifest.json$(ECHO_END)
+ifneq ($(DUSKCORD_BUNDLE_DIR),)
+	$(ECHO_NOTHING)cp $(DUSKCORD_BUNDLE_DIR)/duskcord.bundle $(THEOS_STAGING_DIR)/Library/MobileSubstrate/DynamicLibraries/$(ECHO_END)
+	$(ECHO_NOTHING)cp $(DUSKCORD_BUNDLE_DIR)/manifest.json $(THEOS_STAGING_DIR)/Library/MobileSubstrate/DynamicLibraries/duskcord.manifest.json$(ECHO_END)
+	$(ECHO_NOTHING)mkdir -p $(THEOS_STAGING_DIR)/Library/MobileSubstrate/DynamicLibraries/DuskcordManifest.bundle$(ECHO_END)
+	$(ECHO_NOTHING)cp $(DUSKCORD_BUNDLE_DIR)/manifest.json $(THEOS_STAGING_DIR)/Library/MobileSubstrate/DynamicLibraries/DuskcordManifest.bundle/duskcord.manifest.json$(ECHO_END)
 endif

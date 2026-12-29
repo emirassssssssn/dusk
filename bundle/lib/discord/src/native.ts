@@ -1,5 +1,5 @@
-import { getNativeModule } from '@valenced/modules/native'
-import { proxify } from '@valenced/utils/proxy'
+import { getNativeModule } from '@duskcord/modules/native'
+import { proxify } from '@duskcord/utils/proxy'
 import type { DiscordNativeModules } from './types/native'
 
 /**

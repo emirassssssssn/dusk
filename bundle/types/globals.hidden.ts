@@ -2,10 +2,10 @@ import type {
     UnscopedInitPluginApi,
     UnscopedPluginApi,
     UnscopedPreInitPluginApi,
-} from '@valenced/plugins/types'
+} from '@duskcord/plugins/types'
 
 declare global {
-    export var valenced:
+    export var duskcord:
         | UnscopedPreInitPluginApi
         | UnscopedInitPluginApi
         | UnscopedPluginApi

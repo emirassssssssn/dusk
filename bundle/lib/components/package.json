@@ -1,5 +1,5 @@
 {
-  "name": "@valenced/components",
+  "name": "@duskcord/components",
   "private": true,
   "type": "module",
   "exports": {
@@ -9,11 +9,29 @@
     "./Checkbox": {
       "default": "./src/Checkbox.tsx"
     },
+    "./Chip": {
+      "default": "./src/Chip.tsx"
+    },
+    "./ErrorBoundary": {
+      "default": "./src/ErrorBoundary.tsx"
+    },
     "./FormSwitch": {
       "default": "./src/FormSwitch.tsx"
     },
+    "./Hint": {
+      "default": "./src/Hint.tsx"
+    },
+    "./NumberSlider": {
+      "default": "./src/NumberSlider.tsx"
+    },
     "./Page": {
       "default": "./src/Page.tsx"
+    },
+    "./Pages": {
+      "default": "./src/Pages.tsx"
+    },
+    "./Screen": {
+      "default": "./src/Screen.tsx"
     },
     "./SheetHeader": {
       "default": "./src/SheetHeader.tsx"
@@ -23,6 +41,9 @@
     },
     "./TableRowAssetIcon": {
       "default": "./src/TableRowAssetIcon.tsx"
+    },
+    "./TextField": {
+      "default": "./src/TextField.tsx"
     },
     "./types": {
       "types": "./src/types.ts"

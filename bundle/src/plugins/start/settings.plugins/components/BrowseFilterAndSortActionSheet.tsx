@@ -1,8 +1,9 @@
-import { getAssetIdByName } from '@valenced/assets'
-import TableRowAssetIcon from '@valenced/components/TableRowAssetIcon'
-import { Design } from '@valenced/discord/design'
+import { getAssetIdByName } from '@duskcord/assets'
+import TableRowAssetIcon from '@duskcord/components/TableRowAssetIcon'
+import { Design } from '@duskcord/discord/design'
 import { useState } from 'react'
-import type { AssetId } from '@valenced/assets/types'
+import { t } from '../messages'
+import type { AssetId } from '@duskcord/assets/types'
 
 const {
     ActionSheet,
@@ -14,9 +15,11 @@ const {
     TableSwitchRow,
 } = Design
 
+/** Labels are functions, as they are read when they are shown. */
 export const BrowseSortLabels = {
-    name: 'Name (A-Z)',
-    size: 'Size (smallest first)',
+    name: () => t.sortNameAZ,
+    size: () => t.sortSizeSmallest,
+    newest: () => t.sortNewest,
 } as const
 
 export type BrowseSortKey = keyof typeof BrowseSortLabels
@@ -24,6 +27,7 @@ export type BrowseSortKey = keyof typeof BrowseSortLabels
 const SortIcons: Record<BrowseSortKey, AssetId> = {
     name: getAssetIdByName('IdIcon')!,
     size: getAssetIdByName('DownloadIcon')!,
+    newest: getAssetIdByName('ClockIcon')!,
 }
 
 export interface BrowseFilterAndSortActionSheetProps {
@@ -52,8 +56,8 @@ export default function BrowseFilterAndSortActionSheet({
 
     return (
         <ActionSheet>
-            <BottomSheetTitleHeader title="Filter & Sort" />
-            <TableRowGroup hasIcons title="Filter by Repositories">
+            <BottomSheetTitleHeader title={t.filterAndSort} />
+            <TableRowGroup hasIcons title={t.filterByRepositories}>
                 {repos.map(repo => {
                     const isChecked = checked_.includes(repo.url)
 
@@ -77,7 +81,7 @@ export default function BrowseFilterAndSortActionSheet({
                 })}
             </TableRowGroup>
             <TableRadioGroup
-                title="Sort by"
+                title={t.sortBy}
                 defaultValue={sort}
                 onChange={v => setSort(v as BrowseSortKey)}
             >
@@ -89,14 +93,14 @@ export default function BrowseFilterAndSortActionSheet({
                                 id={SortIcons[key as BrowseSortKey]}
                             />
                         }
-                        label={label}
+                        label={label()}
                         value={key}
                     />
                 ))}
             </TableRadioGroup>
             <TableRowGroup>
                 <TableSwitchRow
-                    label="Reverse results"
+                    label={t.reverseResults}
                     value={reverse_}
                     onValueChange={v => {
                         setReverse(v)

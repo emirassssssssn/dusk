@@ -1,0 +1,13 @@
+{
+    "format": 1,
+    "id": "emirassn.profile-music",
+    "name": "Profile Music",
+    "description": "Puts a song on your profile: a small card with the cover that plays it. Pick the song from Spotify or search any song. It plays 30 seconds from the music service, or the whole song from a sound file of your phone, which it keeps on Discord after asking you. Choose a part and how it fades. Everyone who uses the plugin sees it. Asks Spotify or Apple about the songs of the profiles that you open, and loads a sound file from Discord or its owner's site when you play it.",
+    "author": "emirassn <1237835085206650953> (https://discord.gg/D6HCcNKWEB \"Support Server\")",
+    "icon": "MusicIcon",
+    "version": "1.2.1",
+    "dependencies": {
+        "duskcord.api": { "version": ">=1.1 <2" },
+        "discord": { "version": "*" }
+    }
+}

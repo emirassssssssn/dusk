@@ -1,0 +1,15 @@
+{
+  "format": 2,
+  "id": "olive-grove",
+  "name": "Olive Grove",
+  "description": "Warm olive leaves at the end of the day",
+  "author": "Duskcord",
+  "version": "1.0.0",
+  "base": "dark",
+  "tags": ["dark", "green", "warm"],
+  "palette": {
+    "background": "#1d1f14",
+    "text": "#ecebd8",
+    "accent": "#a3b14b"
+  }
+}

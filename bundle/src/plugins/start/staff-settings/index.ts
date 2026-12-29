@@ -1,12 +1,13 @@
-import { ToastActionCreators } from '@valenced/discord/actions'
-import { getStore, Stores } from '@valenced/discord/flux'
-import { withProps } from '@valenced/modules/finders/filters'
-import { instead } from '@valenced/patcher'
-import { registerInternalPlugin } from '@valenced/plugins/_'
-import { lookupGeneratedIconComponent } from '@valenced/utils/discord'
-import { lazyModule } from '@valenced/utils/modules/lazy'
+import { ToastActionCreators } from '@duskcord/discord/actions'
+import { getStore, Stores } from '@duskcord/discord/flux'
+import { withProps } from '@duskcord/modules/finders/filters'
+import { instead } from '@duskcord/patcher'
+import { registerInternalPlugin } from '@duskcord/plugins/_'
+import { lookupGeneratedIconComponent } from '@duskcord/utils/discord'
+import { lazyModule } from '@duskcord/utils/modules/lazy'
+import { t } from '../../messages'
 import manifest from './manifest.json'
-import type { DiscordModules } from '@valenced/discord/types'
+import type { DiscordModules } from '@duskcord/discord/types'
 
 registerInternalPlugin(manifest, {
     start({ cleanup, logger, plugin }) {
@@ -17,8 +18,8 @@ registerInternalPlugin(manifest, {
         )
 
         const showToast = () =>
-            ToastActionCreators.open('VALENCED_STAFF_SETTINGS_ACTION', {
-                text: 'Navigate out of Settings to apply changes',
+            ToastActionCreators.open('DUSKCORD_STAFF_SETTINGS_ACTION', {
+                text: t.leaveSettingsToApply,
                 icon: CircleInformationIcon,
             })
 

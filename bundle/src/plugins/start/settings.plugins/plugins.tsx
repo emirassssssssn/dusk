@@ -1,13 +1,12 @@
-import TableRowAssetIcon from '@valenced/components/TableRowAssetIcon'
+import TableRowAssetIcon from '@duskcord/components/TableRowAssetIcon'
 import {
     AlertActionCreators,
     ToastActionCreators,
-} from '@valenced/discord/actions'
+} from '@duskcord/discord/actions'
 import {
     refreshSettings,
     registerSettingsItem,
-} from '@valenced/discord/modules/settings'
-import { ReactNativeSafeAreaContext } from '@valenced/externals/react-native-safe-area-context'
+} from '@duskcord/discord/modules/settings'
 import {
     isPluginErrored,
     isPluginPendingReload,
@@ -15,18 +14,21 @@ import {
     isPluginStopped,
     pEmitter,
     pList,
-} from '@valenced/plugins/_'
-import { lookupGeneratedIconComponent } from '@valenced/utils/discord'
+} from '@duskcord/plugins/_'
+import { lookupGeneratedIconComponent } from '@duskcord/utils/discord'
+import { useLanguage } from '@duskcord/utils/intl/react'
 import { useLayoutEffect } from 'react'
+import { translatePlugin } from '~/plugins/messages'
 import { Setting } from '../settings/constants'
 import defer * as NavigatorHeaderWithIcon from './components/NavigatorHeaderWithIcon'
 import { PluginFileInstallConfirmAlert } from './components/PluginInstallConfirmAlert'
 import PluginInstallFailedAlert from './components/PluginInstallFailedAlert'
 import PluginsFailedToStartAlert from './components/PluginsFailedToStartAlert'
 import PluginsRequireReloadAlert from './components/PluginsRequireReloadAlert'
+import { t } from './messages'
+import type { ReactNavigationParamList } from '@duskcord/externals/react-navigation'
+import type { PluginApi } from '@duskcord/plugins/types'
 import type { StackScreenProps } from '@react-navigation/stack'
-import type { ReactNavigationParamList } from '@valenced/externals/react-navigation'
-import type { PluginApi } from '@valenced/plugins/types'
 
 const PluginsRequireReloadAlertKey = 'plugins-require-reload'
 const PluginsFailedToStartAlertKey = 'plugins-failed-to-start'
@@ -44,41 +46,36 @@ pEmitter.on('statusUpdate', plugin => {
         function PluginSettings({
             navigation,
         }: StackScreenProps<ReactNavigationParamList>) {
-            // biome-ignore lint/correctness/useExhaustiveDependencies: We only want to set options once
+            const language = useLanguage()
+
+            // biome-ignore lint/correctness/useExhaustiveDependencies: We only want to set options once, and again for another language
             useLayoutEffect(() => {
                 if (plugin.manifest.icon)
                     navigation.setOptions({
                         headerTitle: () => (
                             <NavigatorHeaderWithIcon.default
-                                title={plugin.manifest.name}
+                                title={translatePlugin(plugin.manifest.name)}
                                 icon={plugin.manifest.icon!}
                             />
                         ),
                     })
                 else
                     navigation.setOptions({
-                        title: plugin.manifest.name,
+                        title: translatePlugin(plugin.manifest.name),
                     })
-            }, [])
+            }, [language])
 
-            return (
-                <ReactNativeSafeAreaContext.SafeAreaView
-                    edges={['bottom']}
-                    style={{ flex: 1 }}
-                >
-                    <Component api={api} />
-                </ReactNativeSafeAreaContext.SafeAreaView>
-            )
+            return <Component api={api} />
         }
 
         api.cleanup(
             registerSettingsItem(plugin.manifest.id, {
-                parent: Setting.Valenced,
+                parent: Setting.Duskcord,
                 type: 'route',
                 IconComponent: plugin.manifest.icon
                     ? () => <TableRowAssetIcon name={plugin.manifest.icon!} />
                     : undefined,
-                useTitle: () => plugin.manifest.name,
+                useTitle: () => translatePlugin(plugin.manifest.name),
                 screen: {
                     route: plugin.manifest.id,
                     getComponent: () => PluginSettings,
@@ -132,7 +129,7 @@ pEmitter.on('statusUpdate', plugin => {
 
 /// PLUGIN INSTALL FEEDBACK
 
-const pluginInstallToastKeyFor = (id: string) => `VALENCED_PLUGIN_INSTALL:${id}`
+const pluginInstallToastKeyFor = (id: string) => `DUSKCORD_PLUGIN_INSTALL:${id}`
 const PluginInstallFailedAlertKey = 'plugin-install-failed'
 const PluginInstallConfirmAlertKey = 'plugin-install-confirm'
 
@@ -157,7 +154,12 @@ pEmitter.on('install', result => {
     if (result.pending) {
         // Applied on disk only, the new version loads at next reload
         showInstallToast(
-            `Updated ${pList.get(result.id)?.manifest.name || result.id} ${result.version}, reload to apply`,
+            t.updatedReloadToApply(
+                translatePlugin(
+                    pList.get(result.id)?.manifest.name || result.id,
+                ),
+                result.version,
+            ),
             result.id,
         )
         return
@@ -165,8 +167,8 @@ pEmitter.on('install', result => {
 
     showInstallToast(
         result.updated
-            ? `Updated ${result.manifest.name}`
-            : `Installed ${result.manifest.name}`,
+            ? t.updatedPlugin(translatePlugin(result.manifest.name))
+            : t.installedPlugin(translatePlugin(result.manifest.name)),
         result.manifest.id,
     )
 })

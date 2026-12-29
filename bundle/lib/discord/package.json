@@ -1,5 +1,5 @@
 {
-  "name": "@valenced/discord",
+  "name": "@duskcord/discord",
   "private": true,
   "type": "module",
   "exports": {

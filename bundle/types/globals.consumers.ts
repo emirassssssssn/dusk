@@ -4,11 +4,11 @@ import type {
     UnscopedInitPluginApi,
     UnscopedPluginApi,
     UnscopedPreInitPluginApi,
-} from '@valenced/plugins/types'
+} from '@duskcord/plugins/types'
 
 declare global {
     /**
-     * Defines an entrypoint for a Valenced JS plugin.
+     * Defines an entrypoint for a Duskcord JS plugin.
      */
     export function plugin<O extends PluginApiExtensionsOptions>(
         options: PluginOptions<O>,
@@ -19,7 +19,7 @@ declare global {
      *
      * You should be using the `unscoped` property of the `PluginApi` object instead.
      */
-    export const valenced:
+    export const duskcord:
         | UnscopedPreInitPluginApi
         | UnscopedInitPluginApi
         | UnscopedPluginApi

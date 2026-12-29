@@ -1,7 +1,7 @@
 #import "Plugins/SourcesStore.h"
 #import "Constants.h"
 #import "Logger.h"
-#import "ValencedCoreBridge.h"
+#import "DuskcordCoreBridge.h"
 
 @implementation PluginSource
 
@@ -29,13 +29,13 @@
 
 - (NSDictionary<NSString *, PluginSource *> *)all {
     char *error = NULL;
-    char *json = ValencedCore_SourcesStoreAll(&error);
+    char *json = DuskcordCore_SourcesStoreAll(&error);
     if (!json) {
-        ValencedLog(@"Failed to read plugin sources: %@", ValencedCore_ConsumeError(error));
+        DuskcordLog(@"Failed to read plugin sources: %@", DuskcordCore_ConsumeError(error));
         return @{};
     }
 
-    NSData *data = [ValencedCore_ConsumeString(json) dataUsingEncoding:NSUTF8StringEncoding];
+    NSData *data = [DuskcordCore_ConsumeString(json) dataUsingEncoding:NSUTF8StringEncoding];
     NSDictionary *raw = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
     if (![raw isKindOfClass:[NSDictionary class]]) return @{};
 
@@ -65,15 +65,15 @@
     NSString *json = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
 
     char *error = NULL;
-    if (ValencedCore_SourcesStoreSet(pluginId.UTF8String, json.UTF8String, &error) != 0) {
-        ValencedLog(@"Failed to save plugin source for '%@': %@", pluginId, ValencedCore_ConsumeError(error));
+    if (DuskcordCore_SourcesStoreSet(pluginId.UTF8String, json.UTF8String, &error) != 0) {
+        DuskcordLog(@"Failed to save plugin source for '%@': %@", pluginId, DuskcordCore_ConsumeError(error));
     }
 }
 
 - (void)remove:(NSString *)pluginId {
     char *error = NULL;
-    if (ValencedCore_SourcesStoreRemove(pluginId.UTF8String, &error) != 0) {
-        ValencedLog(@"Failed to remove plugin source for '%@': %@", pluginId, ValencedCore_ConsumeError(error));
+    if (DuskcordCore_SourcesStoreRemove(pluginId.UTF8String, &error) != 0) {
+        DuskcordLog(@"Failed to remove plugin source for '%@': %@", pluginId, DuskcordCore_ConsumeError(error));
     }
 }
 
@@ -84,8 +84,8 @@
     NSString *json = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
 
     char *error = NULL;
-    if (ValencedCore_SourcesStoreForgetRepos(json.UTF8String, &error) != 0) {
-        ValencedLog(@"Failed to forget repository provenance: %@", ValencedCore_ConsumeError(error));
+    if (DuskcordCore_SourcesStoreForgetRepos(json.UTF8String, &error) != 0) {
+        DuskcordLog(@"Failed to forget repository provenance: %@", DuskcordCore_ConsumeError(error));
     }
 }
 

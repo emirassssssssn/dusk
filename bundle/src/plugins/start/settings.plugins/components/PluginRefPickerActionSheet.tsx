@@ -1,16 +1,17 @@
-import { SheetHeader } from '@valenced/components'
-import { ActionSheetActionCreators } from '@valenced/discord/actions'
-import { Design } from '@valenced/discord/design'
-import { BottomSheet as Gorhom } from '@valenced/externals/gorhom'
-import { ReactNativeSafeAreaContext } from '@valenced/externals/react-native-safe-area-context'
+import { SheetHeader } from '@duskcord/components'
+import { ActionSheetActionCreators } from '@duskcord/discord/actions'
+import { Design } from '@duskcord/discord/design'
+import { BottomSheet as Gorhom } from '@duskcord/externals/gorhom'
+import { ReactNativeSafeAreaContext } from '@duskcord/externals/react-native-safe-area-context'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { View } from 'react-native'
+import { t } from '../messages'
 import { showErrorToast } from '../utils/alerts'
 import { findRepoListing } from '../utils/repos'
 import { messageOf } from '../utils/strings'
 import { ChannelRadioGroup, VersionRadioGroup } from './PluginSourceRadioGroups'
 import RefreshButton from './RefreshButton'
-import type { RepoPluginListing } from '@valenced/plugins/_/repositories'
+import type { RepoPluginListing } from '@duskcord/plugins/_/repositories'
 import type { ReactNode } from 'react'
 import type { LayoutChangeEvent } from 'react-native'
 import type { PluginRef } from '../utils/repos'
@@ -97,10 +98,10 @@ export default function PluginRefPickerActionSheet({
         return [
             {
                 id: 'channels',
-                label: 'Channels',
+                label: t.channels,
                 count: channels.length,
                 page: (
-                    <RefPage empty="No channels in this repository.">
+                    <RefPage empty={t.noChannels}>
                         {channels.length > 0 && (
                             <Stack spacing={16}>
                                 {[true, false].map(compatible => (
@@ -131,10 +132,10 @@ export default function PluginRefPickerActionSheet({
             },
             {
                 id: 'versions',
-                label: 'Versions',
+                label: t.versions,
                 count: versions.length,
                 page: (
-                    <RefPage empty="No versions in this repository.">
+                    <RefPage empty={t.noVersions}>
                         {versions.length > 0 && (
                             <VersionRadioGroup
                                 listing={listing}
@@ -166,7 +167,7 @@ export default function PluginRefPickerActionSheet({
             scrollable
             header={
                 <SheetHeader
-                    title="Select a channel or version"
+                    title={t.selectChannelOrVersion}
                     action={
                         <RefreshButton
                             loading={loading}
@@ -184,9 +185,7 @@ export default function PluginRefPickerActionSheet({
                     <SegmentedControlPages state={state} />
                 </View>
             ) : (
-                listing === null && (
-                    <RefPage empty="This repository no longer serves this plugin." />
-                )
+                listing === null && <RefPage empty={t.noLongerServed} />
             )}
         </BottomSheet>
     )
@@ -205,7 +204,7 @@ function RefPage({ children, empty }: { children?: ReactNode; empty: string }) {
             ]}
         >
             {children || (
-                <Text variant="body-md/medium" color="text-muted">
+                <Text variant="text-md/medium" color="text-muted">
                     {empty}
                 </Text>
             )}
@@ -232,7 +231,7 @@ export function openPluginRefPickerActionSheet(
 ) {
     ActionSheetActionCreators.openLazy(
         Promise.resolve({ default: PluginRefPickerActionSheet }),
-        'VALENCED_PLUGIN_REF_PICKER',
+        'DUSKCORD_PLUGIN_REF_PICKER',
         props,
         'stack',
     )

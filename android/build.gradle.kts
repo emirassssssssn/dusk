@@ -1,3 +1,4 @@
+import com.android.build.api.artifact.SingleArtifact
 import javax.inject.Inject
 
 plugins {
@@ -10,15 +11,15 @@ kotlin {
 }
 
 android {
-    namespace = "app.valenced.xposed"
+    namespace = "app.duskcord.xposed"
     compileSdk = libs.versions.compileSdk.get().toInt()
 
     defaultConfig {
-        applicationId = "app.valenced.xposed"
+        applicationId = "app.duskcord.xposed"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 10403
-        versionName = "1.4.3"
+        versionCode = 11707
+        versionName = "1.17.7"
     }
 
     sourceSets {
@@ -27,15 +28,15 @@ android {
         }
     }
 
-    // Release signing is provided by CI through the environment. Without it, release builds are unsigned.
-    val keystoreFile = providers.environmentVariable("KEYSTORE_FILE").orNull?.takeIf { it.isNotBlank() }
-    if (keystoreFile != null) {
+    @Suppress("UNCHECKED_CAST")
+    val signing = rootProject.extra["releaseSigning"] as Map<String, String>?
+    if (signing != null) {
         signingConfigs {
             create("release") {
-                storeFile = file(keystoreFile)
-                storePassword = providers.environmentVariable("KEYSTORE_PASSWORD").get()
-                keyAlias = providers.environmentVariable("KEY_ALIAS").get()
-                keyPassword = providers.environmentVariable("KEY_PASSWORD").get()
+                storeFile = rootProject.file(signing.getValue("KEYSTORE_FILE"))
+                storePassword = signing.getValue("KEYSTORE_PASSWORD")
+                keyAlias = signing.getValue("KEY_ALIAS")
+                keyPassword = signing.getValue("KEY_PASSWORD")
             }
         }
     }
@@ -91,6 +92,17 @@ val bundles = listOf("debug", "release").associateWith { buildType ->
     configurations.resolvable("${buildType}BundleFiles") { extendsFrom(scope.get()) }
 }
 
+/** The external plugins from `:bundle`, which the tests install. */
+val externalPlugins = configurations.dependencyScope("externalPlugins")
+dependencies.add(externalPlugins.name, dependencies.project(":bundle", "plugins"))
+val externalPluginFiles = configurations.resolvable("externalPluginFiles") { extendsFrom(externalPlugins.get()) }
+
+tasks.withType<Test>().configureEach {
+    val plugins = objects.fileCollection().from(externalPluginFiles)
+    inputs.files(plugins).withPathSensitivity(PathSensitivity.RELATIVE)
+    jvmArgumentProviders.add { listOf("-Dduskcord.plugins=${plugins.singleFile}") }
+}
+
 /** Copies the bundle and its manifest into the APK's assets. */
 abstract class BundleAssets @Inject constructor(private val fs: FileSystemOperations) : DefaultTask() {
     @get:InputFiles
@@ -103,14 +115,20 @@ abstract class BundleAssets @Inject constructor(private val fs: FileSystemOperat
     @TaskAction
     fun copy() {
         fs.sync {
-            from(bundle) { include("valenced.bundle", "manifest.json") }
+            from(bundle) { include("duskcord.bundle", "manifest.json") }
             into(outputDir)
         }
     }
 }
 
+// The APK of each build type, which :launcher ships.
+configurations.consumable("debugModule")
+configurations.consumable("releaseModule")
+
 androidComponents {
     onVariants { variant ->
+        artifacts.add("${variant.name}Module", variant.artifacts.get(SingleArtifact.APK))
+
         val assets = tasks.register<BundleAssets>("${variant.name}BundleAssets") {
             bundle.from(bundles.getValue(variant.buildType!!))
         }

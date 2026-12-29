@@ -1,106 +1,93 @@
-# ❓ About
+# The bundle
 
-This directory contains the Valenced bundle: Hermes bytecode that runs inside official Discord clients.
-The bundle is not standalone. It requires the Android and iOS loaders in this repository.
+This folder builds `duskcord.bundle`: the TypeScript part of Duskcord, compiled to Hermes bytecode. It runs inside the official Discord app, and holds the plugin system, Duskcord's pages, the themes and the built-in plugins.
 
-## ⬇️ Download
+The bundle can't run alone. A loader from this repository starts it, and every release of a loader has the bundle inside. To use Duskcord, see the [README](../README.md) of the repository.
 
-Install a loader from this repository's [Releases](https://github.com/Valenced/valenced/releases/latest). The bundle is already built into the loader.
+## Commands
 
-## 👷 Developing
+All of them run in this folder, with [Deno](https://deno.com) in the version that `.dvmrc` names.
 
-You'll need to have [Deno](https://deno.land/) installed. Once you have Deno, follow these steps:
+| Command | What it does |
+| --- | --- |
+| `deno install` | Gets the dependencies. Run it once, and again after `deno.lock` changes. |
+| `deno run build` | Builds `dist/duskcord.bundle` |
+| `deno run build --dev` | Builds it with debugging on. That one is slow, so don't release it. |
+| `deno run dev` | Starts the development server, which builds again when a file changes |
+| `deno run dev --prod` | The same, with release builds |
+| `deno run test` | Runs the tests |
+| `deno x tsc -p . --noEmit` | Checks the types. Build first, as some types come from the build. |
+| `deno run plugins` | Builds the plugins of `plugins` into `dist/plugins` |
+| `deno run plugins:check` | Checks those plugins against the rules of the shared repository |
+| `deno run types` | Writes the types for plugin authors into `dist/types` |
 
-```sh
-# Install dependencies
-deno install
-```
+The addresses in the app come from `build.env`. A file `.env` overrides them on your computer.
 
----
+Gradle builds the bundle into the loaders, for example with `./gradlew :android:assembleDebug` in the repository's root. A debug loader gets the development build. Gradle wants the Deno version from `.dvmrc` and doesn't read `.env`, so that its builds are the same everywhere.
 
-```sh
-# Build the bundle
-deno run build
+[AGENTS.md](AGENTS.md) has the rules for code and comments in this folder.
 
-# Build with debugging enabled (slow, don't use in production)
-deno run build --dev
-```
+## Try your changes on a phone
 
-```sh
-# Start the development server
-deno run dev
+A debug build of a loader can take the bundle from the development server, in place of the one it came with. Release builds can't.
 
-# Build as production
-deno run dev --prod
-```
-
-<sub>Builds are generated at `dist/valenced.bundle`. URLs come from `build.env`, and `.env` overrides them locally.</sub>
-
-Gradle builds the bundle into the loaders (`./gradlew :android:assembleDebug` from the repository root). Debug loaders ship the development build. Gradle requires the Deno version in `.dvmrc` and ignores `.env`, so its builds are reproducible.
-
-### 🔄️ Testing with a loader
-
-**Only debug builds** of the loaders can load the bundle from the development server instead of the one they built with.
-
-1. Start the development server with `deno run dev --lan`.
-2. In Discord, go to **Settings** > **Developer** (under the **Valenced** section) and tap **Evaluate JavaScript**.
-3. Paste and evaluate the following snippet, with your computer's address:
+1. Start the server with `deno run dev --lan`.
+2. Link the phone to the computer with `deno run link`, as [docs/developer-tools.md](../docs/developer-tools.md#computer-link) says.
+3. Run this at the prompt of `deno run link`, with the address of your computer:
 
     ```js
     var HOST = "http://<address>:4040";
-    valenced.discord.native.FileModule.writeFile("documents", "valenced/loader.json", JSON.stringify({ customLoadUrl: { enabled: true, url: HOST + "/valenced.bundle", manifestUrl: HOST + "/manifest.json" } }), "utf8");
+    duskcord.discord.native.FileModule.writeFile("documents", "duskcord/loader.json", JSON.stringify({ customLoadUrl: { enabled: true, url: HOST + "/duskcord.bundle", manifestUrl: HOST + "/manifest.json" } }), "utf8");
     ```
 
-4. Restart Discord. To go back to the shipped bundle, use **Reset Loader Config** in the recovery options.
+4. Start Discord again.
 
-### 📝 Generating types
+**Reset Loader Config** in the recovery options brings the built-in bundle back.
 
-```sh
-# Build types for external consumers
-deno run types
-```
+## Plugins
 
-Types are generated at `dist/types`. To consume, simply add `@valenced/types` as a dependency and include the following in your TypeScript config:
+[docs/plugins.md](../docs/plugins.md) explains how to write a plugin, and [CONTRIBUTING.md](../CONTRIBUTING.md) how to share it. The ZIP files of `deno run plugins` are what a phone installs.
+
+## Types for plugin authors
+
+`deno run types` writes the package `@duskcord/types` into `dist/types`. A project that depends on it names it in its TypeScript settings:
 
 ```json
 {
   "compilerOptions": {
-    "types": ["@valenced/types"]
+    "types": ["@duskcord/types"]
   }
 }
 ```
 
-Your bundler will need to map imports to property access on `valenced` by reading `@valenced/types/modules.importmap.json`, which maps every rewritable module to its access path.
+Such a project doesn't bundle Duskcord's modules. Its bundler turns each import into a property of the global `duskcord`, and `@duskcord/types/modules.importmap.json` says which one:
 
 ```json
 {
-  "@valenced/discord/modules/main_tabs_v2": "valenced.discord.modules.mainTabsV2",
-  "@valenced/components/Page": {
-    "global": "valenced.components.Page",
+  "@duskcord/discord/modules/main_tabs_v2": "duskcord.discord.modules.mainTabsV2",
+  "@duskcord/components/Page": {
+    "global": "duskcord.components.Page",
     "interop": "default"
   }
 }
 ```
 
-An `interop` of `default` means the property contains the module's default export, not its namespace. A namespace/wildcard import of such a module must be rewritten specially.
+With `"interop": "default"`, the property is the module's default export and not its namespace. An import of the whole namespace of such a module needs its own handling.
 
-`@valenced/types/modules.json` lists every module name the package declares, including type-only modules, which have no property on `valenced` and so never appear in the import map.
+`@duskcord/types/modules.json` has the name of every module in the package. Some of them only have types. Those have no property on `duskcord`, and aren't in the import map.
 
-#### 🛠️ Developer Mode & Hidden API
+### The hidden API
 
-The [hidden API](./lib/hidden) exposes internal fields and methods that are **not** part of the public API. They can break or change at any time, and are only meant for debugging.
-Some experimental APIs may also be exposed through the hidden API before they are added to the public API.
+[lib/hidden](./lib/hidden) gives access to fields and methods that are not part of the public API. They are for debugging, and can change or go away with any release. An API that isn't ready for the public one can show up there first.
 
-You must enable **Developer Mode** in Valenced's settings in order to expose the [hidden API](./lib/hidden) to plugins that depend on [`valenced.api.hidden`](./src/plugins/preinit/api.hidden).
-
-To consume the hidden API, add the following to your TypeScript config:
+A plugin gets the hidden API if it depends on [`duskcord.api.hidden`](./src/plugins/preinit/api.hidden), and if **Developer Mode** is on in Duskcord's settings. Its types come with one more entry:
 
 ```json
 {
   "compilerOptions": {
-    "types": ["@valenced/types", "@valenced/types/hidden"]
+    "types": ["@duskcord/types", "@duskcord/types/hidden"]
   }
 }
 ```
 
-Hidden modules are kept out of `modules.json` and `modules.importmap.json`, and out of the public API. They live in `modules.hidden.json` and `modules.hidden.importmap.json` instead, with paths under `valenced.hidden`.
+Hidden modules are not in `modules.json` or `modules.importmap.json`. They are in `modules.hidden.json` and `modules.hidden.importmap.json`, with paths under `duskcord.hidden`.

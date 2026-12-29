@@ -1,32 +1,31 @@
-import { Design } from '@valenced/discord/design'
-import { RootNavigationRef } from '@valenced/discord/modules/main_tabs_v2'
-import { getBridgeInfo } from '@valenced/modules/native'
+import { Design } from '@duskcord/discord/design'
+import { RootNavigationRef } from '@duskcord/discord/modules/main_tabs_v2'
+import { getBridgeInfo } from '@duskcord/modules/native'
 import { RouteNames } from '~plugins/start/settings.plugins/constants'
+import { t } from '../messages'
 
 export function RecoveryModal() {
     const navigation = RootNavigationRef.getRootNavigationRef()
 
     return (
         <Design.AlertModal
-            title="Recovery Mode"
-            content={
-                "You are now running with default plugins. Additional plugins can't be started in Recovery Mode.\n\nDisable or uninstall plugins that might be causing issues, then reload the app to exit Recovery Mode."
-            }
+            title={t.recoveryMode}
+            content={t.recoveryModeDescription}
             actions={
                 <>
                     <Design.AlertActionButton
                         variant="primary"
-                        text="View plugins"
+                        text={t.viewPlugins}
                         onPress={() => {
                             // React Navigation will bubble our requests to the main navigator if we're already in settings
                             navigation.navigate('settings', {
-                                screen: RouteNames.ValencedPlugins,
+                                screen: RouteNames.DuskcordPlugins,
                             })
                         }}
                     />
                     <Design.AlertActionButton
                         variant="secondary"
-                        text="Got it"
+                        text={t.gotIt}
                     />
                 </>
             }
@@ -40,10 +39,10 @@ export function LoaderOutdatedModal() {
 
     return (
         <Design.AlertModal
-            title="Loader Outdated"
-            content={`Your loader is outdated. Update to the latest version to receive fixes and ensure compatibility with all plugins.\n\nYou're currently running ${info.name} v${info.version}`}
+            title={t.loaderOutdated}
+            content={t.loaderOutdatedDescription(info.name, info.version)}
             actions={
-                <Design.AlertActionButton variant="primary" text="Got it" />
+                <Design.AlertActionButton variant="primary" text={t.gotIt} />
             }
         />
     )

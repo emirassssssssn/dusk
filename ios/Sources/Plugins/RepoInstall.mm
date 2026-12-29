@@ -7,7 +7,7 @@
 #import "Constants.h"
 #import "Utils.h"
 #import "Logger.h"
-#import "ValencedCoreBridge.h"
+#import "DuskcordCoreBridge.h"
 
 static const long long kProgressIntervalMs = 150;
 
@@ -160,14 +160,14 @@ static NSData *DownloadAndVerify(RepoInstallActionEntry *action, ProgressEmit on
         return nil;
     }
     char *hashError = NULL;
-    char *digestRaw = ValencedCore_Sha256Hex((const char *)bytes.bytes,
+    char *digestRaw = DuskcordCore_Sha256Hex((const char *)bytes.bytes,
                                              (unsigned long long)bytes.length, &hashError);
     if (!digestRaw) {
         if (error) *error = [NSString stringWithFormat:@"Artifact digest mismatch for %@@%@: %@",
-                             action.actionId, action.version.stringValue, ValencedCore_ConsumeError(hashError)];
+                             action.actionId, action.version.stringValue, DuskcordCore_ConsumeError(hashError)];
         return nil;
     }
-    NSString *digest = ValencedCore_ConsumeString(digestRaw);
+    NSString *digest = DuskcordCore_ConsumeString(digestRaw);
     if (![digest isEqualToString:action.sha256]) {
         if (error) *error = [NSString stringWithFormat:@"Artifact digest mismatch for %@@%@ (got %@)",
                              action.actionId, action.version.stringValue, digest];
@@ -195,13 +195,13 @@ static NSArray *OrderStagedByDependencies(NSArray<NSDictionary *> *staged) {
     NSString *requestJson = [[NSString alloc] initWithData:requestData encoding:NSUTF8StringEncoding];
 
     char *orderError = NULL;
-    char *orderResultRaw = ValencedCore_OrderPluginsByDependencies(requestJson.UTF8String, &orderError);
+    char *orderResultRaw = DuskcordCore_OrderPluginsByDependencies(requestJson.UTF8String, &orderError);
     if (!orderResultRaw) {
-        ValencedLog(@"Failed to order staged plugins: %@", ValencedCore_ConsumeError(orderError));
+        DuskcordLog(@"Failed to order staged plugins: %@", DuskcordCore_ConsumeError(orderError));
         return staged;
     }
 
-    NSData *orderData = [ValencedCore_ConsumeString(orderResultRaw) dataUsingEncoding:NSUTF8StringEncoding];
+    NSData *orderData = [DuskcordCore_ConsumeString(orderResultRaw) dataUsingEncoding:NSUTF8StringEncoding];
     NSArray *orderedIds = orderData ? [NSJSONSerialization JSONObjectWithData:orderData options:0 error:nil] : nil;
     if (![orderedIds isKindOfClass:[NSArray class]]) return staged;
 
@@ -357,7 +357,7 @@ NSDictionary *ExecuteInstallPlan(NSDictionary *plan,
                 if (deferred) {
                     [pendingIds addObject:action.actionId];
                     [pending addObject:action];
-                    ValencedLog(@"Applied %@@%@ from %@ (pending reload)",
+                    DuskcordLog(@"Applied %@@%@ from %@ (pending reload)",
                                 action.actionId, action.version.stringValue, action.repo);
                     continue;
                 }
@@ -371,7 +371,7 @@ NSDictionary *ExecuteInstallPlan(NSDictionary *plan,
                     break;
                 }
                 [fresh addObject:freshRecord];
-                ValencedLog(@"Installed %@@%@ from %@", action.actionId, action.version.stringValue, action.repo);
+                DuskcordLog(@"Installed %@@%@ from %@", action.actionId, action.version.stringValue, action.repo);
             }
             if (installError) break;
 
@@ -453,13 +453,13 @@ NSDictionary *ListUpdatesForRepo(NSString *url,
     NSString *depsJson = [[NSString alloc] initWithData:depsData encoding:NSUTF8StringEncoding];
 
     char *error = NULL;
-    char *json = ValencedCore_FindUpdates(installedJson.UTF8String, pendingJson.UTF8String,
+    char *json = DuskcordCore_FindUpdates(installedJson.UTF8String, pendingJson.UTF8String,
                                           depsJson.UTF8String, &error);
-    if (!json) return @{@"error": ValencedCore_ConsumeError(error)};
+    if (!json) return @{@"error": DuskcordCore_ConsumeError(error)};
 
-    NSData *updatesData = [ValencedCore_ConsumeString(json) dataUsingEncoding:NSUTF8StringEncoding];
+    NSData *updatesData = [DuskcordCore_ConsumeString(json) dataUsingEncoding:NSUTF8StringEncoding];
     NSArray *all = updatesData ? [NSJSONSerialization JSONObjectWithData:updatesData options:0 error:nil] : nil;
-    if (![all isKindOfClass:[NSArray class]]) return @{@"error": @"Invalid updates from ValencedCore"};
+    if (![all isKindOfClass:[NSArray class]]) return @{@"error": @"Invalid updates from DuskcordCore"};
 
     NSMutableArray *updates = [NSMutableArray array];
     for (id entry in all) {

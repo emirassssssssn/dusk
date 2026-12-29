@@ -16,23 +16,17 @@ typedef NSDictionary * _Nonnull (^ _Nonnull BridgeHandler)(NSArray * _Nonnull ar
 
 NSMutableDictionary<NSString *, BridgeHandler> *bridgeHandlers(void);
 
-/** Handler for [RegisterNativeMethod]. Return any JSON-shaped value; `nil` becomes `null`. */
-typedef id _Nullable (^NativeMethodHandler)(NSArray *_Nonnull args);
-
-void RegisterNativeMethod(NSString *name, NativeMethodHandler handler);
-void UnregisterNativeMethod(NSString *name);
-
 void RegisterBridgeMethods(void);
 
-// ValencedBridge.callJSMethod
-extern NSString * const EVENT_DOWNLOAD_PROGRESS;           // valenced.plugins.events.downloadProgress
-extern NSString * const EVENT_PLUGIN_INSTALL_READY;        // valenced.plugins.events.pluginInstallFileReady
-extern NSString * const EVENT_PLUGIN_INSTALL_RESULT;       // valenced.plugins.events.pluginInstallResult
-extern NSString * const EVENT_PLUGIN_UPDATED;              // valenced.plugins.events.pluginUpdated
-extern NSString * const EVENT_PLUGIN_ERRORED;              // valenced.plugins.events.pluginErrored
-extern NSString * const EVENT_REPO_STATE_UPDATE;           // valenced.plugins.events.repoStateUpdate
-extern NSString * const EVENT_DEPENDENCIES_UPDATED;        // valenced.plugins.events.dependenciesUpdated
-extern NSString * const EVENT_PLUGIN_STOPPING;             // valenced.plugins.stopping
+// DuskcordBridge.callJSMethod
+extern NSString * const EVENT_DOWNLOAD_PROGRESS;           // duskcord.plugins.events.downloadProgress
+extern NSString * const EVENT_PLUGIN_INSTALL_READY;        // duskcord.plugins.events.pluginInstallFileReady
+extern NSString * const EVENT_PLUGIN_INSTALL_RESULT;       // duskcord.plugins.events.pluginInstallResult
+extern NSString * const EVENT_PLUGIN_UPDATED;              // duskcord.plugins.events.pluginUpdated
+extern NSString * const EVENT_PLUGIN_ERRORED;              // duskcord.plugins.events.pluginErrored
+extern NSString * const EVENT_REPO_STATE_UPDATE;           // duskcord.plugins.events.repoStateUpdate
+extern NSString * const EVENT_DEPENDENCIES_UPDATED;        // duskcord.plugins.events.dependenciesUpdated
+extern NSString * const EVENT_PLUGIN_STOPPING;             // duskcord.plugins.stopping
 
 void EmitJSEvent(NSString *eventName, NSDictionary * _Nullable payload);
 void EmitJSEventArgs(NSString *eventName, NSArray *args);

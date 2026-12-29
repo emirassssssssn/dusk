@@ -141,13 +141,7 @@ export function mergeModule(
         ...merged,
         path: join(Paths.outputTemp, fileName),
         source: sources
-            .map(({ name }) => {
-                const specifier = `${pkgName}/${name}`
-                console.debug(
-                    chalk.gray(`↔️  ${libName}/${into} -> ${specifier}`),
-                )
-                return `export * from '${specifier}'`
-            })
+            .map(({ name }) => `export * from '${pkgName}/${name}'`)
             .join('\n'),
     }
 }
@@ -182,11 +176,7 @@ export async function emitDeclarations(
         ],
     })
 
-    await bundle.write({
-        dir: Paths.output,
-        // Shared chunk keeping internal exports out of entries, `.d` suffix required for declaration output
-        codeSplitting: { groups: [{ name: 'shared.d' }] },
-    })
+    await bundle.write({ dir: Paths.output })
 
     return defaultExports
 }

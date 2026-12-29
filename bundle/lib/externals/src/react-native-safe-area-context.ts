@@ -1,11 +1,11 @@
-import { lookupModule } from '@valenced/modules/finders'
-import { withDependencies, withProps } from '@valenced/modules/finders/filters'
+import { lookupModule } from '@duskcord/modules/finders'
+import { withDependencies, withProps } from '@duskcord/modules/finders/filters'
 import {
     ReactJSXRuntimeModuleId,
     ReactModuleId,
     ReactNativeModuleId,
-} from '@valenced/react'
-import { proxify } from '@valenced/utils/proxy'
+} from '@duskcord/react'
+import { proxify } from '@duskcord/utils/proxy'
 
 const { relative, partial } = withDependencies
 
@@ -34,7 +34,7 @@ export let ReactNativeSafeAreaContext: typeof import('react-native-safe-area-con
                 withProps<typeof ReactNativeSafeAreaContext>('SafeAreaProvider')
                     .and(withSafeAreaContextModule())
                     .keyAs(
-                        'valenced.externals.ReactNativeSafeAreaContext.ReactNativeSafeAreaContext',
+                        'duskcord.externals.ReactNativeSafeAreaContext.ReactNativeSafeAreaContext',
                     ),
             )
 

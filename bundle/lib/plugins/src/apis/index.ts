@@ -1,8 +1,13 @@
-import * as assets from '@valenced/assets'
-import defer * as Components from '@valenced/components'
-import { isModuleInitialized } from '@valenced/modules/metro/utils'
-import * as patcher from '@valenced/patcher'
-import { defineLazyProperties } from '@valenced/utils/object'
+import * as assets from '@duskcord/assets'
+import defer * as Commands from '@duskcord/commands'
+import defer * as Components from '@duskcord/components'
+import defer * as Menus from '@duskcord/menus'
+import { isModuleInitialized } from '@duskcord/modules/metro/utils'
+import * as patcher from '@duskcord/patcher'
+import defer * as Settings from '@duskcord/settings'
+import defer * as SettingsPage from '@duskcord/settings/Page'
+import defer * as Ui from '@duskcord/ui'
+import { defineLazyProperties } from '@duskcord/utils/object'
 import defer * as Discord from './discord'
 import { externals } from './externals'
 import { modules } from './modules'
@@ -29,12 +34,29 @@ export const pUnscopedApi:
         utils,
     } as typeof pUnscopedApi,
     {
+        commands: () => Commands,
         components: () => {
             guardIndexInitialized('Components')
             return Components
         },
         discord: () => {
             return Discord.discord
+        },
+        menus: () => Menus,
+        settings: () =>
+            defineLazyProperties(
+                { ...Settings } as UnscopedPreInitPluginApi['settings'],
+                {
+                    // The page draws with React, which binds after the preinit stage
+                    Page: () => {
+                        guardIndexInitialized('settings.Page')
+                        return SettingsPage.default
+                    },
+                },
+            ),
+        ui: () => {
+            guardIndexInitialized('UI')
+            return Ui
         },
     },
 )

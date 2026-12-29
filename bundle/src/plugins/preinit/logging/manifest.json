@@ -1,11 +1,22 @@
 {
-  "id": "valenced.logging",
+  "id": "duskcord.logging",
   "name": "Logging",
-  "description": "Logs assisting Valenced developers.",
+  "description": "Logs assisting Duskcord developers.",
   "author": {
     "name": "Valenced",
-    "links": [{ "url": "https://discord.com/invite/dtBTQHYSx4", "title": "Support Server" }]
+    "links": [
+      { "url": "https://github.com/Valenced/valenced", "title": "Source" }
+    ]
   },
+  "contributors": [
+    {
+      "name": "emirassn",
+      "id": "1237835085206650953",
+      "links": [
+        { "url": "https://discord.gg/D6HCcNKWEB", "title": "Support Server" }
+      ]
+    }
+  ],
   "icon": "PaperIcon",
   "enabledByDefault": true,
   "build": {

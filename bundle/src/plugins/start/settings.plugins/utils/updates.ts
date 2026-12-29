@@ -1,4 +1,4 @@
-import { pList, resyncPluginSources } from '@valenced/plugins/_'
+import { pList, resyncPluginSources } from '@duskcord/plugins/_'
 import {
     breakingIssuesOf,
     listRepos,
@@ -6,16 +6,18 @@ import {
     refreshAllRepos,
     selectSafeUpdates,
     updatePlugins,
-} from '@valenced/plugins/_/repositories'
-import { noop } from '@valenced/utils/callback'
+} from '@duskcord/plugins/_/repositories'
+import { noop } from '@duskcord/utils/callback'
 import { createStore } from 'zustand/vanilla'
+import { translatePlugin } from '~/plugins/messages'
 import { api } from '..'
+import { t } from '../messages'
 import { showErrorToast } from './alerts'
 import { messageOf } from './strings'
 import type {
     PluginUpdate,
     ResolveIssue,
-} from '@valenced/plugins/_/repositories'
+} from '@duskcord/plugins/_/repositories'
 
 export interface UpdatesState {
     /** Listed updates, `null` until first listed. */
@@ -96,37 +98,51 @@ export async function installSelectedUpdates() {
 }
 
 /** Name of installed plugin {@link id}, or the ID itself. */
-export const nameOf = (id: string) => pList.get(id)?.manifest.name ?? id
+export function nameOf(id: string) {
+    const name = pList.get(id)?.manifest.name
+    return name == null ? id : translatePlugin(name)
+}
 
 /** Describes {@link issue} for users, naming installed plugins by name. */
 export function describeIssue(issue: ResolveIssue): string {
     switch (issue.type) {
         case 'breaks':
-            return `Breaks ${nameOf(issue.dependent)}, which needs ${nameOf(issue.id)} ${issue.range}.${issue.fixedBy ? ' Select its update to fix this.' : ''}`
+            return t.issueBreaks(
+                nameOf(issue.dependent),
+                nameOf(issue.id),
+                issue.range,
+                Boolean(issue.fixedBy),
+            )
         case 'conflict':
-            return `${nameOf(issue.dependent)} v${issue.dependentVersion} needs ${nameOf(issue.id)} ${issue.range}, but gets v${issue.version}.`
+            return t.issueConflict(
+                nameOf(issue.dependent),
+                issue.dependentVersion,
+                nameOf(issue.id),
+                issue.range,
+                issue.version,
+            )
         case 'unresolved': {
             const name = nameOf(issue.id)
             const problem =
                 issue.reason === 'held'
-                    ? `${name} is paused at v${issue.installed}, but ${issue.range} is needed. Resume its updates first.`
+                    ? t.issuePaused(name, issue.installed, issue.range)
                     : issue.reason === 'target'
                       ? `${issue.detail}`
-                      : `No version of ${name} matching ${issue.range} is available`
+                      : t.issueNoVersion(name, issue.range)
             return issue.optional
-                ? `Skips optional ${name}. ${problem}`
+                ? t.issueSkipsOptional(name, problem)
                 : problem
         }
         case 'unavailable':
             return issue.version
-                ? `Version ${issue.version} is not available`
-                : 'Not available from its repository'
+                ? t.issueVersionUnavailable(issue.version)
+                : t.issueUnavailable
         case 'held':
-            return `Updates are paused at v${issue.version}. Turn on "Allow updates" to update.`
+            return t.issueHeld(issue.version)
         case 'downgrade':
-            return `Downgrades from v${issue.from} to v${issue.to}`
+            return t.issueDowngrade(issue.from, issue.to)
         case 'upToDate':
-            return 'Already up to date'
+            return t.issueUpToDate
     }
 }
 
@@ -151,15 +167,19 @@ export function updateNotesOf(
 
     if (update.channelVersion)
         notes.push({
-            text: `v${update.channelVersion} on ${update.channel} can't be used with your setup, so this updates to v${update.available}.`,
+            text: t.noteChannelFallback(
+                update.channelVersion,
+                update.channel,
+                update.available,
+            ),
             warning: false,
         })
 
     for (const action of update.includes)
         notes.push({
             text: action.replaces
-                ? `Also updates ${nameOf(action.id)} to v${action.version}.`
-                : `Also installs ${nameOf(action.id)} v${action.version}.`,
+                ? t.noteAlsoUpdates(nameOf(action.id), action.version)
+                : t.noteAlsoInstalls(nameOf(action.id), action.version),
             warning: false,
         })
 

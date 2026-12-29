@@ -6,7 +6,7 @@
 #import "Utils.h"
 #import "Constants.h"
 #import "Logger.h"
-#import "ValencedCoreBridge.h"
+#import "DuskcordCoreBridge.h"
 
 static id ParseJSONObjectOrEmpty(NSString *json) {
     if (!json || json.length == 0) return @{};
@@ -16,33 +16,10 @@ static id ParseJSONObjectOrEmpty(NSString *json) {
 }
 
 #include <dlfcn.h>
-#include <limits.h>
-#include <stdlib.h>
 #import <CommonCrypto/CommonDigest.h>
 #import <UIKit/UIKit.h>
-#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #include <objc/message.h>
 #import <objc/runtime.h>
-#include "shelled.h"
-
-typedef struct {
-    void *(*defaultInterpreter)(void);
-    uint64_t (*dlopen)(void *, const char *, uint64_t);
-    uint64_t (*dlsymExport)(void *, int, const char *);
-    int (*callExport)(void *, int, const char *, const uint64_t *, size_t, uint64_t *);
-    int (*dlclose)(void *, uint64_t);
-    const char *(*lastError)(void *);
-} ValencedShelledAPI;
-
-static BOOL LoadValencedShelledAPI(ValencedShelledAPI *api) {
-    api->defaultInterpreter = (void *(*)(void))dlsym(RTLD_DEFAULT, "shelled_default_interpreter");
-    api->dlopen = (uint64_t (*)(void *, const char *, uint64_t))dlsym(RTLD_DEFAULT, "shelled_dlopen");
-    api->dlsymExport = (uint64_t (*)(void *, int, const char *))dlsym(RTLD_DEFAULT, "shelled_dlsym_export");
-    api->callExport = (int (*)(void *, int, const char *, const uint64_t *, size_t, uint64_t *))dlsym(RTLD_DEFAULT, "shelled_call_export");
-    api->dlclose = (int (*)(void *, uint64_t))dlsym(RTLD_DEFAULT, "shelled_dlclose");
-    api->lastError = (const char *(*)(void *))dlsym(RTLD_DEFAULT, "shelled_last_error");
-    return api->defaultInterpreter && api->dlopen && api->dlsymExport && api->callExport && api->lastError;
-}
 
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wincomplete-implementation"
@@ -56,8 +33,8 @@ static BOOL LoadValencedShelledAPI(ValencedShelledAPI *api) {
 @end
 
 static NSString * const kManifestFile = @"manifest.json";
-static NSString * const kShippedManifestFile = @"valenced.manifest.json";
-static NSString * const kReservedIds[] = {@"valenced.api", @"discord"};
+static NSString * const kShippedManifestFile = @"duskcord.manifest.json";
+static NSString * const kReservedIds[] = {@"duskcord.api", @"discord"};
 static NSString *const  kConfirmTmpPrefix = @".confirm-";
 // we like super dont need this but its here incase android uses this one day (it definetly wont we will just rewrite it all) (we did infact switch to kmp)
 static NSString * const kDexCacheDir = @".dex-cache";
@@ -76,12 +53,12 @@ static BOOL JSONBoolValue(NSDictionary *dict, NSString *key) {
 static NSURL *ShippedManifestURLInBundle(NSBundle *bundle) {
     if (!bundle) return nil;
 
-    NSString *path = [bundle pathForResource:@"valenced.manifest" ofType:@"json"];
+    NSString *path = [bundle pathForResource:@"duskcord.manifest" ofType:@"json"];
     if (path) return [NSURL fileURLWithPath:path];
 
-    NSString *resourcesPath = [bundle pathForResource:@"ValencedManifest" ofType:@"bundle"];
+    NSString *resourcesPath = [bundle pathForResource:@"DuskcordManifest" ofType:@"bundle"];
     if (!resourcesPath) return nil;
-    path = [resourcesPath stringByAppendingPathComponent:@"valenced.manifest.json"];
+    path = [resourcesPath stringByAppendingPathComponent:@"duskcord.manifest.json"];
     if (![[NSFileManager defaultManager] fileExistsAtPath:path]) return nil;
     return [NSURL fileURLWithPath:path];
 }
@@ -92,7 +69,7 @@ static NSURL *ShippedBundleManifestURL(void) {
         NSString *dir = [[NSString stringWithUTF8String:info.dli_fname] stringByDeletingLastPathComponent];
         NSArray<NSString *> *candidates = @[
             [dir stringByAppendingPathComponent:kShippedManifestFile],
-            [dir stringByAppendingPathComponent:@"ValencedManifest.bundle/valenced.manifest.json"],
+            [dir stringByAppendingPathComponent:@"DuskcordManifest.bundle/duskcord.manifest.json"],
         ];
         for (NSString *path in candidates) {
             if ([[NSFileManager defaultManager] fileExistsAtPath:path]) {
@@ -132,7 +109,7 @@ static PluginRecord *BundledPluginRecordFromEntry(NSDictionary *entry, NSString 
     }
 
     if (!isReservedPluginId(pluginId)) {
-        dependencies[@"valenced.api"] = dependencies[@"valenced.api"] ?: @{};
+        dependencies[@"duskcord.api"] = dependencies[@"duskcord.api"] ?: @{};
         dependencies[@"discord"] = dependencies[@"discord"] ?: @{};
     }
 
@@ -159,7 +136,7 @@ static PluginRecord *BundledPluginRecordFromEntry(NSDictionary *entry, NSString 
     NSString *parseError = nil;
     PluginManifest *manifest = [PluginManifest manifestFromDictionary:manifestDict error:&parseError];
     if (!manifest) {
-        ValencedLog(@"Skipping bundled plugin '%@': %@", pluginId, parseError ?: @"invalid manifest");
+        DuskcordLog(@"Skipping bundled plugin '%@': %@", pluginId, parseError ?: @"invalid manifest");
         return nil;
     }
 
@@ -181,7 +158,7 @@ static PluginRecord *BundledPluginRecordFromEntry(NSDictionary *entry, NSString 
 }
 
 BOOL RequireValidPluginId(NSString *id) {
-    return ValencedCore_PluginIdIsValid(id.UTF8String) == 1;
+    return DuskcordCore_PluginIdIsValid(id.UTF8String) == 1;
 }
 
 BOOL RequireValidPluginIdPublic(NSString *id) {
@@ -351,7 +328,6 @@ NSString *PluginErrorCodeString(PluginErrorCode code) {
     NSMutableDictionary<NSString *, NSString *> *_pendingUpdates;
     NSMutableSet<NSString *> *_loadedDylibs;
     NSMutableDictionary<NSString *, LoadedPlugin *> *_loaded;
-    NSMutableDictionary<NSString *, NSDictionary<NSString *, Class> *> *_pluginClasses;
 }
 @end
 
@@ -371,16 +347,15 @@ NSString *PluginErrorCodeString(PluginErrorCode code) {
     _pendingUpdates = [NSMutableDictionary dictionary];
     _loadedDylibs = [NSMutableSet set];
     _loaded = [NSMutableDictionary dictionary];
-    _pluginClasses = [NSMutableDictionary dictionary];
     return self;
 }
 
 - (NSURL *)pluginsDirectory {
-    return [getValencedDirectory() URLByAppendingPathComponent:PLUGINS_DIR];
+    return [getDuskcordDirectory() URLByAppendingPathComponent:PLUGINS_DIR];
 }
 
 - (NSURL *)pluginStorageRoot {
-    return [getValencedDirectory() URLByAppendingPathComponent:PLUGIN_STORAGE_DIR];
+    return [getDuskcordDirectory() URLByAppendingPathComponent:PLUGIN_STORAGE_DIR];
 }
 
 - (NSURL *)storageDirectoryForPlugin:(NSString *)pluginId {
@@ -418,7 +393,6 @@ NSString *PluginErrorCodeString(PluginErrorCode code) {
     [_failureRecords removeObjectForKey:pluginId];
     [_pendingUpdates removeObjectForKey:pluginId];
     [_loadedDylibs removeObject:pluginId];
-    [_pluginClasses removeObjectForKey:pluginId];
 }
 
 - (NSDictionary<NSString *, PluginManifest *> *)knownManifests {
@@ -476,14 +450,14 @@ NSString *PluginErrorCodeString(PluginErrorCode code) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         NSString *discordVersion = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.0.0";
-        PluginVersion *apiVer = [PluginVersion versionFromString:VERSION_CODE error:nil] ?: [PluginVersion versionWithNumbers:@[@1] label:nil];
+        PluginVersion *apiVer = [PluginVersion versionFromString:API_VERSION_CODE error:nil] ?: [PluginVersion versionWithNumbers:@[@1] label:nil];
         PluginVersion *hostVer = [PluginVersion versionFromString:discordVersion error:nil] ?: [PluginVersion versionWithNumbers:@[@1] label:nil];
 
         PluginManifest *api =
-            [PluginManifest manifestWithId:@"valenced.api"
-                                      name:@"Valenced Plugin API"
-                               description:@"Provides the Valenced plugin API."
-                                    author:@"Valenced"
+            [PluginManifest manifestWithId:@"duskcord.api"
+                                      name:@"Duskcord Plugin API"
+                               description:@"Provides the Duskcord plugin API."
+                                    author:@"emirassn <1237835085206650953>"
                               contributors:@[]
                                       icon:nil
                               dependencies:@{}
@@ -513,24 +487,24 @@ NSString *PluginErrorCodeString(PluginErrorCode code) {
 }
 
 - (NSArray<PluginRecord *> *)bundledRecords {
-    NSData *data = ValencedEmbeddedSection("__vmanifest");
+    NSData *data = DuskcordEmbeddedSection("__vmanifest");
     if (!data) {
         NSURL *manifestURL = ShippedBundleManifestURL();
         if (!manifestURL) {
-            ValencedLog(@"No shipped bundle manifest found; bundled plugin dependencies are unavailable");
+            DuskcordLog(@"No shipped bundle manifest found; bundled plugin dependencies are unavailable");
             return @[];
         }
         data = [NSData dataWithContentsOfURL:manifestURL];
     }
     NSDictionary *manifest = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
     if (![manifest isKindOfClass:[NSDictionary class]]) {
-        ValencedLog(@"Failed to read shipped bundle manifest");
+        DuskcordLog(@"Failed to read shipped bundle manifest");
         return @[];
     }
 
     NSString *bundleVersion = [manifest[@"version"] isKindOfClass:[NSString class]] ? manifest[@"version"] : nil;
     if (bundleVersion.length == 0) {
-        ValencedLog(@"Shipped bundle manifest has no version");
+        DuskcordLog(@"Shipped bundle manifest has no version");
         return @[];
     }
 
@@ -609,7 +583,7 @@ NSString *PluginErrorCodeString(PluginErrorCode code) {
         NSURL *installedManifest = [[dist URLByAppendingPathComponent:pluginId] URLByAppendingPathComponent:kManifestFile];
         if (![fm fileExistsAtPath:installedManifest.path]) continue;
         [shadowedIds addObject:pluginId];
-        ValencedLog(@"Using installed copy of internal plugin: %@", pluginId);
+        DuskcordLog(@"Using installed copy of internal plugin: %@", pluginId);
     }
 
     NSMutableArray<PluginRecord *> *known = [NSMutableArray arrayWithCapacity:internals.count];
@@ -654,7 +628,7 @@ NSString *PluginErrorCodeString(PluginErrorCode code) {
             continue;
         }
         if ([knownIds containsObject:manifest.id]) {
-            ValencedLog(@"Ignoring installed copy of internal plugin '%@' in '%@'", manifest.id, url.lastPathComponent);
+            DuskcordLog(@"Ignoring installed copy of internal plugin '%@' in '%@'", manifest.id, url.lastPathComponent);
             continue;
         }
         if (discovered[manifest.id]) continue;
@@ -668,22 +642,22 @@ NSString *PluginErrorCodeString(PluginErrorCode code) {
 
     NSString *graphJson = [self graphManifestsJsonForManifests:graphKnown];
     if (!graphJson) {
-        ValencedLog(@"loadPlugins: failed to encode manifests for the dependency graph");
+        DuskcordLog(@"loadPlugins: failed to encode manifests for the dependency graph");
         return;
     }
 
     char *graphError = NULL;
-    char *graphResultRaw = ValencedCore_PluginsLoadOrder(graphJson.UTF8String, &graphError);
+    char *graphResultRaw = DuskcordCore_PluginsLoadOrder(graphJson.UTF8String, &graphError);
     if (!graphResultRaw) {
-        ValencedLog(@"loadPlugins: failed to compute load order: %@", ValencedCore_ConsumeError(graphError));
+        DuskcordLog(@"loadPlugins: failed to compute load order: %@", DuskcordCore_ConsumeError(graphError));
         return;
     }
-    NSString *graphResultJson = ValencedCore_ConsumeString(graphResultRaw);
+    NSString *graphResultJson = DuskcordCore_ConsumeString(graphResultRaw);
     NSData *graphResultData = [graphResultJson dataUsingEncoding:NSUTF8StringEncoding];
     NSDictionary *graphResult = graphResultData
         ? [NSJSONSerialization JSONObjectWithData:graphResultData options:0 error:nil] : nil;
     if (![graphResult isKindOfClass:[NSDictionary class]]) {
-        ValencedLog(@"loadPlugins: unreadable load order result");
+        DuskcordLog(@"loadPlugins: unreadable load order result");
         return;
     }
 
@@ -770,7 +744,7 @@ NSString *PluginErrorCodeString(PluginErrorCode code) {
             BOOL shouldLoad = [[store states] isPluginEnabled:id] || essential
                 || (enabledByDefault && ![[store states] hasPlugin:id]);
             if (!shouldLoad) {
-                ValencedLog(@"Skipping disabled plugin: %@", id);
+                DuskcordLog(@"Skipping disabled plugin: %@", id);
                 continue;
             }
             record.flags = [[store states] isPluginEnabled:id] || essential ? PluginFlagEnabled : record.flags;
@@ -778,7 +752,7 @@ NSString *PluginErrorCodeString(PluginErrorCode code) {
         }
     }];
 
-    ValencedLog(@"loadPlugins: %lu records, %lu failures, %lu pending updates, defaultsOnly=%d",
+    DuskcordLog(@"loadPlugins: %lu records, %lu failures, %lu pending updates, defaultsOnly=%d",
                 (unsigned long)_records.count, (unsigned long)_failureRecords.count,
                 (unsigned long)_pendingUpdates.count, store.defaultsOnly);
 }
@@ -805,13 +779,13 @@ NSString *PluginErrorCodeString(PluginErrorCode code) {
     if (![canonDir hasSuffix:@"/"]) canonDir = [canonDir stringByAppendingString:@"/"];
     NSString *canonScript = [scriptPath stringByResolvingSymlinksInPath];
     if (![canonScript hasPrefix:canonDir]) {
-        ValencedLog(@"readScript: dist.script '%@' escapes plugin directory, ignoring", manifest.distScript);
+        DuskcordLog(@"readScript: dist.script '%@' escapes plugin directory, ignoring", manifest.distScript);
         return nil;
     }
     NSError *err = nil;
     NSString *content = [NSString stringWithContentsOfFile:scriptPath encoding:NSUTF8StringEncoding error:&err];
     if (!content && err) {
-        ValencedLog(@"readScript: dist.script does not exist, skipping JS for %@: %@", manifest.id, manifest.distScript);
+        DuskcordLog(@"readScript: dist.script does not exist, skipping JS for %@: %@", manifest.id, manifest.distScript);
         return nil;
     }
     return content;
@@ -840,7 +814,7 @@ NSString *PluginErrorCodeString(PluginErrorCode code) {
 
         if (dep.optional) {
             if (version) {
-                ValencedLog(@"Optional dependency '%@' version %@ does not satisfy '%@' for plugin '%@'; ignoring",
+                DuskcordLog(@"Optional dependency '%@' version %@ does not satisfy '%@' for plugin '%@'; ignoring",
                             depId, version.stringValue, dep.versionRange.stringValue, manifest.id);
                 [unsatisfiedOptionals addObject:depId];
             }
@@ -863,190 +837,53 @@ NSString *PluginErrorCodeString(PluginErrorCode code) {
     return record;
 }
 
-/** Resolves the native binary for a record from `dist.ios.path`. `nil` when the plugin declares none. */
-- (nullable NSURL *)nativeBinaryURLForRecord:(PluginRecord *)record {
-    if (!record.bundlePath || record.manifest.distIos.length == 0) return nil;
-
-    NSString *relative = record.manifest.distIos;
-    NSString *path = [record.bundlePath stringByAppendingPathComponent:relative];
-
-    NSString *canonDir = [[record.bundlePath stringByResolvingSymlinksInPath] stringByAppendingString:@"/"];
-    NSString *canonPath = [path stringByResolvingSymlinksInPath];
-    if (![canonPath hasPrefix:canonDir]) {
-        record.errorInfo = [PluginErrorInfo errorWithCode:PluginErrorLoadFailed
-                                                  message:[NSString stringWithFormat:@"dist.ios.path escapes plugin directory: %@", relative]
-                                                   stack:nil];
-        return nil;
-    }
-    return [NSURL fileURLWithPath:path];
-}
-
-static BOOL VTHImagePathMatches(const char *imageName, const char *raw, const char *resolved) {
-    if (!imageName) return NO;
-    if (strcmp(imageName, raw) == 0) return YES;
-    if (resolved[0] && strcmp(imageName, resolved) == 0) return YES;
-    if (strncmp(imageName, "/private", 8) == 0) {
-        const char *stripped = imageName + 8;
-        if (strcmp(stripped, raw) == 0 || (resolved[0] && strcmp(stripped, resolved) == 0)) return YES;
-    }
-    if (strncmp(raw, "/private", 8) == 0) {
-        if (strcmp(imageName, raw + 8) == 0) return YES;
-    }
-    return NO;
-}
-
-- (NSDictionary<NSString *, Class> *)classesInImageAtPath:(NSString *)path {
-    NSMutableDictionary<NSString *, Class> *classes = [NSMutableDictionary dictionary];
-    if (!path) return classes;
-
-    const char *raw = path.fileSystemRepresentation;
-    char resolved[PATH_MAX];
-    if (!realpath(raw, resolved)) resolved[0] = '\0';
-    int count = objc_getClassList(NULL, 0);
-    if (count <= 0) return classes;
-
-    __unsafe_unretained Class *list = (__unsafe_unretained Class *)malloc((size_t)count * sizeof(Class));
-    if (!list) return classes;
-    count = objc_getClassList(list, count);
-    for (int i = 0; i < count; i++) {
-        const char *imageName = class_getImageName(list[i]);
-        if (VTHImagePathMatches(imageName, raw, resolved)) {
-            NSString *name = NSStringFromClass(list[i]);
-            if (name) classes[name] = list[i];
-        }
-    }
-    free(list);
-    return classes;
-}
-
 - (LoadedPlugin *)loadRecord:(PluginRecord *)record late:(BOOL)late {
     if (late) record.flags |= PluginFlagStartedLate;
     if (!record.bundlePath) return nil;
 
-    NSURL *dylibURL = [self nativeBinaryURLForRecord:record];
-    if (!dylibURL) return nil;
-    if (![[NSFileManager defaultManager] fileExistsAtPath:dylibURL.path]) {
-        NSString *msg = [NSString stringWithFormat:@"dist.ios.path does not exist: %@", record.manifest.distIos];
-        ValencedLog(@"startNative: %@ for %@", msg, record.manifest.id);
+    NSURL *dylibURL = [NSURL fileURLWithPath:[record.bundlePath stringByAppendingPathComponent:PLUGIN_BINARY_FILE]];
+    if (![[NSFileManager defaultManager] fileExistsAtPath:dylibURL.path]) return nil;
+
+    id<Plugin> plugin = nil;
+
+    // only in developer builds right now, should this probably have its own flag? yeah
+    #ifdef DEBUG
+    void *handle = dlopen(dylibURL.path.UTF8String, RTLD_NOW);
+    if (!handle) {
+        NSString *msg = [NSString stringWithUTF8String:dlerror()] ?: @"dlopen failed";
+        DuskcordLog(@"startNative: dlopen failed for %@: %@", record.manifest.id, msg);
         record.errorInfo = [PluginErrorInfo errorWithCode:PluginErrorLoadFailed message:msg stack:nil];
         return nil;
     }
 
-    id<Plugin> plugin = nil;
-    BOOL loadedViaShelled = NO;
-
-#ifdef VALENCED_FORCE_SHELLED
-    ValencedLog(@"startNative: forcing Shelled runtime for %@", record.manifest.id);
-    void *handle = NULL;
-#else
-    void *handle = dlopen(dylibURL.path.UTF8String, RTLD_NOW);
-#endif
-    if (handle) {
-        void *symbol = dlsym(handle, "ValencedPluginMain");
-        if (!symbol) {
-            ValencedLog(@"startNative: missing ValencedPluginMain symbol in %@", record.manifest.id);
-            record.errorInfo = [PluginErrorInfo errorWithCode:PluginErrorLoadFailed message:@"Missing ValencedPluginMain symbol" stack:nil];
-            dlclose(handle);
-            return nil;
-        }
-
-        id (*factory)(void) = (id (*)(void))symbol;
-        plugin = factory();
-        if (!plugin) {
-            ValencedLog(@"startNative: ValencedPluginMain returned nil for %@", record.manifest.id);
-            record.errorInfo = [PluginErrorInfo errorWithCode:PluginErrorLoadFailed message:@"ValencedPluginMain returned nil" stack:nil];
-            dlclose(handle);
-            return nil;
-        }
-    } else {
-#ifndef VALENCED_FORCE_SHELLED
-        NSString *dlopenError = [NSString stringWithUTF8String:dlerror()] ?: @"dlopen failed";
-#endif
-        ValencedShelledAPI shelled = {0};
-        if (!LoadValencedShelledAPI(&shelled)) {
-#ifdef VALENCED_FORCE_SHELLED
-            ValencedLog(@"startNative: ShelledRuntime unavailable for %@ (forced)", record.manifest.id);
-            record.errorInfo = [PluginErrorInfo errorWithCode:PluginErrorLoadFailed message:@"ShelledRuntime unavailable" stack:nil];
-#else
-            ValencedLog(@"startNative: dlopen failed for %@: %@ (ShelledRuntime unavailable)", record.manifest.id, dlopenError);
-            record.errorInfo = [PluginErrorInfo errorWithCode:PluginErrorLoadFailed message:dlopenError stack:nil];
-#endif
-            return nil;
-        }
-        void *interp = shelled.defaultInterpreter();
-        if (!interp) {
-            ValencedLog(@"startNative: Shelled interpreter unavailable for %@", record.manifest.id);
-            record.errorInfo = [PluginErrorInfo errorWithCode:PluginErrorLoadFailed message:@"Shelled interpreter unavailable" stack:nil];
-            return nil;
-        }
-        loadedViaShelled = YES;
-        uint64_t imageHandle = shelled.dlopen(interp, dylibURL.path.UTF8String, RTLD_NOW);
-        if (imageHandle == 0) {
-            const char *err = shelled.lastError(interp);
-            NSString *msg = (err && err[0]) ? [NSString stringWithUTF8String:err] : @"Shelled dlopen failed";
-            ValencedLog(@"startNative: Shelled dlopen failed for %@: %@", record.manifest.id, msg);
-            record.errorInfo = [PluginErrorInfo errorWithCode:PluginErrorLoadFailed message:msg stack:nil];
-            return nil;
-        }
-        int image = (int)(imageHandle - 1);
-        if (shelled.dlsymExport(interp, image, "ValencedPluginMain") == 0) {
-            ValencedLog(@"startNative: missing ValencedPluginMain symbol in %@ (Shelled)", record.manifest.id);
-            record.errorInfo = [PluginErrorInfo errorWithCode:PluginErrorLoadFailed message:@"Missing ValencedPluginMain symbol" stack:nil];
-            if (shelled.dlclose) shelled.dlclose(interp, imageHandle);
-            return nil;
-        }
-        uint64_t out = 0;
-        if (shelled.callExport(interp, image, "ValencedPluginMain", NULL, 0, &out) != 0) {
-            const char *err = shelled.lastError(interp);
-            NSString *msg = (err && err[0]) ? [NSString stringWithUTF8String:err] : @"ValencedPluginMain failed";
-            ValencedLog(@"startNative: Shelled ValencedPluginMain failed for %@: %@", record.manifest.id, msg);
-            record.errorInfo = [PluginErrorInfo errorWithCode:PluginErrorLoadFailed message:msg stack:nil];
-            if (shelled.dlclose) shelled.dlclose(interp, imageHandle);
-            return nil;
-        }
-        plugin = (__bridge id<Plugin>)(void *)(uintptr_t)out;
-        if (!plugin) {
-            ValencedLog(@"startNative: ValencedPluginMain returned nil for %@ (Shelled)", record.manifest.id);
-            record.errorInfo = [PluginErrorInfo errorWithCode:PluginErrorLoadFailed message:@"ValencedPluginMain returned nil" stack:nil];
-            if (shelled.dlclose) shelled.dlclose(interp, imageHandle);
-            return nil;
-        }
+    void *symbol = dlsym(handle, "DuskcordPluginMain");
+    if (!symbol) {
+        DuskcordLog(@"startNative: missing DuskcordPluginMain symbol in %@", record.manifest.id);
+        record.errorInfo = [PluginErrorInfo errorWithCode:PluginErrorLoadFailed message:@"Missing DuskcordPluginMain symbol" stack:nil];
+        dlclose(handle);
+        return nil;
     }
+
+    id (*factory)(void) = (id (*)(void))symbol;
+    plugin = factory();
     if (!plugin) {
-        ValencedLog(@"Ignoring native binary for %@: native plugins are debug-only", record.manifest.id);
+        DuskcordLog(@"startNative: DuskcordPluginMain returned nil for %@", record.manifest.id);
+        record.errorInfo = [PluginErrorInfo errorWithCode:PluginErrorLoadFailed message:@"DuskcordPluginMain returned nil" stack:nil];
+        dlclose(handle);
         return nil;
     }
     [_loadedDylibs addObject:record.manifest.id];
+    #endif
 
-    NSDictionary<NSString *, Class> *ownClasses = loadedViaShelled
-        ? @{}
-        : [self classesInImageAtPath:dylibURL.path];
-    for (NSString *otherId in _pluginClasses) {
-        for (NSString *name in ownClasses) {
-            if (_pluginClasses[otherId][name]) {
-                ValencedLog(@"Class name collision: '%@' is defined by both %@ and %@; prefix your classes with a plugin-unique prefix", name, otherId, record.manifest.id);
-            }
-        }
-    }
-    _pluginClasses[record.manifest.id] = ownClasses;
-
-    NSMutableArray<NSString *> *chain = [NSMutableArray array];
-    NSMutableDictionary<NSString *, NSDictionary<NSString *, Class> *> *depClasses = [NSMutableDictionary dictionary];
-    for (NSString *depId in record.manifest.dependencies) {
-        if ([record.unsatisfiedOptionalDependencies containsObject:depId]) continue;
-        if (!_records[depId] || _failureRecords[depId]) continue;
-        [chain addObject:depId];
-        NSDictionary<NSString *, Class> *classes = _pluginClasses[depId];
-        if (classes) depClasses[depId] = classes;
+    if (!plugin) {
+        DuskcordLog(@"Ignoring native binary for %@: native plugins are debug-only", record.manifest.id);
+        return nil;
     }
 
     PluginScope *scope = [[PluginScope alloc] initWithManifest:record.manifest];
-    [scope setPluginDir:record.bundlePath];
     [scope setStorageDir:[self storageDirectoryForPlugin:record.manifest.id].path];
     [scope setEnabled:(record.flags & PluginFlagEnabled) != 0];
     [scope setStartedLate:(record.flags & PluginFlagStartedLate) != 0];
-    [scope setDependencies:chain];
-    [scope setDependencyClasses:depClasses];
 
     LoadedPlugin *entry = [[LoadedPlugin alloc] init];
     entry.plugin = plugin;
@@ -1060,7 +897,7 @@ static BOOL VTHImagePathMatches(const char *imageName, const char *raw, const ch
         record.errorInfo = [PluginErrorInfo errorWithCode:PluginErrorPluginError message:e.reason stack:e.callStackSymbols.description];
     }
 
-    ValencedLog(@"Started plugin: %@", record.manifest.id);
+    DuskcordLog(@"Started plugin: %@", record.manifest.id);
     return entry;
 }
 
@@ -1094,7 +931,7 @@ static BOOL VTHImagePathMatches(const char *imageName, const char *raw, const ch
 
 - (BOOL)disablePlugin:(NSString *)pluginId {
     if ([self isEssentialPlugin:pluginId]) {
-        ValencedLog(@"Plugin %@ is essential and cannot be disabled", pluginId);
+        DuskcordLog(@"Plugin %@ is essential and cannot be disabled", pluginId);
         return NO;
     }
 
@@ -1102,28 +939,28 @@ static BOOL VTHImagePathMatches(const char *imageName, const char *raw, const ch
     NSString *graphJson = [self graphManifestsJsonForManifests:[self knownManifests]];
     if (graphJson) {
         char *dependentsError = NULL;
-        char *dependentsRaw = ValencedCore_RequiredDependents(graphJson.UTF8String, pluginId.UTF8String, &dependentsError);
+        char *dependentsRaw = DuskcordCore_RequiredDependents(graphJson.UTF8String, pluginId.UTF8String, &dependentsError);
         if (dependentsRaw) {
-            NSString *dependentsJson = ValencedCore_ConsumeString(dependentsRaw);
+            NSString *dependentsJson = DuskcordCore_ConsumeString(dependentsRaw);
             NSData *dependentsData = [dependentsJson dataUsingEncoding:NSUTF8StringEncoding];
             id parsed = dependentsData
                 ? [NSJSONSerialization JSONObjectWithData:dependentsData options:0 error:nil] : nil;
             if ([parsed isKindOfClass:[NSArray class]]) {
                 for (NSString *dependentId in (NSArray *)parsed) {
                     if ([self isEssentialPlugin:dependentId]) {
-                        ValencedLog(@"Not disabling essential plugin %@ despite its required dependency being disabled", dependentId);
+                        DuskcordLog(@"Not disabling essential plugin %@ despite its required dependency being disabled", dependentId);
                         continue;
                     }
                     [toDisable addObject:dependentId];
                 }
             } else {
-                ValencedLog(@"disablePlugin: unreadable required dependents result");
+                DuskcordLog(@"disablePlugin: unreadable required dependents result");
             }
         } else {
-            ValencedLog(@"disablePlugin: failed to compute required dependents: %@", ValencedCore_ConsumeError(dependentsError));
+            DuskcordLog(@"disablePlugin: failed to compute required dependents: %@", DuskcordCore_ConsumeError(dependentsError));
         }
     } else {
-        ValencedLog(@"disablePlugin: failed to encode manifests for the dependency graph");
+        DuskcordLog(@"disablePlugin: failed to encode manifests for the dependency graph");
     }
 
     PluginsStates *states = [[PluginStatesStore sharedStore] states];
@@ -1156,19 +993,18 @@ static BOOL VTHImagePathMatches(const char *imageName, const char *raw, const ch
     }
     for (NSString *dependentId in dependents) {
         if (!_loaded[dependentId]) continue;
-        ValencedLog(@"Stopping %@: its dependency %@ is stopping", dependentId, pluginId);
+        DuskcordLog(@"Stopping %@: its dependency %@ is stopping", dependentId, pluginId);
         [self stopNativePlugin:dependentId];
     }
 
     entry = _loaded[pluginId];
     if (!entry) return;
     [_loaded removeObjectForKey:pluginId];
-    [_pluginClasses removeObjectForKey:pluginId];
     if (entry.started) {
         @try {
             [entry.plugin stop:entry.scope];
         } @catch (NSException *e) {
-            ValencedLog(@"Plugin %@ threw in stop(): %@", pluginId, e.reason ?: @"");
+            DuskcordLog(@"Plugin %@ threw in stop(): %@", pluginId, e.reason ?: @"");
         }
     }
     entry.started = NO;
@@ -1181,8 +1017,8 @@ static BOOL VTHImagePathMatches(const char *imageName, const char *raw, const ch
     if (record && record.manifest) {
         [[PluginStatesStore sharedStore] updatePluginFlags:record.manifest flags:newFlags];
     }
-    NSString *slot = ValencedCore_ConsumeStringOrNil(ValencedCore_PluginStatesBootSlot(NULL)) ?: @"primary";
-    EmitJSEventArgs(@"valenced.plugins.states.update", @[slot, pluginId, PluginStatePayloadForFlags(newFlags)]);
+    NSString *slot = DuskcordCore_ConsumeStringOrNil(DuskcordCore_PluginStatesBootSlot(NULL)) ?: @"primary";
+    EmitJSEventArgs(@"duskcord.plugins.states.update", @[slot, pluginId, PluginStatePayloadForFlags(newFlags)]);
 }
 
 - (void)clearPersistedState:(NSString *)pluginId {
@@ -1235,7 +1071,7 @@ static BOOL VTHImagePathMatches(const char *imageName, const char *raw, const ch
 - (void)uninstall:(NSString *)pluginId {
     PluginRecord *factory = _records[pluginId];
     if (factory && (factory.isInternal || isReservedPluginId(pluginId))) {
-        ValencedLog(@"Plugin %@ is internal and cannot be uninstalled", pluginId);
+        DuskcordLog(@"Plugin %@ is internal and cannot be uninstalled", pluginId);
         return;
     }
 
@@ -1251,7 +1087,7 @@ static BOOL VTHImagePathMatches(const char *imageName, const char *raw, const ch
     [self clearPersistedState:pluginId];
     SourcesStoreRemove(pluginId);
 
-    ValencedLog(@"Uninstalled plugin: %@", pluginId);
+    DuskcordLog(@"Uninstalled plugin: %@", pluginId);
     EmitJSEvent(EVENT_DEPENDENCIES_UPDATED, @{});
 }
 
@@ -1266,7 +1102,7 @@ static BOOL VTHImagePathMatches(const char *imageName, const char *raw, const ch
             @try {
                 [entry.plugin start:entry.scope];
             } @catch (NSException *e) {
-                ValencedLog(@"Plugin %@ threw in start(): %@", pluginId, e.reason ?: @"");
+                DuskcordLog(@"Plugin %@ threw in start(): %@", pluginId, e.reason ?: @"");
                 return NO;
             }
             entry.started = YES;
@@ -1276,30 +1112,22 @@ static BOOL VTHImagePathMatches(const char *imageName, const char *raw, const ch
 
     PluginRecord *record = _records[pluginId];
     if (!record) {
-        ValencedLog(@"startNative: '%@' has no native record (JS-only or unknown)", pluginId);
+        DuskcordLog(@"startNative: '%@' has no native record (JS-only or unknown)", pluginId);
         return YES;
     }
     if (!record.bundlePath) {
-        ValencedLog(@"startNative: %@ is JS-only (no bundle path); JS handles it", pluginId);
+        DuskcordLog(@"startNative: %@ is JS-only (no bundle path); JS handles it", pluginId);
         return YES;
     }
-    NSURL *dylibURL = [self nativeBinaryURLForRecord:record];
-    if (!dylibURL) {
-        if (record.errorInfo) {
-            ValencedLog(@"startNative: %@ has no usable native binary: %@", pluginId, record.errorInfo.message);
-            return NO;
-        }
-        ValencedLog(@"startNative: %@ is JS-only (no dist.ios); JS handles it", pluginId);
-        return YES;
-    }
+    NSURL *dylibURL = [NSURL fileURLWithPath:[record.bundlePath stringByAppendingPathComponent:PLUGIN_BINARY_FILE]];
     if (![[NSFileManager defaultManager] fileExistsAtPath:dylibURL.path]) {
-        ValencedLog(@"startNative: dist.ios.path does not exist for %@: %@", pluginId, record.manifest.distIos);
-        return NO;
+        DuskcordLog(@"startNative: %@ is JS-only (no dylib); JS handles it", pluginId);
+        return YES;
     }
-    ValencedLog(@"startNative: loading dylib for %@", pluginId);
+    DuskcordLog(@"startNative: loading dylib for %@", pluginId);
     LoadedPlugin *loaded = [self loadRecord:record late:YES];
     if (!loaded) {
-        ValencedLog(@"startNative: failed to load %@: %@", pluginId,
+        DuskcordLog(@"startNative: failed to load %@: %@", pluginId,
                     record.errorInfo.message ?: @"unknown error");
         return NO;
     }
@@ -1330,14 +1158,14 @@ static BOOL VTHImagePathMatches(const char *imageName, const char *raw, const ch
 
     char *code = NULL;
     char *message = NULL;
-    char *stagedRaw = ValencedCore_StagePluginZip(zipPath.UTF8String, tmpName.UTF8String, &code, &message);
+    char *stagedRaw = DuskcordCore_StagePluginZip(zipPath.UTF8String, tmpName.UTF8String, &code, &message);
     if (!stagedRaw) {
-        NSString *errorCode = code ? ValencedCore_ConsumeString(code) : PluginErrorCodeString(PluginErrorInstallFailed);
-        NSString *errorMessage = ValencedCore_ConsumeError(message);
+        NSString *errorCode = code ? DuskcordCore_ConsumeString(code) : PluginErrorCodeString(PluginErrorInstallFailed);
+        NSString *errorMessage = DuskcordCore_ConsumeError(message);
         if (error) *error = [PluginErrorInfo errorWithString:errorCode message:errorMessage stack:nil];
         return nil;
     }
-    NSString *stagedPath = ValencedCore_ConsumeString(stagedRaw);
+    NSString *stagedPath = DuskcordCore_ConsumeString(stagedRaw);
     NSURL *tmpDir = [NSURL fileURLWithPath:stagedPath];
 
     NSURL *manifestURL = [tmpDir URLByAppendingPathComponent:kManifestFile];
@@ -1428,31 +1256,32 @@ static BOOL VTHImagePathMatches(const char *imageName, const char *raw, const ch
 }
 
 - (void)presentFilePickerForInstall {
-    dispatch_async(dispatch_get_main_queue(), ^{
-        UIDocumentPickerViewController *picker =
-            [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[[UTType typeWithIdentifier:@"public.zip-archive"]]
-                                                                     asCopy:YES];
+    Class pickerClass = NSClassFromString(@"UIDocumentPickerViewController");
+    if (!pickerClass) return;
 
-        UIViewController *root = nil;
-        for (UIWindow *window in [UIApplication sharedApplication].windows) {
-            if (window.isKeyWindow) { root = window.rootViewController; break; }
-        }
-        while (root.presentedViewController) root = root.presentedViewController;
-        if (!root) return;
+    SEL sel = @selector(initWithDocumentTypes:inMode:);
+    if (![pickerClass respondsToSelector:sel]) return;
+    id picker = ((id (*)(Class, SEL, NSArray *, NSInteger))objc_msgSend)(pickerClass, sel, @[@"public.zip-archive", @"public.zip"], 0);
+    if (!picker) return;
 
-        PluginFilePickerDelegate *delegate = [[PluginFilePickerDelegate alloc] initWithLoader:self];
-        picker.delegate = delegate;
+    UIViewController *root = [UIApplication sharedApplication].windows.firstObject.rootViewController;
+    if (!root) return;
 
-        static char kPickerDelegateKey;
-        objc_setAssociatedObject(picker, &kPickerDelegateKey, delegate, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    id delegate = [[PluginFilePickerDelegate alloc] initWithLoader:self];
+    SEL setDelegate = @selector(setDelegate:);
+    ((void (*)(id, SEL, id))objc_msgSend)(picker, setDelegate, delegate);
 
-        if (picker.popoverPresentationController) {
-            picker.popoverPresentationController.sourceView = root.view;
-            picker.popoverPresentationController.sourceRect = root.view.bounds;
-        }
+    static char kPickerDelegateKey;
+    objc_setAssociatedObject(picker, &kPickerDelegateKey, delegate, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 
-        [root presentViewController:picker animated:YES completion:nil];
-    });
+    id popover = ((id (*)(id, SEL))objc_msgSend)(picker, @selector(popoverPresentationController));
+    if (popover) {
+        ((void (*)(id, SEL, id))objc_msgSend)(popover, @selector(setSourceView:), root.view);
+        ((void (*)(id, SEL, CGRect))objc_msgSend)(popover, @selector(setSourceRect:), root.view.bounds);
+    }
+
+    SEL present = @selector(presentViewController:animated:completion:);
+    ((void (*)(id, SEL, id, BOOL, void *))objc_msgSend)(root, present, picker, YES, NULL);
 }
 
 @end
@@ -1537,8 +1366,7 @@ static NSMutableDictionary<NSString *, PluginRecord *> *pendingInstalls(void) {
     if (!url) return;
 
     BOOL secured = [url startAccessingSecurityScopedResource];
-    NSString *ext = url.pathExtension.length > 0 ? url.pathExtension : @"zip";
-    NSString *copyPath = [NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"plugin-import-%@.%@", [[NSUUID UUID] UUIDString], ext]];
+    NSString *copyPath = [NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"plugin-import-%@.%@", [[NSUUID UUID] UUIDString], url.pathExtension ?: @"zip"]];
     NSError *copyError = nil;
     [[NSFileManager defaultManager] copyItemAtPath:url.path toPath:copyPath error:&copyError];
     if (secured) [url stopAccessingSecurityScopedResource];
@@ -1570,7 +1398,7 @@ NSDictionary *ListUpdatesForRepo(NSString *url, PluginVersion * (^installedVersi
 - (void)registerLoaderMethods {
     PluginLoader *__weak weakLoader = self;
 
-    bridgeHandlers()[@"valenced.plugins.getConstants"] = ^NSDictionary *(NSArray *args) {
+    bridgeHandlers()[@"duskcord.plugins.getConstants"] = ^NSDictionary *(NSArray *args) {
         return @{@"result": @{
             @"storageRootPath": [weakLoader pluginStorageRoot].path ?: [NSNull null],
             @"distRootPath": [weakLoader pluginsDirectory].path ?: [NSNull null],
@@ -1578,7 +1406,7 @@ NSDictionary *ListUpdatesForRepo(NSString *url, PluginVersion * (^installedVersi
         }};
     };
 
-    bridgeHandlers()[@"valenced.plugins.list"] = ^NSDictionary *(NSArray *args) {
+    bridgeHandlers()[@"duskcord.plugins.list"] = ^NSDictionary *(NSArray *args) {
         PluginLoader *loader = weakLoader;
         NSDictionary *sources = SourcesStoreAll();
         NSMutableArray *payload = [NSMutableArray array];
@@ -1595,7 +1423,7 @@ NSDictionary *ListUpdatesForRepo(NSString *url, PluginVersion * (^installedVersi
         return @{@"result": payload};
     };
 
-    bridgeHandlers()[@"valenced.plugins.uninstall"] = ^NSDictionary *(NSArray *args) {
+    bridgeHandlers()[@"duskcord.plugins.uninstall"] = ^NSDictionary *(NSArray *args) {
         NSString *pluginId = argString(args, 0, nil);
         if (!pluginId) return @{@"error": @"Expected a plugin ID"};
         PluginRecord *record = [weakLoader records][pluginId];
@@ -1609,7 +1437,7 @@ NSDictionary *ListUpdatesForRepo(NSString *url, PluginVersion * (^installedVersi
         return @{@"result": @{@"restored": [NSNull null]}};
     };
 
-    bridgeHandlers()[@"valenced.plugins.setEnabled"] = ^NSDictionary *(NSArray *args) {
+    bridgeHandlers()[@"duskcord.plugins.setEnabled"] = ^NSDictionary *(NSArray *args) {
         NSString *pluginId = argString(args, 0, nil);
         BOOL enabled = argBool(args, 1, NO);
         BOOL requiredByUser = argBool(args, 2, NO);
@@ -1631,14 +1459,14 @@ NSDictionary *ListUpdatesForRepo(NSString *url, PluginVersion * (^installedVersi
         return @{@"result": [NSNull null]};
     };
 
-    bridgeHandlers()[@"valenced.plugins.stop"] = ^NSDictionary *(NSArray *args) {
+    bridgeHandlers()[@"duskcord.plugins.stop"] = ^NSDictionary *(NSArray *args) {
         NSString *pluginId = argString(args, 0, nil);
         if (!pluginId) return @{@"error": @"Expected a plugin ID"};
         [weakLoader stopNativePlugin:pluginId];
         return @{@"result": [NSNull null]};
     };
 
-    bridgeHandlers()[@"valenced.plugins.restart"] = ^NSDictionary *(NSArray *args) {
+    bridgeHandlers()[@"duskcord.plugins.restart"] = ^NSDictionary *(NSArray *args) {
         NSString *pluginId = argString(args, 0, nil);
         if (!pluginId) return @{@"error": @"Expected a plugin ID"};
         [weakLoader stopNativePlugin:pluginId];
@@ -1651,12 +1479,12 @@ NSDictionary *ListUpdatesForRepo(NSString *url, PluginVersion * (^installedVersi
         return @{@"result": [NSNull null]};
     };
 
-    bridgeHandlers()[@"valenced.plugins.installFile"] = ^NSDictionary *(NSArray *args) {
+    bridgeHandlers()[@"duskcord.plugins.installFile"] = ^NSDictionary *(NSArray *args) {
         [weakLoader presentFilePickerForInstall];
         return @{@"result": [NSNull null]};
     };
 
-    bridgeHandlers()[@"valenced.plugins.confirmInstallFile"] = ^NSDictionary *(NSArray *args) {
+    bridgeHandlers()[@"duskcord.plugins.confirmInstallFile"] = ^NSDictionary *(NSArray *args) {
         NSString *token = argString(args, 0, nil);
         BOOL accepted = argBool(args, 1, NO);
         if (!token) return @{@"error": @"Expected an install token"};
@@ -1664,7 +1492,7 @@ NSDictionary *ListUpdatesForRepo(NSString *url, PluginVersion * (^installedVersi
         return @{@"result": result ?: @"cancelled"};
     };
 
-    bridgeHandlers()[@"valenced.plugins.planInstall"] = ^NSDictionary *(NSArray *args) {
+    bridgeHandlers()[@"duskcord.plugins.planInstall"] = ^NSDictionary *(NSArray *args) {
         NSString *pluginId = argString(args, 0, nil);
         id options = argPresent(args, 1);
         if (!pluginId) return @{@"error": @"Expected a plugin ID"};
@@ -1696,14 +1524,14 @@ NSDictionary *ListUpdatesForRepo(NSString *url, PluginVersion * (^installedVersi
         NSString *depsJson = depsData ? [[NSString alloc] initWithData:depsData encoding:NSUTF8StringEncoding] : @"{}";
 
         char *error = NULL;
-        char *planJson = ValencedCore_ResolveInstall(pluginId.UTF8String, optionsJson.UTF8String, installedJson.UTF8String, depsJson.UTF8String, &error);
-        if (!planJson) return @{@"error": ValencedCore_ConsumeError(error)};
+        char *planJson = DuskcordCore_ResolveInstall(pluginId.UTF8String, optionsJson.UTF8String, installedJson.UTF8String, depsJson.UTF8String, &error);
+        if (!planJson) return @{@"error": DuskcordCore_ConsumeError(error)};
 
-        NSDictionary *plan = ParseJSONObjectOrEmpty(ValencedCore_ConsumeString(planJson));
+        NSDictionary *plan = ParseJSONObjectOrEmpty(DuskcordCore_ConsumeString(planJson));
         return @{@"result": plan};
     };
 
-    bridgeHandlers()[@"valenced.plugins.install"] = ^NSDictionary *(NSArray *args) {
+    bridgeHandlers()[@"duskcord.plugins.install"] = ^NSDictionary *(NSArray *args) {
         id plan = argPresent(args, 0);
         if (![plan isKindOfClass:[NSDictionary class]]) return @{@"error": @"Expected an install plan"};
         NSDictionary *result = ExecuteInstallPlan(plan, ^BOOL(NSString *pluginId) {
@@ -1719,7 +1547,7 @@ NSDictionary *ListUpdatesForRepo(NSString *url, PluginVersion * (^installedVersi
         return @{@"result": result};
     };
 
-    bridgeHandlers()[@"valenced.plugins.setHeld"] = ^NSDictionary *(NSArray *args) {
+    bridgeHandlers()[@"duskcord.plugins.setHeld"] = ^NSDictionary *(NSArray *args) {
         NSString *pluginId = argString(args, 0, nil);
         id heldValue = argPresent(args, 1);
         if (!pluginId || ![heldValue isKindOfClass:[NSNumber class]]) {
@@ -1729,16 +1557,16 @@ NSDictionary *ListUpdatesForRepo(NSString *url, PluginVersion * (^installedVersi
         PluginRecord *record = [weakLoader records][pluginId];
         if (!record) return @{@"error": [NSString stringWithFormat:@"Unknown plugin: '%@'", pluginId]};
         if (record.isInternal && !SourcesStoreAll()[pluginId]) {
-            return @{@"error": [NSString stringWithFormat:@"Plugin %@ is internal and updates with Valenced itself", pluginId]};
+            return @{@"error": [NSString stringWithFormat:@"Plugin %@ is internal and updates with Duskcord itself", pluginId]};
         }
         char *error = NULL;
-        char *sourceJson = ValencedCore_SourcesStoreSetHeld(pluginId.UTF8String, [heldValue boolValue] ? 1 : 0, &error);
-        if (!sourceJson) return @{@"error": ValencedCore_ConsumeError(error)};
-        id source = ParseJSONObjectOrEmpty(ValencedCore_ConsumeString(sourceJson));
+        char *sourceJson = DuskcordCore_SourcesStoreSetHeld(pluginId.UTF8String, [heldValue boolValue] ? 1 : 0, &error);
+        if (!sourceJson) return @{@"error": DuskcordCore_ConsumeError(error)};
+        id source = ParseJSONObjectOrEmpty(DuskcordCore_ConsumeString(sourceJson));
         return @{@"result": source};
     };
 
-    bridgeHandlers()[@"valenced.plugins.listUpdates"] = ^NSDictionary *(NSArray *args) {
+    bridgeHandlers()[@"duskcord.plugins.listUpdates"] = ^NSDictionary *(NSArray *args) {
         NSMutableDictionary *installed = [NSMutableDictionary dictionary];
         NSMutableDictionary *pending = [NSMutableDictionary dictionary];
         NSMutableDictionary *installedDeps = [NSMutableDictionary dictionary];
@@ -1769,10 +1597,10 @@ NSDictionary *ListUpdatesForRepo(NSString *url, PluginVersion * (^installedVersi
         NSString *depsJson = depsData ? [[NSString alloc] initWithData:depsData encoding:NSUTF8StringEncoding] : @"{}";
 
         char *error = NULL;
-        char *updatesJson = ValencedCore_FindUpdates(installedJson.UTF8String, pendingJson.UTF8String, depsJson.UTF8String, &error);
-        if (!updatesJson) return @{@"error": ValencedCore_ConsumeError(error)};
+        char *updatesJson = DuskcordCore_FindUpdates(installedJson.UTF8String, pendingJson.UTF8String, depsJson.UTF8String, &error);
+        if (!updatesJson) return @{@"error": DuskcordCore_ConsumeError(error)};
 
-        id updates = ParseJSONObjectOrEmpty(ValencedCore_ConsumeString(updatesJson));
+        id updates = ParseJSONObjectOrEmpty(DuskcordCore_ConsumeString(updatesJson));
         return @{@"result": updates};
     };
 }

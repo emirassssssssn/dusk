@@ -1,0 +1,25 @@
+{
+  "name": "@duskcord/settings",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "default": "./src/index.ts"
+    },
+    "./init": {
+      "default": "./src/init.ts"
+    },
+    "./Page": {
+      "default": "./src/Page.tsx"
+    },
+    "./choose": {
+      "default": "./src/choose.ts"
+    },
+    "./types": {
+      "types": "./src/types.ts"
+    },
+    "./_": {
+      "default": "./src/_internal.ts"
+    }
+  }
+}

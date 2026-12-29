@@ -1,9 +1,9 @@
 import {
     callNativeMethod,
     callNativeMethodSync,
-} from '@valenced/modules/native'
-import { debounce } from '@valenced/utils/callback'
-import type { Metro } from '@valenced/modules/types'
+} from '@duskcord/modules/native'
+import { debounce } from '@duskcord/utils/callback'
+import type { Metro } from '@duskcord/modules/types'
 import type { FilterResultFlag } from './finders/_internal'
 import type { Filter } from './finders/filters'
 
@@ -17,7 +17,7 @@ export const Uncached: Cache = {
 
 // In-memory cache
 export let cache: Cache =
-    callNativeMethodSync('valenced.caches.modules.read', []) ?? Uncached
+    callNativeMethodSync('duskcord.caches.modules.read', []) ?? Uncached
 
 if (cache.version !== ExpectedCacheVersion) {
     Uncached.outdated = true
@@ -39,7 +39,7 @@ export interface Cache {
 }
 
 const save = debounce(() => {
-    callNativeMethod('valenced.caches.modules.write', [
+    callNativeMethod('duskcord.caches.modules.write', [
         cache.blacklist,
         cache.finds,
     ])
@@ -75,10 +75,10 @@ export const getFilterMatches = (
 
 export const getBlacklistedModules = () => cache.blacklist
 
-declare module '@valenced/modules/native' {
+declare module '@duskcord/modules/native' {
     interface NativeMethods {
-        'valenced.caches.modules.read': [[], Cache | null]
-        'valenced.caches.modules.write': [
+        'duskcord.caches.modules.read': [[], Cache | null]
+        'duskcord.caches.modules.write': [
             [blacklist: Blacklist, finds: Finds],
             void,
         ]

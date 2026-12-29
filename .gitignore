@@ -15,4 +15,5 @@ build
 local.properties
 .kotlin
 /.konan-overlay/
+/signing.properties
 node_modules/

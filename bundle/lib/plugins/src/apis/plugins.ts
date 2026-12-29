@@ -1,9 +1,9 @@
-import * as PluginsApiConstants from '@valenced/plugins/constants'
-import * as PluginsApiUtils from '@valenced/plugins/utils'
+import * as PluginsApiConstants from '@duskcord/plugins/constants'
+import * as PluginsApiUtils from '@duskcord/plugins/utils'
 
 export interface PluginApiPlugins {
-    utils: typeof import('@valenced/plugins/utils')
-    constants: typeof import('@valenced/plugins/constants')
+    utils: typeof import('@duskcord/plugins/utils')
+    constants: typeof import('@duskcord/plugins/constants')
 }
 
 export const plugins: PluginApiPlugins = {

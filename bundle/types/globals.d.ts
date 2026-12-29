@@ -1,4 +1,4 @@
-import type { Metro } from '@valenced/modules/types'
+import type { Metro } from '@duskcord/modules/types'
 import type {
     ImageProps,
     ScrollViewProps,
@@ -11,7 +11,7 @@ import type {
 declare module 'react' {
     namespace JSX {
         interface IntrinsicElements {
-            // TODO(PalmDevs): more intrinsic elements?
+            // TODO: more intrinsic elements?
             RCTView: ViewProps
             RCTImage: ImageProps
             RCTScrollView: ScrollViewProps

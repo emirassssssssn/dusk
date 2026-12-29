@@ -57,9 +57,7 @@ export default async function build(dev = Dev, log = true) {
     if (log) console.info(chalk.gray('\u{1F5CE} Compiling JS...'))
 
     // The last commit touching the bundle, so unrelated commits don't change the output.
-    const COMMIT = execSync('git log -1 --format=%h --abbrev=7 -- .')
-        .toString()
-        .trim()
+    const COMMIT = getCommit()
 
     const bundle = await rolldown({
         input: 'src/index.ts',
@@ -79,39 +77,38 @@ export default async function build(dev = Dev, log = true) {
         transform: {
             define: {
                 __BUILD_DISCORD_SERVER_URL__: stringEnv(
-                    'VALENCED_DISCORD_SERVER_URL',
+                    'DUSKCORD_DISCORD_SERVER_URL',
                 ),
                 __BUILD_SOURCE_REPOSITORY_URL__: stringEnv(
-                    'VALENCED_SOURCE_REPOSITORY_URL',
+                    'DUSKCORD_SOURCE_REPOSITORY_URL',
+                    undefined,
+                    false,
                 ),
-                __BUILD_LICENSE_URL__: stringEnv('VALENCED_LICENSE_URL'),
+                __BUILD_LICENSE_URL__: stringEnv('DUSKCORD_LICENSE_URL'),
                 __BUILD_VERSION__: JSON.stringify(pkg.version),
                 __BUILD_COMMIT__: JSON.stringify(COMMIT),
                 __DEV__: String(dev),
                 __BUILD_DEFAULT_PLUGIN_REPOSITORY_URL__: stringEnv(
-                    'VALENCED_DEFAULT_PLUGIN_REPOSITORY_URL',
-                    undefined,
-                    false,
-                ),
-
-                __BUILD_DONATE_URL__: stringEnv(
-                    'VALENCED_DONATE_URL',
+                    'DUSKCORD_DEFAULT_PLUGIN_REPOSITORY_URL',
                     undefined,
                     false,
                 ),
 
                 // See types/build.d.ts for what these flags do
+                __BUILD_FLAG_DEFAULT_PLUGIN_REPOSITORY_STUBS__: String(
+                    boolEnv('DUSKCORD_DEFAULT_PLUGIN_REPOSITORY_STUBS', false),
+                ),
                 __BUILD_FLAG_DEBUG_MODULE_LOOKUPS__: String(
-                    boolEnv('VALENCED_DEBUG_MODULE_LOOKUPS', dev),
+                    boolEnv('DUSKCORD_DEBUG_MODULE_LOOKUPS', dev),
                 ),
                 __BUILD_FLAG_DEBUG_MODULE_WAITS__: String(
-                    boolEnv('VALENCED_DEBUG_MODULE_WAITS', dev),
+                    boolEnv('DUSKCORD_DEBUG_MODULE_WAITS', dev),
                 ),
                 __BUILD_FLAG_DEBUG_LAZY_VALUES__: String(
-                    boolEnv('VALENCED_DEBUG_LAZY_VALUES', false),
+                    boolEnv('DUSKCORD_DEBUG_LAZY_VALUES', false),
                 ),
                 __BUILD_FLAG_LOG_PROMISE_REJECTIONS__: String(
-                    boolEnv('VALENCED_LOG_PROMISE_REJECTIONS', dev),
+                    boolEnv('DUSKCORD_LOG_PROMISE_REJECTIONS', dev),
                 ),
             },
         },
@@ -184,10 +181,10 @@ export default async function build(dev = Dev, log = true) {
         esModule: false,
         minifyInternalExports: true,
         hoistTransitiveImports: false,
-        file: `${OutDir}/valenced.js`,
+        file: `${OutDir}/duskcord.js`,
         format: 'iife',
         keepNames: true,
-        postFooter: `//# sourceURL=Valenced`,
+        postFooter: `//# sourceURL=Duskcord`,
         topLevelVar: true,
     })
 
@@ -207,6 +204,18 @@ export default async function build(dev = Dev, log = true) {
 
     if (log)
         console.info(chalk.cyanBright('\u{1F5BB} Internal manifests emitted'))
+}
+
+function getCommit() {
+    try {
+        const commit = execSync('git log -1 --format=%h --abbrev=7 -- .', {
+            stdio: ['ignore', 'pipe', 'ignore'],
+        })
+        return commit.toString().trim() || 'local'
+    } catch {
+        // There is no Git repository, such as in a source archive.
+        return 'local'
+    }
 }
 
 async function generateAssets() {
@@ -229,7 +238,7 @@ async function generateAssets() {
         promises.push(
             writeFile(
                 path2,
-                `import{registerAsset}from'@valenced/assets';import uri from${uriPath};const ${name}=registerAsset({name:'${name}',type:${type},uri});export { ${name} as default }`,
+                `import{registerAsset}from'@duskcord/assets';import uri from${uriPath};const ${name}=registerAsset({name:'${name}',type:${type},uri});export { ${name} as default }`,
             ),
         )
     }

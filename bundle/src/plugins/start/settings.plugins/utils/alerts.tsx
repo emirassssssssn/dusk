@@ -1,28 +1,27 @@
 import {
     AlertActionCreators,
     ToastActionCreators,
-} from '@valenced/discord/actions'
-import { Design } from '@valenced/discord/design'
-import { RootNavigationRef } from '@valenced/discord/modules/main_tabs_v2'
+} from '@duskcord/discord/actions'
+import { RootNavigationRef } from '@duskcord/discord/modules/main_tabs_v2'
 import {
     deleteStorageForPlugin,
     getPluginDependents,
     isPluginEnabledInActiveSlot,
     isPluginStarted,
     uninstallExternalPlugin,
-} from '@valenced/plugins/_'
-import { getErrorStack } from '@valenced/utils/error'
+} from '@duskcord/plugins/_'
+import { getErrorStack } from '@duskcord/utils/error'
 import { deleteJsonStorageForPlugin } from '~plugins/preinit/api/json-storage'
+import { resetSettingsForPlugin } from '~plugins/preinit/api/settings'
 import PluginClearDataConfirmationAlert from '../components/PluginClearDataConfirmationAlert'
 import PluginDependentsChoiceAlert from '../components/PluginDependentsChoiceAlert'
 import PluginHasDependenciesAlert from '../components/PluginHasDependenciesAlert'
 import PluginMissingDependenciesAlert from '../components/PluginMissingDependenciesAlert'
 import PluginUninstallConfirmationAlert from '../components/PluginUninstallConfirmationAlert'
 import RepoRemoveConfirmationAlert from '../components/RepoRemoveConfirmationAlert'
-import type { AnyPlugin } from '@valenced/plugins/_'
-import type { Repo } from '@valenced/plugins/_/repositories'
-
-const { Text } = Design
+import { t } from '../messages'
+import type { AnyPlugin } from '@duskcord/plugins/_'
+import type { Repo } from '@duskcord/plugins/_/repositories'
 
 export function showPluginClearDataConfirmation(
     plugin: AnyPlugin,
@@ -35,6 +34,8 @@ export function showPluginClearDataConfirmation(
             await deleteStorageForPlugin(plugin)
             // Trigger update for JSON storage
             await deleteJsonStorageForPlugin(plugin)
+            // The values in memory go with the deleted file
+            resetSettingsForPlugin(plugin)
         } catch (e) {
             alert(getErrorStack(e))
         }
@@ -153,22 +154,18 @@ export function showPluginHasDependentsAlert(
     AlertActionCreators.openAlert(
         'plugin-has-dependents',
         <PluginDependentsChoiceAlert
-            title="Plugin currently in use"
-            content={
-                <Text color="text-default">
-                    Other plugins are currently using{' '}
-                    <Text variant="body-md/semibold" color="text-default">
-                        {plugin.manifest.name}
-                    </Text>
-                    .{'\n'}
-                    {required.length > 0 &&
-                        'Plugins that need it will be disabled. '}
-                    {optional.length > 0 &&
-                        'Select which plugins to keep running. They will restart without this plugin.'}
-                </Text>
-            }
-            confirmText="Continue"
-            toggleLabel="Keep running"
+            title={t.inUseTitle}
+            plugin={plugin}
+            description={t.inUseDescription}
+            details={[
+                '\n',
+                required.length > 0 && `${t.inUseRequired} `,
+                optional.length > 0 && t.inUseOptional,
+            ]
+                .filter(Boolean)
+                .join('')}
+            confirmText={t.continue}
+            toggleLabel={t.keepRunning}
             locked={required}
             selectable={optional}
             action={action}
@@ -185,20 +182,12 @@ export function showPluginUnusedDependenciesAlert(
     AlertActionCreators.openAlert(
         'plugin-unused-dependencies',
         <PluginDependentsChoiceAlert
-            title="Disable unused plugins?"
-            content={
-                <Text color="text-default">
-                    These plugins were enabled for{' '}
-                    <Text variant="body-md/semibold" color="text-default">
-                        {plugin.manifest.name}
-                    </Text>
-                    , and no other plugin uses them now. Select which plugins to
-                    disable.
-                </Text>
-            }
-            confirmText="Disable"
-            cancelText="Keep all"
-            toggleLabel="Disable"
+            title={t.disableUnusedTitle}
+            plugin={plugin}
+            description={t.disableUnusedDescription}
+            confirmText={t.disable}
+            cancelText={t.keepAll}
+            toggleLabel={t.disable}
             locked={[]}
             selectable={dependencies}
             action={action}
@@ -215,21 +204,13 @@ export function showPluginRelinkAlert(
     AlertActionCreators.openAlert(
         'plugin-relink-dependents',
         <PluginDependentsChoiceAlert
-            title="Restart plugins for features?"
-            content={
-                <Text color="text-default">
-                    These plugins started while{' '}
-                    <Text variant="body-md/semibold" color="text-default">
-                        {plugin.manifest.name}
-                    </Text>{' '}
-                    was unavailable. You may receive new features if you restart
-                    them now.
-                </Text>
-            }
-            confirmText="Restart"
-            cancelText="No thanks"
+            title={t.restartForFeaturesTitle}
+            plugin={plugin}
+            description={t.restartForFeaturesDescription}
+            confirmText={t.restart}
+            cancelText={t.noThanks}
             confirmVariant="primary"
-            toggleLabel="Restart"
+            toggleLabel={t.restart}
             locked={[]}
             selectable={dependents}
             action={action}
@@ -238,7 +219,7 @@ export function showPluginRelinkAlert(
 }
 
 export function showErrorToast(message: string, key: string) {
-    ToastActionCreators.open(`VALENCED_PLUGINS_ERROR:${key}`, {
+    ToastActionCreators.open(`DUSKCORD_PLUGINS_ERROR:${key}`, {
         text: message,
         variant: 'critical',
     })

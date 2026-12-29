@@ -1,16 +1,19 @@
-import { Design } from '@valenced/discord/design'
+import { Design } from '@duskcord/discord/design'
 import {
     getInternalPluginMeta,
     hasPluginStub,
     isPluginPendingReload,
     isPluginPendingUpdate,
-} from '@valenced/plugins/_'
+} from '@duskcord/plugins/_'
+import { fill } from '@duskcord/utils/intl/react'
 import { useState } from 'react'
 import { View } from 'react-native'
+import { translatePlugin } from '~/plugins/messages'
+import { t } from '../messages'
 import { useAlertBodyHeight } from '../utils/dialogs'
 import { PLUGIN_CARD_ESTIMATED_SIZE } from './PluginCard'
 import { PluginFlashList, pluginCardDataOf } from './PluginList'
-import type { AnyPlugin } from '@valenced/plugins/_'
+import type { AnyPlugin } from '@duskcord/plugins/_'
 
 const { AlertModal, AlertActionButton, Text } = Design
 
@@ -33,39 +36,29 @@ export default function PluginUninstallConfirmationAlert({
         isPluginPendingReload(plugin) || isPluginPendingUpdate(plugin)
     // Uninstalling updates restores the built-in version
     const updates = hasPluginStub(getInternalPluginMeta(plugin))
+    const name = translatePlugin(plugin.manifest.name)
 
     return (
         <AlertModal
             title={
-                updates
-                    ? `Uninstall updates for ${plugin.manifest.name}?`
-                    : `Uninstall ${plugin.manifest.name}?`
+                updates ? t.uninstallUpdatesTitle(name) : t.uninstallTitle(name)
             }
             content={
                 <Text color="text-default">
-                    {updates ? (
-                        <>
-                            The built-in version of{' '}
-                            <Text
-                                variant="body-md/semibold"
-                                color="text-default"
-                            >
-                                {plugin.manifest.name}
-                            </Text>{' '}
-                            will be restored. All of its data will be removed.
-                            This cannot be undone.
-                        </>
-                    ) : (
-                        <>
-                            <Text
-                                variant="body-md/semibold"
-                                color="text-default"
-                            >
-                                {plugin.manifest.name}
-                            </Text>{' '}
-                            and all of its data will be removed. This cannot be
-                            undone.
-                        </>
+                    {fill(
+                        updates
+                            ? t.uninstallUpdatesDescription
+                            : t.uninstallDescription,
+                        {
+                            name: (
+                                <Text
+                                    variant="text-md/semibold"
+                                    color="text-default"
+                                >
+                                    {name}
+                                </Text>
+                            ),
+                        },
                     )}
                 </Text>
             }
@@ -73,21 +66,19 @@ export default function PluginUninstallConfirmationAlert({
                 <>
                     {reloadPending && (
                         <Text
-                            variant="body-md/semibold"
+                            variant="text-md/semibold"
                             color="text-feedback-critical"
                         >
-                            This plugin is pending a reload. Uninstalling now
-                            may leave unintended side effects.
+                            {t.uninstallPendingReload}
                         </Text>
                     )}
                     {dependencies.length > 0 && (
                         <>
                             <Text
-                                variant="body-md/semibold"
+                                variant="text-md/semibold"
                                 color="text-feedback-warning"
                             >
-                                These plugins need {plugin.manifest.name}, so
-                                they will be disabled:
+                                {t.uninstallDisables(name)}
                             </Text>
                             <View
                                 ref={bodyRef}
@@ -107,10 +98,10 @@ export default function PluginUninstallConfirmationAlert({
                 <>
                     <AlertActionButton
                         onPress={action}
-                        text={updates ? 'Uninstall updates' : 'Uninstall'}
+                        text={updates ? t.uninstallUpdates : t.uninstall}
                         variant="destructive"
                     />
-                    <AlertActionButton text="Cancel" variant="secondary" />
+                    <AlertActionButton text={t.cancel} variant="secondary" />
                     {actionsEnd}
                 </>
             }

@@ -1,5 +1,7 @@
-import { defineLazyProperty } from '@valenced/utils/object'
-import type { InitPluginApi } from '@valenced/plugins/types'
+import { defineLazyProperty } from '@duskcord/utils/object'
+import { wrapLogger } from '~/console/capture'
+import { recordPluginLog } from '~/console/state'
+import type { InitPluginApi } from '@duskcord/plugins/types'
 
 export function init({
     decorate,
@@ -12,10 +14,14 @@ export function init({
     },
 }: InitPluginApi) {
     decorate(plugin => {
-        defineLazyProperty(
-            plugin.api,
-            'logger',
-            () => new Logger(`Valenced > Plugins (${plugin.manifest.id})`),
-        )
+        defineLazyProperty(plugin.api, 'logger', () => {
+            const { id } = plugin.manifest
+            // Discord's logger writes to nothing the user can see in a release, so the console gets it too
+            return wrapLogger(
+                new Logger(`Duskcord > Plugins (${id})`),
+                (level, args, isPrivate) =>
+                    recordPluginLog(id, level, args, isPrivate),
+            )
+        })
     })
 }

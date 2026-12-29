@@ -1,11 +1,11 @@
-import { callNativeMethodSync } from '@valenced/modules/native'
+import { callNativeMethodSync } from '@duskcord/modules/native'
 
 export function reloadApp() {
-    callNativeMethodSync('valenced.app.reload', [])
+    callNativeMethodSync('duskcord.app.reload', [])
 }
 
-declare module '@valenced/modules/native' {
+declare module '@duskcord/modules/native' {
     interface NativeMethods {
-        'valenced.app.reload': [[], null]
+        'duskcord.app.reload': [[], null]
     }
 }

@@ -1,8 +1,9 @@
+import { styles } from '@duskcord/components/_'
+import { Design } from '@duskcord/discord/design'
+import { ReactNativeSafeAreaContext } from '@duskcord/externals/react-native-safe-area-context'
 import { FlashList } from '@shopify/flash-list'
-import { styles } from '@valenced/components/_'
-import { Design } from '@valenced/discord/design'
-import { ReactNativeSafeAreaContext } from '@valenced/externals/react-native-safe-area-context'
 import { useWindowDimensions } from 'react-native'
+import { t } from '../messages'
 import {
     BrowsePluginCard,
     InstalledPluginCard,
@@ -10,9 +11,9 @@ import {
     PluginCard,
 } from './PluginCard'
 import { useHidePluginTooltips } from './TooltipProvider'
+import type { AnyPlugin, InternalPluginMeta } from '@duskcord/plugins/_'
+import type { RepoPluginListing } from '@duskcord/plugins/_/repositories'
 import type { FlashListProps } from '@shopify/flash-list'
-import type { AnyPlugin, InternalPluginMeta } from '@valenced/plugins/_'
-import type { RepoPluginListing } from '@valenced/plugins/_/repositories'
 import type { PluginRef } from '../utils/repos'
 import type { PluginCardProps, PluginInfoData } from './PluginCard'
 
@@ -106,7 +107,7 @@ export function InstalledPluginMasonryFlashList({
 function NoPlugins() {
     return (
         <Text variant="heading-md/medium" style={{ textAlign: 'center' }}>
-            No plugins found. Try changing your query or filters.
+            {t.noPluginsFound}
         </Text>
     )
 }
@@ -136,7 +137,7 @@ export interface BrowseEntry {
 export function BrowsePluginMasonryFlashList({
     entries,
     onInstall,
-    empty = NoBrowsePluginsText,
+    empty = t.noPluginsAvailable,
 }: {
     entries: BrowseEntry[]
     onInstall: (id: string, repo: string, ref: PluginRef) => Promise<unknown>
@@ -169,9 +170,6 @@ export function BrowsePluginMasonryFlashList({
         />
     )
 }
-
-const NoBrowsePluginsText =
-    'No plugins available.\nYou probably reached the end of the list, somehow!'
 
 function NoBrowsePlugins({ text }: { text: string }) {
     return (

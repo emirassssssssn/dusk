@@ -8,10 +8,10 @@ val theosDir = providers.environmentVariable("THEOS")
     .orElse(providers.systemProperty("user.home").map { "$it/theos" })
 
 val coreFrameworkDir = rootProject.layout.projectDirectory
-    .dir("core/build/bin/iosArm64/debugFramework/ValencedCore.framework")
+    .dir("core/build/bin/iosArm64/debugFramework/DuskcordCore.framework")
 
 val coreStaticLib = rootProject.layout.projectDirectory
-    .file("core/build/bin/iosArm64/debugStatic/libValencedCore.a")
+    .file("core/build/bin/iosArm64/debugStatic/libDuskcordCore.a")
 
 /** The release JS bundle from `:bundle`, shipped next to the tweak. */
 val bundleScope = configurations.dependencyScope("releaseBundle")
@@ -19,30 +19,28 @@ dependencies.add(bundleScope.name, dependencies.project(":bundle", "releaseBundl
 val bundleFiles = configurations.resolvable("releaseBundleFiles") { extendsFrom(bundleScope.get()) }
 val bundleDir: FileCollection = files(bundleFiles)
 
-val forceShelled = providers.gradleProperty("valencedForceShelled")
-    .orElse(providers.environmentVariable("VALENCED_FORCE_SHELLED"))
-    .map { it.isNotEmpty() && it != "0" && !it.equals("false", ignoreCase = true) }
-    .orElse(false)
+/** The loader and its package have the version of the bundle inside. */
+val loaderVersion = providers.fileContents(rootProject.layout.projectDirectory.file("bundle/package.json")).asText.map {
+    Regex("\"version\"\\s*:\\s*\"([^\"]+)\"").find(it)?.groupValues?.get(1) ?: error("bundle/package.json has no version")
+}
 
 val packageTweak = tasks.register<Exec>("packageTweak") {
     group = "build"
-    description = "Builds the ValencedTweak deb with Theos."
+    description = "Builds the DuskcordTweak deb with Theos."
 
     workingDir = layout.projectDirectory.asFile
-    commandLine("make", "package")
+    commandLine("make", "package", "PACKAGE_VERSION=${loaderVersion.get()}")
     environment("THEOS", theosDir.get())
+    environment("VERSION_CODE", loaderVersion.get())
+    environment("API_VERSION_CODE", libs.versions.apiVersion.get())
     inputs.files(bundleDir)
-    inputs.property("forceShelled", forceShelled)
-    doFirst {
-        environment("VALENCED_BUNDLE_DIR", bundleDir.singleFile.absolutePath)
-        if (forceShelled.get()) environment("VALENCED_FORCE_SHELLED", "1")
-    }
+    doFirst { environment("DUSKCORD_BUNDLE_DIR", bundleDir.singleFile.absolutePath) }
     if (isMacHost) {
         dependsOn(":core:linkDebugFrameworkIosArm64")
-        environment("VALENCED_CORE_FW", coreFrameworkDir.asFile.absolutePath)
+        environment("DUSKCORD_CORE_FW", coreFrameworkDir.asFile.absolutePath)
     } else {
-        dependsOn(":core:linkValencedCoreStaticIosArm64")
-        environment("VALENCED_CORE_LIB", coreStaticLib.asFile.absolutePath)
+        dependsOn(":core:linkDuskcordCoreStaticIosArm64")
+        environment("DUSKCORD_CORE_LIB", coreStaticLib.asFile.absolutePath)
     }
 
     onlyIf("Theos is installed ($theosDir)") { file(theosDir.get()).isDirectory }

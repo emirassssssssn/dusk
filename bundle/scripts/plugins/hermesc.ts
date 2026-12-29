@@ -11,33 +11,14 @@ export default function hermesCPlugin({
     before?: (v: string) => void
     after?: (v: string) => void
 } = {}): RolldownPlugin {
-    const paths = {
-        win32: 'win64-bin/hermesc.exe',
-        darwin: 'osx-bin/hermesc',
-        linux: 'linux64-bin/hermesc',
-    }
-
-    if (!(process.platform in paths))
-        throw new Error(`Unsupported platform: ${process.platform}`)
-
-    const sdksDir = './node_modules/hermes-compiler/hermesc'
-    const binPath = `${sdksDir}/${paths[process.platform as keyof typeof paths]}`
-
-    if (!existsSync(binPath))
-        throw new Error(
-            `Hermes compiler not found at ${binPath}. Please ensure you have react-native installed.`,
-        )
-
-    const ver = JSON.parse(
-        readFileSync(`${sdksDir}/../package.json`).toString(),
-    ).version
+    const { binPath, ver } = findHermesC()
 
     return {
         name: 'hermesc',
         generateBundle(_, bundle) {
             if (before) before(ver)
 
-            const file = bundle['valenced.js'] as OutputChunk
+            const file = bundle['duskcord.js'] as OutputChunk
             if (!file) throw new Error('No code to compile')
 
             const argList = ['-emit-binary', ...(flags ?? [])]
@@ -45,6 +26,8 @@ export default function hermesCPlugin({
             const cmd = spawnSync(binPath, argList, {
                 stdio: ['pipe', 'pipe'],
                 input: file.code,
+                // Default limit of 1 MiB stops the compiler on larger bytecode
+                maxBuffer: Number.MAX_SAFE_INTEGER,
             })
 
             if (cmd.status !== 0) {
@@ -70,4 +53,30 @@ export default function hermesCPlugin({
             if (after) after(ver)
         },
     }
+}
+
+/** Finds the Hermes compiler for this platform. */
+export function findHermesC() {
+    const paths = {
+        win32: 'win64-bin/hermesc.exe',
+        darwin: 'osx-bin/hermesc',
+        linux: 'linux64-bin/hermesc',
+    }
+
+    if (!(process.platform in paths))
+        throw new Error(`Unsupported platform: ${process.platform}`)
+
+    const sdksDir = './node_modules/hermes-compiler/hermesc'
+    const binPath = `${sdksDir}/${paths[process.platform as keyof typeof paths]}`
+
+    if (!existsSync(binPath))
+        throw new Error(
+            `Hermes compiler not found at ${binPath}. Please ensure you have react-native installed.`,
+        )
+
+    const ver = JSON.parse(
+        readFileSync(`${sdksDir}/../package.json`).toString(),
+    ).version
+
+    return { binPath, ver }
 }

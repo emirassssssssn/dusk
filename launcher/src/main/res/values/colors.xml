@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Surfaces, from the back to the front. There are no shadows: what is closer to the user is lighter. -->
+    <color name="matte_black">#0D0D0F</color>
+    <color name="black">#000000</color>
+    <color name="anthracite">#161618</color>
+    <color name="graphite">#232327</color>
+    <color name="line">#29292E</color>
+
+    <!-- The accent is only for what the user can do next, and for what is new or in progress. -->
+    <color name="lavender">#B9ACDC</color>
+    <color name="lavender_deep">#3B3549</color>
+    <color name="on_lavender">#15121D</color>
+
+    <color name="text">#F3F0EB</color>
+    <color name="text_dim">#A3A1AA</color>
+    <color name="text_faint">#82808A</color>
+
+    <color name="good">#93C2A0</color>
+    <color name="warning">#DDB974</color>
+    <color name="bad">#E8928A</color>
+    <color name="info">#93B4D8</color>
+
+    <!-- The mark's own colors, as in assets/icon.png. Only the mark and the app icon use them. -->
+    <color name="mark_bubble">#C9BFE6</color>
+    <color name="mark_sun">#F3C3AC</color>
+    <color name="icon_background">#2B283A</color>
+</resources>

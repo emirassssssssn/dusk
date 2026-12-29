@@ -1,8 +1,8 @@
-import { getAssetIdByName } from '@valenced/assets'
-import { AlertActionCreators } from '@valenced/discord/actions'
-import { Design } from '@valenced/discord/design'
-import { listRepoPlugins, listRepos } from '@valenced/plugins/_/repositories'
-import { noop } from '@valenced/utils/callback'
+import { getAssetIdByName } from '@duskcord/assets'
+import { AlertActionCreators } from '@duskcord/discord/actions'
+import { Design } from '@duskcord/discord/design'
+import { listRepoPlugins, listRepos } from '@duskcord/plugins/_/repositories'
+import { noop } from '@duskcord/utils/callback'
 import {
     createContext,
     useCallback,
@@ -12,6 +12,8 @@ import {
     useState,
 } from 'react'
 import { ScrollView, View } from 'react-native'
+import { translatePlugin } from '~/plugins/messages'
+import { t } from '../messages'
 import { showErrorToast } from '../utils/alerts'
 import {
     findRepoListing,
@@ -32,7 +34,7 @@ import type {
     InstallPlanAction,
     PlanTarget,
     RepoPluginListing,
-} from '@valenced/plugins/_/repositories'
+} from '@duskcord/plugins/_/repositories'
 import type { PluginInstallConfirmItem } from './PluginInstallConfirmAlert'
 import type { VersionConstraints } from './PluginSourceRadioGroups'
 
@@ -168,7 +170,10 @@ function PluginPlanConfirmAlert({
                 : undefined,
             edit: setEditingId,
             retarget,
-            nameOf: id => items.find(i => i.id === id)?.name ?? id,
+            nameOf: id => {
+                const name = items.find(i => i.id === id)?.name
+                return name == null ? id : translatePlugin(name)
+            },
         }),
         [items, busy, editingId, retarget],
     )
@@ -199,21 +204,28 @@ function PluginPlanConfirmAlert({
             <PluginInstallConfirmAlert
                 title={
                     roots.length === 1
-                        ? `Install ${roots[0]!.name}?`
-                        : `Install ${roots.length} plugins?`
+                        ? t.installTitle(translatePlugin(roots[0]!.name))
+                        : t.installCountTitle(roots.length)
                 }
                 content={
                     [
                         items.length > roots.length
                             ? hasOptional
-                                ? `${roots[0]!.name} requires extra plugins. Uncheck any optional ones you don't need.`
-                                : `${roots[0]!.name} requires extra plugins.`
+                                ? t.requiresExtraOptional(
+                                      translatePlugin(roots[0]!.name),
+                                  )
+                                : t.requiresExtra(
+                                      translatePlugin(roots[0]!.name),
+                                  )
                             : undefined,
                         ...items
                             .filter(item => item.action.channelVersion)
-                            .map(
-                                ({ name, action }) =>
-                                    `${name} v${action.channelVersion} doesn't work with your setup, so v${action.version} will be installed instead.`,
+                            .map(({ name, action }) =>
+                                t.channelVersionFallback(
+                                    translatePlugin(name),
+                                    action.channelVersion!,
+                                    action.version,
+                                ),
                             ),
                         note,
                     ]
@@ -270,9 +282,11 @@ function PlanTargetPage() {
     const candidates = action.candidates[action.repo] ?? {}
     const followsVersion = action.hold === true
 
-    const requirement = `Needs ${action.dependents
-        .map(d => `${d.range} for ${nameOf(d.id)}`)
-        .join(', ')}`
+    const requirement = t.needsVersions(
+        action.dependents
+            .map(d => t.versionFor(d.range, nameOf(d.id)))
+            .join(', '),
+    )
 
     const constraints: VersionConstraints = {
         candidates,
@@ -290,8 +304,8 @@ function PlanTargetPage() {
     // No pager, too little room in the dialog
     const tabItems = useMemo(
         () => [
-            { id: 'channels', label: 'Channels', count: channelCount },
-            { id: 'versions', label: 'Versions', count: versionCount },
+            { id: 'channels', label: t.channels, count: channelCount },
+            { id: 'versions', label: t.versions, count: versionCount },
         ],
         [channelCount, versionCount],
     )
@@ -335,7 +349,7 @@ function PlanTargetPage() {
                     size="sm"
                     variant="secondary"
                     icon={ArrowSmallLeftIcon}
-                    accessibilityLabel="Back to plugins"
+                    accessibilityLabel={t.backToPlugins}
                     onPress={() => edit(null)}
                 />
                 <Text
@@ -343,7 +357,7 @@ function PlanTargetPage() {
                     lineClamp={1}
                     style={styles_.title}
                 >
-                    Source for {item.name}
+                    {t.sourceFor(translatePlugin(item.name))}
                 </Text>
             </Stack>
             <ScrollView nestedScrollEnabled style={styles_.scroll}>
@@ -355,7 +369,7 @@ function PlanTargetPage() {
                                 name: repoNames.get(url) ?? null,
                                 unavailable: Object.keys(ok).length
                                     ? undefined
-                                    : 'No compatible version',
+                                    : t.noCompatibleVersion,
                             }),
                         )}
                         value={action.repo}

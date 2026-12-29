@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "id": "emirassn.better-themes",
+  "name": "Better Themes",
+  "description": "Make your own Discord themes in the Theme Studio, without any code: every color of every place of the app, fonts, corners, borders, icons, single parts, and a chat background, with a preview of every change. Themes can lie on top of each other and change with the time of day. Experts can write theme code. Only connects to sites for links and pictures that you choose.",
+  "author": "emirassn <1237835085206650953> (https://discord.gg/D6HCcNKWEB \"Support Server\")",
+  "icon": "PaintPaletteIcon",
+  "version": "3.0.1",
+  "dependencies": {
+    "duskcord.api": { "version": ">=1.1 <2" },
+    "discord": { "version": "*" }
+  }
+}

@@ -216,34 +216,6 @@ for entry in "$BASE"/konan/*; do
   ln -s "$entry" "$OVERLAY_DIR/konan/$name"
 done
 
-rm "$OVERLAY_DIR/konan/lib"
-mkdir -p "$OVERLAY_DIR/konan/lib"
-for entry in "$BASE"/konan/lib/*; do
-  name="$(basename "$entry")"
-  [[ "$name" == "kotlin-native-compiler-embeddable.jar" ]] && continue
-  ln -s "$entry" "$OVERLAY_DIR/konan/lib/$name"
-done
-cp "$BASE/konan/lib/kotlin-native-compiler-embeddable.jar" "$OVERLAY_DIR/konan/lib/"
-info "patching HostManager hostMapping in overlay compiler jar"
-python3 - "$OVERLAY_DIR/konan/lib/kotlin-native-compiler-embeddable.jar" <<'PYEOF'
-import os, sys, zipfile
-jar = sys.argv[1]
-entry = "org/jetbrains/kotlin/konan/target/HostManager.class"
-tmp = jar + ".tmp"
-count = 0
-with zipfile.ZipFile(jar) as zin, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zout:
-    for item in zin.infolist():
-        data = zin.read(item.filename)
-        if item.filename == entry:
-            needle, repl = b"\x01\x00\x07aarch64", b"\x01\x00\x06x86_64"
-            count = data.count(needle)
-            if count != 1:
-                sys.exit(f"error: expected exactly one 'aarch64' UTF8 constant in {entry}, found {count}; refusing to patch")
-            data = data.replace(needle, repl)
-        zout.writestr(item, data)
-os.replace(tmp, jar)
-PYEOF
-
 for entry in "$BASE"/konan/targets/*; do
   ln -s "$entry" "$OVERLAY_DIR/konan/targets/$(basename "$entry")"
 done
@@ -368,7 +340,7 @@ grep -v -E '^(llvmHome\.macos_x64|llvmHome\.macos_arm64|targetSysRoot\.ios_arm64
 
 {
   echo ""
-  echo "# --- Valenced project overlay (generated; do not edit) ---"
+  echo "# --- Duskcord project overlay (generated; do not edit) ---"
   echo "llvmHome.macos_x64 = $LLVM_DIR"
   echo "llvmHome.macos_arm64 = $LLVM_DIR"
   echo "targetSysRoot.ios_arm64 = $SDK"

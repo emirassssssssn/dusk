@@ -1,5 +1,5 @@
 {
-  "name": "@valenced/assets",
+  "name": "@duskcord/assets",
   "private": true,
   "type": "module",
   "exports": {

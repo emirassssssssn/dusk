@@ -48,17 +48,19 @@ abstract class DenoTask @Inject constructor(private val exec: ExecOperations) : 
         exec.exec {
             workingDir = this@DenoTask.workDir.get().asFile
             commandLine(listOf("deno") + arguments.get())
-            environment = System.getenv().filterKeys { it in PASSTHROUGH_ENV } + ("NO_COLOR" to "1")
+            // Windows doesn't care about case, and calls it "Path".
+            environment = System.getenv().filterKeys { it.uppercase() in PASSTHROUGH_ENV } + ("NO_COLOR" to "1")
         }
     }
 
     companion object {
-        /** What Deno needs to find itself, its cache and a temp directory. */
+        /**
+         * What Deno needs to find itself, its cache and a temp directory.
+         * Without PATHEXT, Deno on Windows can't find the programs that tests start, such as git.
+         */
         private val PASSTHROUGH_ENV = setOf(
-            "PATH", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "SystemRoot",
+            "PATH", "PATHEXT", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "SYSTEMROOT",
             "XDG_CACHE_HOME", "DENO_DIR", "TMPDIR", "TEMP", "TMP",
-            // SWC unpacks its native addon into a cache, and rejects paths with symlinks.
-            "SWC_NATIVE_BINDING_CACHE",
         )
     }
 }
@@ -72,9 +74,11 @@ val bundleSources = files(
     "package.json", "deno.json", "deno.lock", "tsconfig.json", "build.env",
 ).asFileTree.matching { exclude("**/node_modules/**") }
 
+// Empty without a Git repository, such as in a source archive. The build script has its own name for that.
 val bundleCommit = providers.exec {
     commandLine("git", "log", "-1", "--format=%h", "--abbrev=7", "--", ".")
     workingDir = layout.projectDirectory.asFile
+    isIgnoreExitValue = true
 }.standardOutput.asText.map { it.trim() }
 
 val installDependencies = tasks.register<DenoTask>("installDependencies") {
@@ -104,6 +108,22 @@ val assembleReleaseBundle = registerBundle("release", dev = false)
 // Both builds regenerate dist/assets/generated.
 assembleReleaseBundle { mustRunAfter(assembleDebugBundle) }
 
+val assemblePlugins = tasks.register<DenoTask>("assemblePlugins") {
+    group = "build"
+    description = "Builds the external plugins in `plugins` and the themes in `themes`, with a repository index for tests."
+    dependsOn(installDependencies)
+    denoVersion = pinnedDenoVersion
+    workDir = layout.projectDirectory
+    sources.from(
+        bundleSources,
+        files("plugins").asFileTree.matching { exclude("**/node_modules/**") },
+        files("themes"),
+    )
+    outputDir = layout.buildDirectory.dir("plugins")
+    arguments = listOf("run", "--permission-set=build") + cachedOnly +
+        listOf("scripts/external-plugins/index.ts", "--out", "build/plugins", "--url", "https://plugins.invalid")
+}
+
 val testBundle = tasks.register<DenoTask>("testBundle") {
     group = "verification"
     description = "Runs the bundle's tests."
@@ -118,8 +138,10 @@ tasks.named("check") { dependsOn(testBundle) }
 
 configurations.consumable("debugBundle")
 configurations.consumable("releaseBundle")
+configurations.consumable("plugins")
 
 artifacts {
     add("debugBundle", assembleDebugBundle.flatMap { it.outputDir }) { builtBy(assembleDebugBundle) }
     add("releaseBundle", assembleReleaseBundle.flatMap { it.outputDir }) { builtBy(assembleReleaseBundle) }
+    add("plugins", assemblePlugins.flatMap { it.outputDir }) { builtBy(assemblePlugins) }
 }

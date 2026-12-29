@@ -1,0 +1,31 @@
+{
+  "format": 2,
+  "id": "plum-velvet",
+  "name": "Plum Velvet",
+  "description": "Deep plum with a soft orchid, and mentions that glow in it",
+  "author": "Duskcord",
+  "version": "1.0.0",
+  "base": "dark",
+  "tags": ["dark", "purple", "soft"],
+  "palette": {
+    "background": "#1f1424",
+    "text": "#f2e6f0",
+    "accent": "var(--accent)"
+  },
+  "settings": [
+    {
+      "id": "accent",
+      "type": "color",
+      "label": "Accent",
+      "description": "Buttons, links, your own name and the glow of mentions",
+      "default": "#b46cc8"
+    },
+    {
+      "id": "glow",
+      "type": "toggle",
+      "label": "Glowing mentions",
+      "description": "Messages that mention you get a soft background",
+      "default": true
+    }
+  ]
+}

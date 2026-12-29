@@ -1,5 +1,5 @@
-import { TypedEventEmitter } from '@valenced/discord/common/utils'
-import { registerJSMethod } from '@valenced/modules/native'
+import { TypedEventEmitter } from '@duskcord/discord/common/utils'
+import { registerJSMethod } from '@duskcord/modules/native'
 import { callPluginSystemMethod } from './native'
 import type { PluginSource } from '.'
 
@@ -27,18 +27,20 @@ export interface RepoStateEvent {
 export const repoEvents = new TypedEventEmitter<{
     downloadProgress: [DownloadProgressEvent]
     repoState: [RepoStateEvent]
+    /** A repository was added, removed, turned on or turned off. From {@link setRepos}, as native sends no event for it. */
+    listChanged: []
 }>()
 
 export function registerRepositoryEvents() {
     registerJSMethod(
-        'valenced.plugins.events.downloadProgress',
+        'duskcord.plugins.events.downloadProgress',
         (event: DownloadProgressEvent) => {
             repoEvents.emit('downloadProgress', event)
         },
     )
 
     registerJSMethod(
-        'valenced.plugins.events.repoStateUpdate',
+        'duskcord.plugins.events.repoStateUpdate',
         (event: RepoStateEvent) => {
             repoEvents.emit('repoState', event)
         },
@@ -63,15 +65,25 @@ export interface RepoConfigEntry {
 }
 
 export function listRepos(): Promise<Repo[]> {
-    return callPluginSystemMethod('valenced.plugins.repos.list', [])
+    return callPluginSystemMethod('duskcord.plugins.repos.list', [])
 }
 
-export function setRepos(config: RepoConfigEntry[]): Promise<null> {
-    return callPluginSystemMethod('valenced.plugins.repos.set', [config])
+export async function setRepos(config: RepoConfigEntry[]): Promise<null> {
+    const result = await callPluginSystemMethod('duskcord.plugins.repos.set', [
+        config,
+    ])
+
+    try {
+        repoEvents.emit('listChanged')
+    } catch {
+        // The list is set, whatever a listener does
+    }
+
+    return result
 }
 
 export function refreshRepo(url: string): Promise<Repo> {
-    return callPluginSystemMethod('valenced.plugins.repos.refresh', [url])
+    return callPluginSystemMethod('duskcord.plugins.repos.refresh', [url])
 }
 
 /** Refreshes enabled user repositories in parallel, collecting per-repository errors. */
@@ -111,6 +123,12 @@ export interface RepoPluginListing {
     icon: string | null
     /** Channel target pointers (e.g. `latest`) referencing keys of {@link versions}. */
     channels: Record<string, string>
+    /** Words that sort the plugin in the store, such as `chat`. Missing from loaders before Duskcord 1.17.0. */
+    tags?: string[]
+    /** Addresses of pictures of the plugin, image files in the repository's own folder. Missing like {@link tags}. */
+    screenshots?: string[]
+    /** When the plugin last changed, as an ISO 8601 date. Missing like {@link tags}. */
+    updated?: string | null
     /** Keys of {@link versions}, newest first. */
     order: string[]
     versions: Record<
@@ -249,7 +267,23 @@ export interface PluginUpdate {
 
 /** Lists plugins for repository from cached index. */
 export function listRepoPlugins(url: string): Promise<RepoPluginListing[]> {
-    return callPluginSystemMethod('valenced.plugins.repos.listPlugins', [url])
+    return callPluginSystemMethod('duskcord.plugins.repos.listPlugins', [url])
+}
+
+/**
+ * Lists the themes of a repository from its cached index, as the JSON text of an object keyed by theme ID. Each
+ * entry has the theme under `theme`, and may have the `url` of its file and the date it was `updated`.
+ *
+ * Loaders before Duskcord 1.17.0 don't have this, see {@link isMissingNativeMethod}.
+ */
+export function listRepoThemes(url: string): Promise<string> {
+    return callPluginSystemMethod('duskcord.plugins.repos.listThemes', [url])
+}
+
+/** Returns whether an error says that the loader doesn't have the method, such as an older one. */
+export function isMissingNativeMethod(error: unknown) {
+    const text = error instanceof Error ? error.message : String(error)
+    return text.includes('Native bridge method not registered')
 }
 
 /** Rules for resolving plugins. */
@@ -284,7 +318,7 @@ export function planInstall(
     id: string,
     options?: PlanOptions,
 ): Promise<InstallPlan> {
-    return callPluginSystemMethod('valenced.plugins.planInstall', [
+    return callPluginSystemMethod('duskcord.plugins.planInstall', [
         id,
         options ?? null,
     ])
@@ -295,7 +329,7 @@ export function setPluginHeld(
     id: string,
     held: boolean,
 ): Promise<PluginSource> {
-    return callPluginSystemMethod('valenced.plugins.setHeld', [id, held])
+    return callPluginSystemMethod('duskcord.plugins.setHeld', [id, held])
 }
 
 /** Executes an install plan, downloading and applying artifacts to disk. */
@@ -304,12 +338,12 @@ export function installFromRepo(plan: InstallPlan): Promise<{
     pending: string[]
     skipped: string[]
 }> {
-    return callPluginSystemMethod('valenced.plugins.install', [plan])
+    return callPluginSystemMethod('duskcord.plugins.install', [plan])
 }
 
 /** Lists updates across enabled repositories from cached indexes. */
 export function listUpdates(): Promise<PluginUpdate[]> {
-    return callPluginSystemMethod('valenced.plugins.listUpdates', [])
+    return callPluginSystemMethod('duskcord.plugins.listUpdates', [])
 }
 
 /** Returns issues of {@link update} that break installed plugins, ignoring breaks fixed by {@link selected} updates. */
@@ -380,24 +414,25 @@ export async function updateAllPlugins() {
     return updatePlugins(selectSafeUpdates(await listUpdates()))
 }
 
-declare module '@valenced/modules/native' {
+declare module '@duskcord/modules/native' {
     interface NativeMethods {
-        'valenced.plugins.repos.list': [[], Repo[]]
-        'valenced.plugins.repos.set': [[config: RepoConfigEntry[]], null]
-        'valenced.plugins.repos.refresh': [[url: string], Repo]
-        'valenced.plugins.repos.listPlugins': [
+        'duskcord.plugins.repos.list': [[], Repo[]]
+        'duskcord.plugins.repos.set': [[config: RepoConfigEntry[]], null]
+        'duskcord.plugins.repos.refresh': [[url: string], Repo]
+        'duskcord.plugins.repos.listPlugins': [
             [url: string],
             RepoPluginListing[],
         ]
-        'valenced.plugins.listUpdates': [[], PluginUpdate[]]
-        'valenced.plugins.planInstall': [
+        'duskcord.plugins.repos.listThemes': [[url: string], string]
+        'duskcord.plugins.listUpdates': [[], PluginUpdate[]]
+        'duskcord.plugins.planInstall': [
             [id: string, options: PlanOptions | null],
             InstallPlan,
         ]
-        'valenced.plugins.install': [
+        'duskcord.plugins.install': [
             [plan: InstallPlan],
             { installed: string[]; pending: string[]; skipped: string[] },
         ]
-        'valenced.plugins.setHeld': [[id: string, held: boolean], PluginSource]
+        'duskcord.plugins.setHeld': [[id: string, held: boolean], PluginSource]
     }
 }

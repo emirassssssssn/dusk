@@ -1,15 +1,15 @@
-# Valenced types
+# Duskcord types
 
-Types for writing [Valenced](https://github.com/Valenced/valenced) plugins.
+Types for writing [Duskcord](https://discord.gg/D6HCcNKWEB) plugins.
 
 Generated automatically on every release. Do not edit this repository directly.
 
 ```sh
-bun add -d @valenced/types@git+https://github.com/Valenced/valenced-types.git
+bun add -d @duskcord/types@git+https://github.com/<owner>/duskcord-types.git
 ```
 
 Each release is tagged with its version name. Pin one with `#<version>`:
 
 ```sh
-bun add -d @valenced/types@git+https://github.com/Valenced/valenced-types.git#1.7.0
+bun add -d @duskcord/types@git+https://github.com/<owner>/duskcord-types.git#1.7.0
 ```

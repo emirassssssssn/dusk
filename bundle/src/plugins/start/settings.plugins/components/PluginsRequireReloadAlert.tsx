@@ -1,6 +1,8 @@
-import { Design } from '@valenced/discord/design'
-import { reloadApp } from '@valenced/modules/native/app'
-import type { AnyPlugin } from '@valenced/plugins/_'
+import { Design } from '@duskcord/discord/design'
+import { reloadApp } from '@duskcord/modules/native/app'
+import { translatePlugin } from '~/plugins/messages'
+import { t } from '../messages'
+import type { AnyPlugin } from '@duskcord/plugins/_'
 
 const { AlertModal, AlertActionButton, Text } = Design
 
@@ -11,20 +13,20 @@ export default function PluginsRequireReloadAlert({
 }) {
     return (
         <AlertModal
-            title="Reload Required"
+            title={t.reloadRequired}
             content={
-                <Text variant="body-md/medium" color="text-default">
-                    The following plugins require a reload to apply changes:
+                <Text variant="text-md/medium" color="text-default">
+                    {t.reloadRequiredDescription}
                     {'\n'}
                     {plugins.map((plugin, index) => (
                         <>
                             {index ? ', ' : null}
                             <Text
                                 key={plugin.manifest.id}
-                                variant="body-md/semibold"
+                                variant="text-md/bold"
                                 color="text-default"
                             >
-                                {plugin.manifest.name}
+                                {translatePlugin(plugin.manifest.name)}
                             </Text>
                         </>
                     ))}
@@ -34,12 +36,12 @@ export default function PluginsRequireReloadAlert({
                 <>
                     <AlertActionButton
                         variant="destructive"
-                        text="Reload"
+                        text={t.reload}
                         onPress={() => {
                             reloadApp()
                         }}
                     />
-                    <AlertActionButton variant="secondary" text="Not now" />
+                    <AlertActionButton variant="secondary" text={t.notNow} />
                 </>
             }
         />

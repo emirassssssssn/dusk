@@ -1,0 +1,11 @@
+/* Links in the light of the screen */
+message {
+    link-color: var(--amber);
+}
+
+/* Every name in it too, like a screen with one color */
+@if --amber-names {
+    message {
+        name-color: var(--amber);
+    }
+}

@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "id": "emirassn.markdown-preview",
+  "name": "Markdown Preview",
+  "description": "Shows how your message will look while you write it: bold, quotes, lists, code, spoilers and more.",
+  "author": "emirassn <1237835085206650953> (https://discord.gg/D6HCcNKWEB \"Support Server\")",
+  "icon": "EyeIcon",
+  "version": "1.0.0",
+  "dependencies": {
+    "duskcord.api": { "version": ">=1.1 <2" },
+    "discord": { "version": "*" }
+  }
+}

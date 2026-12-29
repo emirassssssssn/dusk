@@ -1,5 +1,8 @@
-import { Design } from '@valenced/discord/design'
-import type { AnyPlugin } from '@valenced/plugins/_'
+import { Design } from '@duskcord/discord/design'
+import { fill } from '@duskcord/utils/intl/react'
+import { translatePlugin } from '~/plugins/messages'
+import { t } from '../messages'
+import type { AnyPlugin } from '@duskcord/plugins/_'
 
 const { AlertModal, AlertActionButton, Text } = Design
 
@@ -12,24 +15,29 @@ export default function PluginClearDataConfirmationAlert({
 }) {
     return (
         <AlertModal
-            title="Clear plugin data?"
+            title={t.clearDataTitle}
             content={
                 <Text color="text-default">
-                    All data, including files and settings for{' '}
-                    <Text variant="body-md/semibold" color="text-default">
-                        {plugin.manifest.name}
-                    </Text>{' '}
-                    will be deleted
+                    {fill(t.clearDataDescription, {
+                        name: (
+                            <Text
+                                variant="text-md/semibold"
+                                color="text-default"
+                            >
+                                {translatePlugin(plugin.manifest.name)}
+                            </Text>
+                        ),
+                    })}
                 </Text>
             }
             actions={
                 <>
                     <AlertActionButton
                         onPress={action}
-                        text="Clear"
+                        text={t.clear}
                         variant="destructive"
                     />
-                    <AlertActionButton text="Cancel" variant="secondary" />
+                    <AlertActionButton text={t.cancel} variant="secondary" />
                 </>
             }
         />

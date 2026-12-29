@@ -5,28 +5,17 @@ on:
     inputs:
       versionName:
         description: Version name (e.g. 1.0.0), also used as the release tag
-        required: false
+        required: true
         type: string
       versionCode:
         description: Version code (e.g. 1000)
-        required: false
+        required: true
         type: number
-      ipa_url:
-        description: "iOS only: direct link to the decrypted IPA"
-        required: false
-        type: string
-      is_testflight:
-        description: "iOS only: TestFlight build"
+      test:
+        description: Test build, a pre-release for launchers that have test builds turned on
         required: false
         type: boolean
         default: false
-      ios_release:
-        description: "iOS only: create a GitHub release for the patched IPA"
-        required: false
-        type: boolean
-        default: true
-  repository_dispatch:
-    types: [ipa-update]
 
 concurrency:
   group: ${{ github.workflow }}
@@ -38,13 +27,12 @@ permissions:
 env:
   # Keep in sync with `javaVersion` in gradle/libs.versions.toml.
   JAVA_VERSION: 25
-  # Repository receiving the generated `@valenced/types` package.
-  TYPES_REPO: Valenced/valenced-types
+  # Repository receiving the generated `@duskcord/types` package.
+  TYPES_REPO: ${{ github.repository_owner }}/duskcord-types
 
 jobs:
   release:
     name: Build & release
-    if: github.event_name == 'workflow_dispatch' && inputs.versionName != ''
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -54,6 +42,9 @@ jobs:
     env:
       VERSION_NAME: ${{ inputs.versionName }}
       VERSION_CODE: ${{ inputs.versionCode }}
+      TEST_BUILD: ${{ inputs.test }}
+      # Keep in sync with TEST_BUILDS_TAG in launcher/src/main/kotlin/app/duskcord/launcher/Release.kt.
+      TEST_BUILDS_TAG: test-builds
     steps:
       - name: Validate inputs
         run: |
@@ -115,7 +106,8 @@ jobs:
           fi
           echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/signing-key.jks"
 
-      - name: Install the Reseam CLI and bundle signing key
+      # Installed launchers only take patches that are signed with this key.
+      - name: Decode the key of the patches
         env:
           PATCHES_SIGNING_KEY: ${{ secrets.PATCHES_SIGNING_KEY }}
         run: |
@@ -123,13 +115,8 @@ jobs:
             echo "::error::The PATCHES_SIGNING_KEY secret is required for releases."
             exit 1
           fi
-          mkdir -p "$RUNNER_TEMP/reseam"
-          version=$(sed -n 's/.*id("app.reseam.workspace") version "\(.*\)".*/\1/p' android/patches/settings.gradle.kts)
-          curl -fsSL -o "$RUNNER_TEMP/reseam/reseam" "https://cdn.reseam.app/engine/v$version/reseam-linux-x64"
-          chmod +x "$RUNNER_TEMP/reseam/reseam"
-          echo "$PATCHES_SIGNING_KEY" | base64 -d > "$RUNNER_TEMP/reseam/bundle-signing.key"
-          echo "RESEAM_BIN=$RUNNER_TEMP/reseam/reseam" >> "$GITHUB_ENV"
-          echo "RESEAM_BUNDLE_KEY=$RUNNER_TEMP/reseam/bundle-signing.key" >> "$GITHUB_ENV"
+          echo "$PATCHES_SIGNING_KEY" | base64 -d > "$RUNNER_TEMP/bundle-signing.key"
+          echo "RESEAM_BUNDLE_KEY=$RUNNER_TEMP/bundle-signing.key" >> "$GITHUB_ENV"
 
       # Committed and tagged locally here, pushed only after the release exists
       - name: Prepare types
@@ -146,6 +133,7 @@ jobs:
             deno install --frozen
             deno run types
             cp LICENSE ../.github/types-package/README.md dist/types/
+            sed -i "s|<owner>|$GITHUB_REPOSITORY_OWNER|g" dist/types/README.md
             jq --arg v "$VERSION_NAME" '.version = $v' dist/types/package.json > "$RUNNER_TEMP/package.json"
             mv "$RUNNER_TEMP/package.json" dist/types/package.json
           )
@@ -180,7 +168,13 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ vars.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew :android:assembleDebug :android:assembleRelease :android-patches:bundle
+        run: >-
+          ./gradlew
+          :android:assembleDebug
+          :android:assembleRelease
+          :android-patches:bundle
+          :launcher:assembleRelease
+          "-Pduskcord.repository=$GITHUB_REPOSITORY"
 
       - name: Collect artifacts
         run: |
@@ -188,14 +182,36 @@ jobs:
           # Android
           mv android/build/outputs/apk/debug/android-debug.apk dist/app-debug.apk
           mv android/build/outputs/apk/release/android-release.apk dist/app-release.apk
+          # Launcher
+          mv launcher/build/outputs/apk/release/launcher-release.apk dist/duskcord-launcher.apk
           # Android patches
-          mv android/patches/build/reseam/valenced.reseam dist/valenced.reseam
+          mv android/patches/build/reseam/duskcord.reseam dist/duskcord.reseam
           # Bundle
-          mv bundle/build/bundle/release/valenced.bundle dist/valenced.bundle
-          mv bundle/build/bundle/release/valenced.js dist/valenced.js
+          mv bundle/build/bundle/release/duskcord.bundle dist/duskcord.bundle
+          mv bundle/build/bundle/release/duskcord.js dist/duskcord.js
           mv bundle/build/bundle/release/manifest.json dist/manifest.json
-          "$RESEAM_BIN" bundle list dist/valenced.reseam
           ls -l dist
+
+      # Lets the launcher find and verify the release, see docs/launcher.md
+      - name: Write update metadata
+        run: |
+          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+          certificate_of() {
+            "$apksigner" verify --print-certs "$1" | sed -n 's/^.*certificate SHA-256 digest: //p' | head -n 1
+          }
+          launcher_version() {
+            sed -n -E "s/^\s*$1 = \"?([^\"]*)\"?$/\1/p" launcher/build.gradle.kts
+          }
+          certificate=$(certificate_of dist/app-release.apk)
+          # The launcher only takes updates that are signed like itself.
+          if [ "$(certificate_of dist/duskcord-launcher.apk)" != "$certificate" ]; then
+            echo "::error::The APKs are signed with different keys."
+            exit 1
+          fi
+          python3 .github/scripts/update-metadata.py dist "$VERSION_NAME" "$VERSION_CODE" \
+            "$(launcher_version versionName)" "$(launcher_version versionCode)" "$certificate" \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$VERSION_NAME"
+          cat dist/update.json
 
       - name: Attest build provenance
         uses: actions/attest-build-provenance@v4
@@ -213,7 +229,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: release-patches
-          path: dist/valenced.reseam
+          path: dist/duskcord.reseam
           if-no-files-found: error
 
       - name: Upload bundle
@@ -221,8 +237,8 @@ jobs:
         with:
           name: release-bundle
           path: |
-            dist/valenced.bundle
-            dist/valenced.js
+            dist/duskcord.bundle
+            dist/duskcord.js
             dist/manifest.json
           if-no-files-found: error
 
@@ -234,209 +250,31 @@ jobs:
             echo "::error::Release $VERSION_NAME already exists."
             exit 1
           fi
+          # GitHub never makes a pre-release the latest one, so only test builds reach it.
+          kind=()
+          if [ "$TEST_BUILD" = "true" ]; then kind=(--prerelease); fi
           gh release create "$VERSION_NAME" \
             --target "$(git rev-parse HEAD)" \
             --title "$VERSION_NAME" \
             --generate-notes \
-            dist/app-debug.apk dist/app-release.apk dist/valenced.reseam \
-            dist/valenced.bundle dist/valenced.js dist/manifest.json
+            "${kind[@]}" \
+            dist/app-debug.apk dist/app-release.apk dist/duskcord-launcher.apk dist/duskcord.reseam \
+            dist/duskcord.bundle dist/duskcord.js dist/manifest.json dist/update.json
+
+      # Launchers with test builds turned on read update.json of the newest one here, see docs/launcher.md
+      - name: Point test builds to this release
+        if: inputs.test
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view "$TEST_BUILDS_TAG" >/dev/null 2>&1; then
+            gh release create "$TEST_BUILDS_TAG" \
+              --target "$(git rev-parse HEAD)" \
+              --title "Test builds" \
+              --prerelease \
+              --notes "Holds update.json of the newest test build. Its files are in the release of that build."
+          fi
+          gh release upload "$TEST_BUILDS_TAG" dist/update.json --clobber
 
       - name: Publish types
         run: git -C "$RUNNER_TEMP/types" push origin HEAD "refs/tags/$VERSION_NAME"
-
-  build-tweak:
-    name: Build tweak
-    if: github.event_name == 'repository_dispatch' || inputs.ipa_url != ''
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    outputs:
-      deb: ${{ steps.meta.outputs.deb }}
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-        with:
-          submodules: true
-
-      - name: Resolve Theos revision
-        id: theos
-        run: |
-          echo "revision=$(git ls-remote https://github.com/theos/theos HEAD | cut -f 1)-$(git ls-remote https://github.com/theos/sdks HEAD | cut -f 1)" >> "$GITHUB_OUTPUT"
-
-      - name: Cache Theos
-        uses: actions/cache@v6
-        with:
-          path: ${{ github.workspace }}/theos
-          key: ${{ runner.os }}-${{ steps.theos.outputs.revision }}
-
-      - name: Install Theos
-        uses: Randomblock1/theos-action@v1
-
-      - name: Setup Java
-        uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: ${{ env.JAVA_VERSION }}
-          cache: gradle
-
-      - name: Cache Kotlin/Native
-        uses: actions/cache@v6
-        with:
-          path: ~/.konan
-          key: ${{ runner.os }}-konan-${{ hashFiles('gradle/libs.versions.toml') }}
-          restore-keys: ${{ runner.os }}-konan-
-
-      - name: Setup Deno
-        uses: denoland/setup-deno@v2
-        with:
-          deno-version-file: bundle/.dvmrc
-
-      - name: Build tweak
-        run: ./gradlew :ios:packageTweak
-
-      - name: Read package metadata
-        id: meta
-        run: |
-          echo "deb=$(basename "$(find ios/packages -name '*-arm64.deb' | head -n 1)")" >> "$GITHUB_OUTPUT"
-
-      - name: Upload deb
-        uses: actions/upload-artifact@v7
-        with:
-          name: deb
-          path: ios/packages/*-arm64.deb
-          if-no-files-found: error
-
-  build-extension:
-    name: Build OpenInDiscord extension
-    if: github.event_name == 'repository_dispatch' || inputs.ipa_url != ''
-    runs-on: macos-26
-    timeout-minutes: 30
-    steps:
-      - name: Checkout OpenInDiscord
-        uses: actions/checkout@v7
-        with:
-          repository: castdrian/OpenInDiscord
-          path: OpenInDiscord
-
-      - name: Build extension
-        working-directory: OpenInDiscord
-        shell: bash
-        run: |
-          xcodebuild build \
-            -target "OpenInDiscord Extension" \
-            -configuration Release \
-            -sdk iphoneos \
-            CONFIGURATION_BUILD_DIR=build \
-            PRODUCT_NAME=OpenInDiscord \
-            PRODUCT_BUNDLE_IDENTIFIER=com.hammerandchisel.discord.OpenInDiscord \
-            PRODUCT_MODULE_NAME=OpenInDiscordExt \
-            SKIP_INSTALL=NO \
-            DEVELOPMENT_TEAM= \
-            CODE_SIGN_IDENTITY= \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGNING_ALLOWED=NO \
-            ONLY_ACTIVE_ARCH=NO | xcbeautify
-          tar -czf OpenInDiscord-appex.tar.gz -C build OpenInDiscord.appex
-
-      - name: Upload extension
-        uses: actions/upload-artifact@v7
-        with:
-          name: appex
-          path: OpenInDiscord/OpenInDiscord-appex.tar.gz
-          if-no-files-found: error
-
-  patch-ipa:
-    name: Patch IPA with Shelled
-    if: github.event_name == 'repository_dispatch' || inputs.ipa_url != ''
-    needs: [build-tweak, build-extension]
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    env:
-      SHELLED_REPO: c0c0b01/shelled
-      IPA_URL: ${{ github.event_name == 'repository_dispatch' && github.event.client_payload.ipa_url || inputs.ipa_url }}
-    steps:
-      - name: Download Shelled
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/shelled"
-          curl --fail --location --retry 3 \
-            --output "$RUNNER_TEMP/shelled/shelled-linux" \
-            "https://github.com/$SHELLED_REPO/releases/latest/download/shelled-linux" \
-            || { echo "::error::No stable Shelled release with a shelled-linux asset found in $SHELLED_REPO"; exit 1; }
-          chmod +x "$RUNNER_TEMP/shelled/shelled-linux"
-
-      - name: Download Discord IPA
-        run: curl --fail --location --retry 3 --output discord-input.ipa "$IPA_URL"
-
-      - name: Download build artifacts
-        uses: actions/download-artifact@v8
-        with:
-          path: artifacts
-
-      - name: Patch IPA
-        run: |
-          set -euo pipefail
-          tar -xzf artifacts/appex/OpenInDiscord-appex.tar.gz -C artifacts/appex
-          "$RUNNER_TEMP/shelled/shelled-linux" \
-            --ipa discord-input.ipa \
-            --deb artifacts/deb/*-arm64.deb \
-            --extension artifacts/appex/OpenInDiscord.appex \
-            --display-name Discord \
-            --out Valenced.ipa
-
-      - name: Upload IPA
-        uses: actions/upload-artifact@v7
-        with:
-          name: ipa
-          path: Valenced.ipa
-          if-no-files-found: error
-
-  release-ios:
-    name: Release iOS
-    if: >-
-      (github.event_name == 'repository_dispatch' || inputs.ipa_url != '') &&
-      (github.event_name == 'repository_dispatch' || inputs.ios_release)
-    needs: [build-tweak, patch-ipa]
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: write
-    env:
-      IS_TESTFLIGHT: ${{ github.event_name == 'repository_dispatch' && github.event.client_payload.is_testflight || inputs.is_testflight }}
-    steps:
-      - name: Download build artifacts
-        uses: actions/download-artifact@v8
-        with:
-          merge-multiple: true
-
-      - name: Read Discord version
-        id: discord
-        env:
-          IPA: Valenced.ipa
-        run: |
-          python3 - "$IPA" "$IS_TESTFLIGHT" <<'EOF' >> "$GITHUB_OUTPUT"
-          import plistlib
-          import sys
-          import zipfile
-
-          with zipfile.ZipFile(sys.argv[1]) as ipa:
-              # Payload/<App>.app/Info.plist, not the Info.plist of an embedded extension or framework.
-              name = next(n for n in ipa.namelist() if n.count("/") == 2 and n.endswith(".app/Info.plist"))
-              info = plistlib.loads(ipa.read(name))
-
-          version = info["CFBundleShortVersionString"]
-          if sys.argv[2] == "true":
-              version += "_" + info["CFBundleVersion"]
-          print(f"version={version}")
-          EOF
-
-      - name: Create GitHub release
-        id: release
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: v${{ steps.discord.outputs.version }}
-          files: |
-            ${{ needs.build-tweak.outputs.deb }}
-            Valenced.ipa
-          generate_release_notes: true
-          prerelease: ${{ env.IS_TESTFLIGHT == 'true' }}
-          fail_on_unmatched_files: true

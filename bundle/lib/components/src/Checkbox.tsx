@@ -1,7 +1,7 @@
-import { styles } from '@valenced/components/_'
-import { Design } from '@valenced/discord/design'
+import { styles } from '@duskcord/components/_'
+import { Design } from '@duskcord/discord/design'
 import { View } from 'react-native'
-import type { DiscordModules } from '@valenced/discord/types'
+import type { DiscordModules } from '@duskcord/discord/types'
 import type { ViewProps } from 'react-native'
 
 // Makes sure no props would conflict (if it did, we should define a behavior for it)

@@ -3,25 +3,26 @@ import {
     isPluginSystemErrorPayload,
     PluginErrorCodes,
     resyncPluginSources,
-} from '@valenced/plugins/_'
+} from '@duskcord/plugins/_'
 import {
     installFromRepo,
     listRepoPlugins,
     planInstall,
     refreshRepo,
-} from '@valenced/plugins/_/repositories'
-import { formatVersion } from '@valenced/plugins/utils'
+} from '@duskcord/plugins/_/repositories'
+import { formatVersion } from '@duskcord/plugins/utils'
+import { t } from '../messages'
 import { showErrorToast } from './alerts'
 import { messageOf } from './strings'
 import { describeIssue } from './updates'
-import type { AnyPlugin } from '@valenced/plugins/_'
+import type { AnyPlugin } from '@duskcord/plugins/_'
 import type {
     InstallPlan,
     InstallPlanAction,
     PlanTarget,
     RepoPluginListing,
     ResolveIssue,
-} from '@valenced/plugins/_/repositories'
+} from '@duskcord/plugins/_/repositories'
 
 /** Finds a plugin in a repository index. Refreshes it when `refresh` is set or nothing is cached. */
 export async function findRepoListing(
@@ -86,9 +87,7 @@ export function installPluginRef(
     return installPlugins(
         [id],
         { [id]: planTargetOf(repo, ref) },
-        ref.type === 'version'
-            ? `Updates will be paused to stay on v${ref.version}. Pick a channel or turn on "Allow updates" to receive updates again.`
-            : undefined,
+        ref.type === 'version' ? t.pausedToStayNote(ref.version) : undefined,
     )
 }
 
@@ -112,10 +111,7 @@ export async function installPlugins(
             )
 
         if (!plan.actions.length) {
-            showErrorToast(
-                'Plugins already installed, or no versions compatible.',
-                'PLAN_NO_ACTIONS',
-            )
+            showErrorToast(t.nothingToInstall, 'PLAN_NO_ACTIONS')
 
             return true
         }

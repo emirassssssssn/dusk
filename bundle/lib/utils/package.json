@@ -1,5 +1,5 @@
 {
-  "name": "@valenced/utils",
+  "name": "@duskcord/utils",
   "private": true,
   "type": "module",
   "exports": {
@@ -14,6 +14,12 @@
     },
     "./error": {
       "default": "./src/error.ts"
+    },
+    "./intl": {
+      "default": "./src/intl.ts"
+    },
+    "./intl/react": {
+      "default": "./src/intl/react.ts"
     },
     "./modules/lazy": {
       "default": "./src/modules/lazy.ts"

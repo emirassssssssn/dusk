@@ -1,6 +1,5 @@
 #import "Plugins/RepoStore.h"
 #import "Plugins/SourcesStore.h"
-#import "Plugins/PluginVersion.h"
 #import "Plugins/RepoIndex.h"
 #import "Plugins/PluginLoader.h"
 #import "Plugins/PluginManifest.h"
@@ -16,24 +15,10 @@ static NSDictionary *internalRepoJSPayload(void) {
         @"url": INTERNAL_REPO_URL,
         @"enabled": @YES,
         @"internal": @YES,
-        @"name": @"Valenced",
-        @"description": @"Plugins built into Valenced.",
+        @"name": @"Duskcord",
+        @"description": @"Plugins built into Duskcord.",
         @"icon": [NSNull null],
     };
-}
-
-static NSArray<NSString *> *newestFirst(NSArray<NSString *> *versions) {
-    NSMutableArray<NSString *> *sorted = [versions mutableCopy];
-    [sorted sortUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
-        PluginVersion *versionA = [PluginVersion versionFromString:a error:NULL];
-        PluginVersion *versionB = [PluginVersion versionFromString:b error:NULL];
-        if (!versionA) return versionB ? NSOrderedDescending : NSOrderedSame;
-        if (!versionB) return NSOrderedAscending;
-        NSComparisonResult order = [versionA compare:versionB];
-        if (order == NSOrderedSame) return NSOrderedSame;
-        return order == NSOrderedAscending ? NSOrderedDescending : NSOrderedAscending;
-    }];
-    return sorted;
 }
 
 static NSArray *internalRepoPluginsJSPayload(void) {
@@ -58,7 +43,6 @@ static NSArray *internalRepoPluginsJSPayload(void) {
             @"contributors": record.manifest.contributors ?: @[],
             @"icon": record.manifest.icon ?: [NSNull null],
             @"channels": @{REPO_CHANNEL_LATEST: version},
-            @"order": @[version],
             @"versions": @{version: @{
                 @"url": [NSNull null],
                 @"sha256": [NSNull null],
@@ -91,7 +75,7 @@ static void emitRepoState(NSString *url, NSString *state, NSString * _Nullable e
 }
 
 extern "C" void RegisterRepoMethods(void) {
-    bridgeHandlers()[@"valenced.plugins.repos.list"] = ^NSDictionary *(NSArray *args) {
+    bridgeHandlers()[@"duskcord.plugins.repos.list"] = ^NSDictionary *(NSArray *args) {
         NSMutableArray *result = [NSMutableArray array];
         [result addObject:internalRepoJSPayload()];
         for (UserRepo *repo in [[RepoStore sharedStore] list]) {
@@ -101,7 +85,7 @@ extern "C" void RegisterRepoMethods(void) {
         return @{@"result": result};
     };
 
-    bridgeHandlers()[@"valenced.plugins.repos.set"] = ^NSDictionary *(NSArray *args) {
+    bridgeHandlers()[@"duskcord.plugins.repos.set"] = ^NSDictionary *(NSArray *args) {
         id config = args.firstObject;
         if (![config isKindOfClass:[NSArray class]]) {
             return @{@"error": @"Expected a config array of { url, enabled }"};
@@ -127,7 +111,7 @@ extern "C" void RegisterRepoMethods(void) {
         return @{@"result": [NSNull null]};
     };
 
-    bridgeHandlers()[@"valenced.plugins.repos.refresh"] = ^NSDictionary *(NSArray *args) {
+    bridgeHandlers()[@"duskcord.plugins.repos.refresh"] = ^NSDictionary *(NSArray *args) {
         NSString *url = argString(args, 0, nil);
         if (!url) return @{@"error": @"Expected a repository URL"};
         if ([url isEqualToString:INTERNAL_REPO_URL]) {
@@ -150,7 +134,7 @@ extern "C" void RegisterRepoMethods(void) {
         return @{@"result": matched ? repoPayload(matched, index) : [NSNull null]};
     };
 
-    bridgeHandlers()[@"valenced.plugins.repos.listPlugins"] = ^NSDictionary *(NSArray *args) {
+    bridgeHandlers()[@"duskcord.plugins.repos.listPlugins"] = ^NSDictionary *(NSArray *args) {
         NSString *url = argString(args, 0, nil);
         if (!url) return @{@"error": @"Expected a repository URL"};
 
@@ -199,7 +183,6 @@ extern "C" void RegisterRepoMethods(void) {
                 @"contributors": plugin.contributors ?: @[],
                 @"icon": plugin.icon ?: [NSNull null],
                 @"channels": plugin.channels ?: @{},
-                @"order": newestFirst(plugin.versions.allKeys ?: @[]),
                 @"versions": versions,
             }];
         }

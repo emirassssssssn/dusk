@@ -1,21 +1,26 @@
-import Checkbox from '@valenced/components/Checkbox'
-import { Design } from '@valenced/discord/design'
+import Checkbox from '@duskcord/components/Checkbox'
+import { Design } from '@duskcord/discord/design'
+import { fill } from '@duskcord/utils/intl/react'
 import { useCallback, useMemo, useState } from 'react'
 import { View } from 'react-native'
+import { translatePlugin } from '~/plugins/messages'
+import { t } from '../messages'
 import { useAlertBodyHeight } from '../utils/dialogs'
 import { PLUGIN_CARD_ESTIMATED_SIZE } from './PluginCard'
 import { PluginFlashList, pluginCardDataOf } from './PluginList'
-import type { AnyPlugin } from '@valenced/plugins/_'
+import type { AnyPlugin } from '@duskcord/plugins/_'
 import type { PluginCardData, PluginCardExtras } from './PluginList'
 
-const { AlertModal, AlertActionButton } = Design
+const { AlertModal, AlertActionButton, Text } = Design
 
 /** Asks what should happen to the plugins affected by an action. */
 export default function PluginDependentsChoiceAlert({
     title,
-    content,
+    plugin,
+    description,
+    details,
     confirmText,
-    cancelText = 'Cancel',
+    cancelText = t.cancel,
     confirmVariant = 'destructive',
     toggleLabel,
     locked,
@@ -24,7 +29,12 @@ export default function PluginDependentsChoiceAlert({
     action,
 }: {
     title: string
-    content: React.ReactNode
+    /** The plugin the action is about. */
+    plugin: AnyPlugin
+    /** Text with a `{name}` mark, where the name of {@link plugin} goes. */
+    description: string
+    /** Text after {@link description}. */
+    details?: string
     confirmText: string
     cancelText?: string
     confirmVariant?: 'destructive' | 'primary'
@@ -84,7 +94,7 @@ export default function PluginDependentsChoiceAlert({
             onPress: isSelectable(id)
                 ? () => toggle(id, !selected.has(id))
                 : undefined,
-            accessibilityHint: `Toggles "${toggleLabel}"`,
+            accessibilityHint: t.togglesOption(toggleLabel),
         }),
         [isSelectable, selected, toggleLabel, toggle],
     )
@@ -92,7 +102,21 @@ export default function PluginDependentsChoiceAlert({
     return (
         <AlertModal
             title={title}
-            content={content}
+            content={
+                <Text color="text-default">
+                    {fill(description, {
+                        name: (
+                            <Text
+                                variant="text-md/semibold"
+                                color="text-default"
+                            >
+                                {translatePlugin(plugin.manifest.name)}
+                            </Text>
+                        ),
+                    })}
+                    {details}
+                </Text>
+            }
             extraContent={
                 <View
                     ref={bodyRef}

@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "id": "emirassn.double-tap-actions",
+  "name": "Double Tap Actions",
+  "description": "Choose what a double tap on a message does: reply, edit your own message, copy the text or react.",
+  "author": "emirassn <1237835085206650953> (https://discord.gg/D6HCcNKWEB \"Support Server\")",
+  "icon": "ArrowAngleLeftUpIcon",
+  "version": "1.0.1",
+  "dependencies": {
+    "duskcord.api": { "version": ">=1.1 <2" },
+    "discord": { "version": "*" }
+  }
+}

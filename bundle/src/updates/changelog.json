@@ -1,0 +1,347 @@
+{
+  "format": 1,
+  "releases": [
+    {
+      "version": "1.17.7",
+      "date": "2026-12-29",
+      "changes": {
+        "en": {
+          "fixed": [
+            "Updates and the plugin and theme repository work again. Duskcord moved to a new address on GitHub, github.com/emirassssssssn/dusk, and the old address no longer answers.",
+            "Launcher 2.4.1 looks for updates and test builds at the new address. Earlier launchers can't find it, so install the new launcher by hand once."
+          ]
+        },
+        "tr": {
+          "fixed": [
+            "Güncellemeler ile eklenti ve tema deposu yeniden çalışıyor. Duskcord, GitHub'da yeni bir adrese taşındı: github.com/emirassssssssn/dusk. Eski adres artık yanıt vermiyor.",
+            "Launcher 2.4.1, güncellemelere ve test sürümlerine yeni adreste bakar. Önceki launcher'lar yeni adresi bulamaz, bu yüzden yeni launcher'ı bir kez elle kur."
+          ]
+        }
+      }
+    },
+    {
+      "version": "1.17.0",
+      "date": "2026-12-27",
+      "changes": {
+        "en": {
+          "new": [
+            "The theme store in Settings > Duskcord > Themes shows the themes of your plugin repositories, with a preview, a search, tags and an order by newest. It tells you when a theme that you added has a new version.",
+            "Themes can have settings, such as a color or a size, that you change on the Theme settings page. Themes can also have styles that change parts of the app.",
+            "A theme in a message, or a link to a theme from one of your repositories, shows as a card with a preview. The switch Theme cards in chat in Settings > Duskcord turns the cards off.",
+            "A new theme, a new version of a theme and new theme settings go back by themselves after 15 seconds, unless you tap Keep.",
+            "Themes can be added from a JSON file on the phone.",
+            "The plugin store shows the tags and the screenshots of plugins, and sorts them by newest.",
+            "React DevTools on a computer shows the screens of the app over the computer link, with the props, state and hooks of each part. What was typed in a password field stays hidden.",
+            "The computer link runs a plugin from its folder on the computer, and runs it again each time you save a file of it.",
+            "Test builds: with Test builds on in the settings of launcher 2.4.0, new versions come before the stable release. The Updates page says when a test build is installed."
+          ],
+          "fixed": [
+            "A plugin that failed while it stopped could be stopped twice."
+          ]
+        },
+        "tr": {
+          "new": [
+            "Ayarlar > Duskcord > Temalar içindeki Tema mağazası, eklenti depolarındaki temaları önizleme, arama, etiketler ve en yeniye göre sıralamayla gösterir. Eklediğin bir temanın yeni sürümü çıkınca haber verir.",
+            "Temaların renk ya da boyut gibi ayarları olabilir, bunları Tema ayarları sayfasında değiştirirsin. Temalar uygulamanın parçalarını değiştiren stiller de taşıyabilir.",
+            "Bir mesajdaki tema ya da depolarından birindeki bir temanın bağlantısı, önizlemeli bir kart olarak görünür. Ayarlar > Duskcord içindeki Sohbette tema kartları anahtarı kartları kapatır.",
+            "Yeni bir tema, bir temanın yeni sürümü ve yeni tema ayarları, Kaydet'e dokunmazsan 15 saniye sonra kendiliğinden geri alınır.",
+            "Telefondaki bir JSON dosyasından tema ekleyebilirsin.",
+            "Eklenti mağazası eklentilerin etiketlerini ve ekran görüntülerini gösterir, onları en yeniye göre sıralar.",
+            "Bilgisayardaki React DevTools, bilgisayar bağlantısı üzerinden uygulamanın ekranlarını her parçanın özellikleri, durumu ve hook'larıyla gösterir. Şifre alanına yazılanlar gizli kalır.",
+            "Bilgisayar bağlantısı bir eklentiyi bilgisayardaki klasöründen çalıştırır ve dosyalarından birini her kaydettiğinde yeniden çalıştırır.",
+            "Test sürümleri: launcher 2.4.0'ın ayarlarında Test sürümleri açıksa yeni sürümler kararlı sürümden önce gelir. Güncellemeler sayfası bir test sürümü kurulu olduğunda bunu söyler."
+          ],
+          "fixed": [
+            "Dururken hata veren bir eklenti iki kez durdurulabiliyordu."
+          ]
+        }
+      }
+    },
+    {
+      "version": "1.16.0",
+      "date": "2026-12-26",
+      "changes": {
+        "en": {
+          "new": [
+            "The console in Settings > Duskcord > Developer shows what the app and your plugins log, with levels and a search. With a switch on, it also writes the logs to files on the phone, which you can save to Downloads. Tokens, passwords and e-mail addresses are hidden.",
+            "The element inspector shows the component, the style and the props of a part that you tap, and copies them as text.",
+            "The module browser searches the modules of the app by path, by name or by ID, and shows what each one exports and what uses it. It loads nothing and calls no function.",
+            "The computer link shows the console on a computer in the same network that runs deno run link, and runs code typed there on the phone. It asks before it links and shows a bar while linked.",
+            "Styles in Settings > Duskcord > Styles: rules like CSS change the space, corners, size and colors of parts of the app, or hide a part. Changes show at once, and new styles go back by themselves unless you keep them.",
+            "Message rules color the background, the side line, the text, the links, the name and the time of your own messages, of mentions, of bots or of one person.",
+            "The commands /console, /inspect, /modules, /styles and /link.",
+            "Plugins can add styles, and settings where you choose a file from the phone."
+          ]
+        },
+        "tr": {
+          "new": [
+            "Ayarlar > Duskcord > Geliştirici içindeki Konsol, uygulamanın ve eklentilerinin yazdıklarını seviyeleri ve bir aramayla gösterir. Bir anahtarı açarsan bunları telefonda dosyalara da yazar, sen de dosyaları İndirilenler'e kaydedebilirsin. Token'lar, şifreler ve e-posta adresleri gizlenir.",
+            "Öğe denetçisi, dokunduğun parçanın bileşenini, stilini ve özelliklerini gösterir ve bunları metin olarak kopyalar.",
+            "Modüller sayfası uygulamanın modüllerini yola, ada ya da numaraya göre arar, her birinin neyi dışa verdiğini ve onu nelerin kullandığını gösterir. Hiçbir şeyi yüklemez ve hiçbir işlevi çağırmaz.",
+            "Bilgisayar bağlantısı, aynı ağdaki deno run link çalıştıran bir bilgisayarda konsolu gösterir ve orada yazılan kodu telefonda çalıştırır. Bağlanmadan önce sorar ve bağlıyken bir şerit gösterir.",
+            "Ayarlar > Duskcord > Stiller: CSS gibi kurallar uygulamanın parçalarının boşluğunu, köşelerini, boyutunu ve renklerini değiştirir ya da bir parçayı gizler. Değişiklikler hemen görünür, yeni stiller sen tutmadıkça kendiliğinden geri alınır.",
+            "Mesaj kuralları kendi mesajlarının, sana bahsedenlerin, botların ya da bir kişinin mesajlarının arka planını, yan çizgisini, yazısını, bağlantılarını, adını ve saatini renklendirir.",
+            "/console, /inspect, /modules, /styles ve /link komutları.",
+            "Eklentiler stil ekleyebilir ve ayarlarına telefondan dosya seçtiğin alanlar koyabilir."
+          ]
+        }
+      }
+    },
+    {
+      "version": "1.15.0",
+      "date": "2026-12-25",
+      "changes": {
+        "en": {
+          "new": [
+            "The Updates page in Settings > Duskcord > Updates tells you when a new Duskcord is out, shows what is new in it, and opens the launcher. It also shows how many of your plugins have an update.",
+            "After an update, a window shows what changed. The Updates page opens it again.",
+            "A link to a plugin from one of your repositories shows as a card in chat. Its button installs the plugin, updates it, or opens it.",
+            "When a plugin breaks a page, Duskcord turns that plugin off and shows the page again.",
+            "A switch that leaves the voice channel when you swipe Discord away from the recent apps. It is off until you turn it on.",
+            "The command /updates opens the Updates page."
+          ],
+          "improved": [
+            "The error page explains the error in plain words and names the plugin that it came from.",
+            "The crash log names the plugin that an error came from."
+          ],
+          "fixed": [
+            "The crash log shows the version of each plugin that ran. It showed unreadable text in that place before."
+          ]
+        },
+        "tr": {
+          "new": [
+            "Ayarlar > Duskcord > Güncellemeler sayfası yeni bir Duskcord çıktığında haber verir, yeniliklerini gösterir ve launcher'ı açar. Eklentilerinden kaçının güncellemesi olduğunu da gösterir.",
+            "Güncellemeden sonra bir pencere nelerin değiştiğini gösterir. Güncellemeler sayfası onu yeniden açar.",
+            "Depolarından birindeki bir eklentinin bağlantısı sohbette kart olarak görünür. Düğmesi eklentiyi kurar, günceller ya da açar.",
+            "Bir eklenti bir sayfayı bozduğunda Duskcord o eklentiyi kapatır ve sayfayı yeniden gösterir.",
+            "Discord'u son uygulamalardan kaydırıp attığında ses kanalından çıkaran bir anahtar. Sen açana kadar kapalıdır.",
+            "/updates komutu Güncellemeler sayfasını açar."
+          ],
+          "improved": [
+            "Hata sayfası hatayı sade bir dille açıklar ve hatanın geldiği eklentinin adını verir.",
+            "Çökme kaydı, hatanın geldiği eklentinin adını verir."
+          ],
+          "fixed": [
+            "Çökme kaydı, çalışan her eklentinin sürümünü gösterir. Önceden o yerde okunamayan bir yazı çıkıyordu."
+          ]
+        }
+      }
+    },
+    {
+      "version": "1.14.0",
+      "date": "2026-12-25",
+      "changes": {
+        "en": {
+          "new": [
+            "Slash commands: /duskcord, /plugins, /settings, /reload and /crashlog.",
+            "Plugins can add their own slash commands, and items to the menus of a message, a user, a channel and a server.",
+            "Plugins can show notice cards, ask a question or a text in a window, and let Duskcord draw their settings page."
+          ]
+        },
+        "tr": {
+          "new": [
+            "Eğik çizgi komutları: /duskcord, /plugins, /settings, /reload ve /crashlog.",
+            "Eklentiler kendi eğik çizgi komutlarını ve bir mesajın, kullanıcının, kanalın ve sunucunun menüsüne kendi satırlarını ekleyebilir.",
+            "Eklentiler bildirim kartı gösterebilir, bir pencerede soru ya da metin sorabilir ve ayar sayfalarını Duskcord'a çizdirebilir."
+          ]
+        }
+      }
+    },
+    {
+      "version": "1.13.0",
+      "date": "2026-12-25",
+      "changes": {
+        "en": {
+          "new": [
+            "Duskcord speaks Turkish: its settings, the plugin manager, the themes, network and crash log pages, the setup guide and recovery mode.",
+            "Duskcord follows the language of Discord. Settings > Duskcord > Language chooses another one.",
+            "Plugins can show their texts in the language of the app."
+          ]
+        },
+        "tr": {
+          "new": [
+            "Duskcord Türkçe konuşuyor: ayarları, eklenti yöneticisi, temalar, ağ ve çökme kaydı sayfaları, kurulum rehberi ve Kurtarma Modu.",
+            "Duskcord, Discord'un dilini izler. Başka bir dili Ayarlar > Duskcord > Dil sayfasından seçebilirsin.",
+            "Eklentiler yazılarını uygulamanın dilinde gösterebilir."
+          ]
+        }
+      }
+    },
+    {
+      "version": "1.12.0",
+      "date": "2026-12-24",
+      "changes": {
+        "en": {
+          "improved": [
+            "The network engine is steadier. A method that works for one connection now works for the next one too.",
+            "A connection that gets no answer tries the next way sooner. The engine checks again more often while it finds no way through.",
+            "Settings > Duskcord > Network lists the methods and how each does on your network. The log goes back for days."
+          ],
+          "fixed": [
+            "The engine no longer turns itself off because the direct way worked a single time.",
+            "Settings of plugins are saved in a way that leaves no empty file when Android ends Discord in the middle."
+          ]
+        },
+        "tr": {
+          "improved": [
+            "Ağ motoru daha kararlı. Bir bağlantıda çalışan yöntem artık sonraki bağlantıda da çalışıyor.",
+            "Yanıt alamayan bağlantı sıradaki yolu daha erken deniyor. Motor, geçiş yolu bulamadığı sürece daha sık yeniden denetliyor.",
+            "Ayarlar > Duskcord > Ağ sayfası yöntemleri ve her birinin senin ağında nasıl gittiğini listeliyor. Kayıt günlerce geriye gidiyor."
+          ],
+          "fixed": [
+            "Motor, doğrudan yol yalnızca bir kez çalıştı diye kendini artık kapatmıyor.",
+            "Eklenti ayarları, Android Discord'u yarıda kapattığında boş dosya bırakmayacak şekilde kaydediliyor."
+          ]
+        }
+      }
+    },
+    {
+      "version": "1.11.1",
+      "date": "2026-12-20",
+      "changes": {
+        "en": {
+          "fixed": [
+            "With Discord 360.9 and newer, the Plugins page showed an error. It opens again.",
+            "Texts of Duskcord and of plugins have their size and weight again on Discord 360.9."
+          ]
+        },
+        "tr": {
+          "fixed": [
+            "Discord 360.9 ve sonrasında Eklentiler sayfası hata gösteriyordu. Yeniden açılıyor.",
+            "Duskcord'un ve eklentilerin yazıları Discord 360.9'da yeniden doğru boyut ve kalınlıkta."
+          ]
+        }
+      }
+    },
+    {
+      "version": "1.11.0",
+      "date": "2026-12-20",
+      "changes": {
+        "en": {
+          "new": [
+            "Settings > Duskcord > Crash log shows when and why Discord closed.",
+            "Copy report copies all entries, so you can send them to the support server. Everything stays on your phone until then."
+          ]
+        },
+        "tr": {
+          "new": [
+            "Ayarlar > Duskcord > Çökme kaydı, Discord'un ne zaman ve neden kapandığını gösterir.",
+            "Raporu kopyala düğmesi tüm kayıtları kopyalar, böylece destek sunucusuna gönderebilirsin. O zamana kadar her şey telefonunda kalır."
+          ]
+        }
+      }
+    },
+    {
+      "version": "1.10.0",
+      "date": "2026-12-19",
+      "changes": {
+        "en": {
+          "new": [
+            "A setup guide opens once after you sign in. It helps you pick a theme, turn on plugins, and decide about network help.",
+            "Settings > Duskcord > Setup guide opens it again."
+          ]
+        },
+        "tr": {
+          "new": [
+            "Giriş yaptıktan sonra bir kez kurulum rehberi açılır. Tema seçmene, eklentileri açmana ve ağ yardımına karar vermene yardım eder.",
+            "Ayarlar > Duskcord > Kurulum rehberi onu yeniden açar."
+          ]
+        }
+      }
+    },
+    {
+      "version": "1.9.1",
+      "date": "2026-12-17",
+      "changes": {
+        "en": {
+          "fixed": [
+            "If two plugins changed the same part of Discord, sometimes only one of them worked. Now both do."
+          ]
+        },
+        "tr": {
+          "fixed": [
+            "İki eklenti Discord'un aynı parçasını değiştirdiğinde bazen yalnızca biri çalışıyordu. Artık ikisi de çalışıyor."
+          ]
+        }
+      }
+    },
+    {
+      "version": "1.9.0",
+      "date": "2026-12-17",
+      "changes": {
+        "en": {
+          "new": [
+            "Themes: choose one of 9 themes in Settings > Duskcord > Themes. The colors change right away.",
+            "Make your own theme from as little as three colors, and copy it to share it."
+          ]
+        },
+        "tr": {
+          "new": [
+            "Temalar: Ayarlar > Duskcord > Temalar sayfasından 9 temadan birini seç. Renkler hemen değişir.",
+            "Yalnızca üç renkle kendi temanı yap, paylaşmak için kopyala."
+          ]
+        }
+      }
+    },
+    {
+      "version": "1.8.0",
+      "date": "2026-12-17",
+      "changes": {
+        "en": {
+          "new": [
+            "The Duskcord support server has a verified badge, and the developers of Duskcord have the logo as a badge on their profiles."
+          ]
+        },
+        "tr": {
+          "new": [
+            "Duskcord destek sunucusunun doğrulanmış rozeti var. Duskcord geliştiricilerinin profillerinde de logo rozet olarak görünüyor."
+          ]
+        }
+      }
+    },
+    {
+      "version": "1.7.0",
+      "date": "2026-12-17",
+      "changes": {
+        "en": {
+          "improved": [
+            "The network engine connects much faster, and uses what worked last time from the first moment.",
+            "Connections that get stuck are tried in other ways right away."
+          ],
+          "fixed": [
+            "The network engine no longer forgets a method that works because of a single failed check."
+          ]
+        },
+        "tr": {
+          "improved": [
+            "Ağ motoru çok daha hızlı bağlanıyor ve geçen sefer çalışan yöntemi ilk andan kullanıyor.",
+            "Takılan bağlantılar hemen başka yollarla deneniyor."
+          ],
+          "fixed": [
+            "Ağ motoru, tek bir başarısız denetim yüzünden çalışan bir yöntemi artık unutmuyor."
+          ]
+        }
+      }
+    },
+    {
+      "version": "1.6.0",
+      "date": "2026-12-16",
+      "changes": {
+        "en": {
+          "new": [
+            "A launcher that installs, repairs and updates Duskcord.",
+            "A network engine that connects on networks that block Discord, without a VPN app.",
+            "Plugins that come with Duskcord, and plugins that you write yourself and install from a ZIP file."
+          ]
+        },
+        "tr": {
+          "new": [
+            "Duskcord'u kuran, onaran ve güncelleyen bir launcher.",
+            "Discord'u engelleyen ağlarda VPN uygulaması olmadan bağlanan bir ağ motoru.",
+            "Duskcord ile gelen eklentiler ve kendin yazıp ZIP dosyasından kurabildiğin eklentiler."
+          ]
+        }
+      }
+    }
+  ]
+}

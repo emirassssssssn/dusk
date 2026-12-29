@@ -1,7 +1,7 @@
-import { callNativeMethod } from '@valenced/modules/native'
-import { getErrorStack } from '@valenced/utils/error'
+import { callNativeMethod } from '@duskcord/modules/native'
+import { getErrorStack } from '@duskcord/utils/error'
 import { BuildEnvironment, FullVersion } from '~constants'
-import type { Metro } from '@valenced/modules/types'
+import type { Metro } from '@duskcord/modules/types'
 
 // @ts-expect-error
 globalThis.ErrorUtils = {
@@ -27,16 +27,10 @@ Object.defineProperty(globalThis, '__registerSegment', {
 export function onError(error: unknown) {
     const stack = getErrorStack(error)
 
-    callNativeMethod('valenced.alertError', [
+    callNativeMethod('duskcord.alertError', [
         stack,
         `${FullVersion} (${BuildEnvironment})`,
     ])
 
     nativeLoggingHook(`\u001b[31m${stack}\u001b[0m`, 2)
-}
-
-declare module '@valenced/modules/native' {
-    export interface NativeMethods {
-        'valenced.alertError': [[error: string, version: string], void]
-    }
 }

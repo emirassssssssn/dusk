@@ -1,15 +1,18 @@
-import TableRowAssetIcon from '@valenced/components/TableRowAssetIcon'
-import { Design } from '@valenced/discord/design'
+import TableRowAssetIcon from '@duskcord/components/TableRowAssetIcon'
+import { Design } from '@duskcord/discord/design'
 import { useState } from 'react'
-import type { AssetId } from '@valenced/assets/types'
-import type { AnyPlugin, InternalPluginMeta } from '@valenced/plugins/_'
+import { t } from '../messages'
+import type { AssetId } from '@duskcord/assets/types'
+import type { AnyPlugin, InternalPluginMeta } from '@duskcord/plugins/_'
 
 export interface FilterAndSortActionSheetProps {
+    /** By what {@link filter} holds. Texts are functions, as they are read when they are shown. */
     filters: Record<
         string,
         {
             icon: AssetId
-            desc?: string
+            label: () => string
+            desc?: () => string
             filter: (p: AnyPlugin, meta: InternalPluginMeta) => boolean
         }
     >
@@ -17,9 +20,14 @@ export interface FilterAndSortActionSheetProps {
     setFilter: (filters: string[]) => void
     matchAll: boolean
     setMatchAll: (matchAll: boolean) => void
+    /** By what {@link sort} holds. */
     sorts: Record<
         string,
-        [icon: AssetId, (a: AnyPlugin, b: AnyPlugin) => number]
+        [
+            icon: AssetId,
+            compare: (a: AnyPlugin, b: AnyPlugin) => number,
+            label: () => string,
+        ]
     >
     sort: string
     setSort: (fn: string) => void
@@ -56,23 +64,23 @@ export default function FilterAndSortActionSheet({
 
     return (
         <ActionSheet>
-            <BottomSheetTitleHeader title="Filter & Sort" />
-            <TableRowGroup hasIcons title="Filter by">
-                {Object.entries(filters).map(([label, { icon, desc }]) => {
-                    const checked = filter_.includes(label)
+            <BottomSheetTitleHeader title={t.filterAndSort} />
+            <TableRowGroup hasIcons title={t.filterBy}>
+                {Object.entries(filters).map(([key, { icon, label, desc }]) => {
+                    const checked = filter_.includes(key)
 
                     return (
                         <TableCheckboxRow
-                            key={label}
+                            key={key}
                             icon={<TableRowAssetIcon id={icon} />}
-                            label={label}
-                            subLabel={desc}
-                            value={label}
+                            label={label()}
+                            subLabel={desc?.()}
+                            value={key}
                             checked={checked}
                             onPress={() => {
                                 const v = checked
-                                    ? filter_.filter(f => f !== label)
-                                    : [...filter_, label]
+                                    ? filter_.filter(f => f !== key)
+                                    : [...filter_, key]
 
                                 setFilter(v)
                                 setFilter_(v)
@@ -83,8 +91,8 @@ export default function FilterAndSortActionSheet({
             </TableRowGroup>
             <TableRowGroup>
                 <TableSwitchRow
-                    label="Match all"
-                    subLabel="Plugins must match all selected filters to show up."
+                    label={t.matchAll}
+                    subLabel={t.matchAllDescription}
                     value={matchAll_}
                     onValueChange={v => {
                         setMatchAll(v)
@@ -93,25 +101,25 @@ export default function FilterAndSortActionSheet({
                 />
             </TableRowGroup>
             <TableRadioGroup
-                title="Sort by"
+                title={t.sortBy}
                 defaultValue={sort_}
                 onChange={v => {
                     setSort(v)
                     setSort_(v)
                 }}
             >
-                {Object.entries(sorts).map(([label, [icon]]) => (
+                {Object.entries(sorts).map(([key, [icon, , label]]) => (
                     <TableRadioRow
-                        key={label}
+                        key={key}
                         icon={<TableRowAssetIcon id={icon} />}
-                        label={label}
-                        value={label}
+                        label={label()}
+                        value={key}
                     />
                 ))}
             </TableRadioGroup>
             <TableRowGroup>
                 <TableSwitchRow
-                    label="Reverse results"
+                    label={t.reverseResults}
                     value={reverse_}
                     onValueChange={v => {
                         setReverse(v)

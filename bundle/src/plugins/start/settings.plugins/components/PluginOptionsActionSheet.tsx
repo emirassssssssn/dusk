@@ -1,11 +1,12 @@
-import { getAssetIdByName } from '@valenced/assets'
-import { TableRowAssetIcon } from '@valenced/components'
+import { getAssetIdByName } from '@duskcord/assets'
+import { TableRowAssetIcon } from '@duskcord/components'
+import Hint from '@duskcord/components/Hint'
 import {
     ActionSheetActionCreators,
     ToastActionCreators,
-} from '@valenced/discord/actions'
-import { Design } from '@valenced/discord/design'
-import { Clipboard } from '@valenced/externals/react-native-clipboard'
+} from '@duskcord/discord/actions'
+import { Design } from '@duskcord/discord/design'
+import { Clipboard } from '@duskcord/externals/react-native-clipboard'
 import {
     formatPluginSystemErrorPayload,
     getInternalPluginMeta,
@@ -26,18 +27,21 @@ import {
     runPluginLate,
     setUpdatesPaused,
     stopPlugin,
-} from '@valenced/plugins/_'
+} from '@duskcord/plugins/_'
 import {
+    useIsDevPlugin,
     usePluginEnabled,
     usePluginEnabledInActiveSlot,
     usePluginFlags,
     usePluginSource,
     usePluginStatus,
-} from '@valenced/plugins/_/react'
-import { formatVersion } from '@valenced/plugins/utils'
-import { lookupGeneratedIconComponent } from '@valenced/utils/discord'
+} from '@duskcord/plugins/_/react'
+import { formatVersion } from '@duskcord/plugins/utils'
+import { lookupGeneratedIconComponent } from '@duskcord/utils/discord'
 import { Pressable } from 'react-native'
 import { ClickOutsideProvider } from 'react-native-click-outside'
+import { translatePlugin } from '~/plugins/messages'
+import { t } from '../messages'
 import {
     openPluginSettings,
     showErrorToast,
@@ -63,7 +67,7 @@ import PluginTooltipsProvider, {
     PluginTooltip,
     usePluginTooltip,
 } from './TooltipProvider'
-import type { AnyPlugin, InternalPluginMeta } from '@valenced/plugins/_'
+import type { AnyPlugin, InternalPluginMeta } from '@duskcord/plugins/_'
 
 export interface PluginOptionsActionSheetProps {
     plugin: AnyPlugin
@@ -106,6 +110,7 @@ function PluginOptions({ plugin, sheetKey }: PluginOptionsActionSheetProps) {
     const meta = getInternalPluginMeta(plugin)
     const essential = isPluginEssential(meta)
     const pendingUpdate = isPluginPendingUpdate(plugin)
+    const isDev = useIsDevPlugin(plugin)
     const { name, author, contributors, description, icon, version } =
         plugin.manifest
 
@@ -147,6 +152,13 @@ function PluginOptions({ plugin, sheetKey }: PluginOptionsActionSheetProps) {
                     )
                 }
             />
+            {isDev && (
+                <Hint>
+                    {meta.dev?.replaced
+                        ? t.fromComputerReplaced
+                        : t.fromComputer}
+                </Hint>
+            )}
             <PluginActions
                 plugin={plugin}
                 closeSheet={() => {
@@ -154,7 +166,8 @@ function PluginOptions({ plugin, sheetKey }: PluginOptionsActionSheetProps) {
                 }}
             />
             <ErrorsSection plugin={plugin} meta={meta} />
-            <UpdatesSection plugin={plugin} meta={meta} />
+            {/* Code from the computer has no updates, and native never installed one with a new ID */}
+            {!isDev && <UpdatesSection plugin={plugin} meta={meta} />}
             <AdvancedSection plugin={plugin} meta={meta} />
         </Stack>
     )
@@ -174,14 +187,14 @@ function ErrorsSection({
             <TableRowGroup hasIcons>
                 <TableRow
                     variant="danger"
-                    label="Errors"
+                    label={t.errors}
                     icon={
                         <TableRowAssetIcon
                             variant="danger"
                             name="CircleErrorIcon"
                         />
                     }
-                    subLabel={`${errors.length} errors. Tap to copy.`}
+                    subLabel={t.errorsCount(errors.length)}
                     onPress={() => {
                         Clipboard.setString(
                             errors
@@ -207,25 +220,26 @@ function AdvancedSection({
     const status = usePluginStatus(plugin)
     const dependents = getPluginDependents(plugin, true)
     const dependencies = getPluginDependencies(plugin, false)
-    const { id, name } = plugin.manifest
+    const { id } = plugin.manifest
+    const name = translatePlugin(plugin.manifest.name)
 
     return (
-        <TableRowGroup hasIcons title="Advanced">
+        <TableRowGroup hasIcons title={t.advanced}>
             <IdRow id={id} />
             <TableRow
                 icon={<TableRowAssetIcon name="CircleInformationIcon" />}
-                label="Status"
+                label={t.status}
                 subLabel={bitFieldToString(PluginStatus, status)}
             />
             <TableRow
                 icon={<TableRowAssetIcon name="FlagIcon" />}
-                label="Flags"
+                label={t.flags}
                 subLabel={bitFieldToString(PluginFlags, flags)}
             />
             {meta.iflags > 0 && (
                 <TableRow
                     icon={<TableRowAssetIcon name="FlagIcon" />}
-                    label="Internal Flags"
+                    label={t.internalFlags}
                     subLabel={bitFieldToString(
                         InternalPluginFlags,
                         meta.iflags,
@@ -235,15 +249,16 @@ function AdvancedSection({
             {dependencies.length > 0 && (
                 <TableRow
                     icon={<TableRowAssetIcon name="ListBulletsIcon" />}
-                    label="Dependencies"
-                    subLabel={`${name} depends on ${dependencies.length} other plugins`}
+                    label={t.dependencies}
+                    subLabel={t.dependsOnCount(name, dependencies.length)}
                     onPress={() => {
                         ActionSheetActionCreators.openLazy(
                             import('./PluginRelationsListActionSheet'),
                             `plugin-deps-${id}`,
                             {
-                                title: `Dependencies of ${name}`,
-                                unsatisfiedTitle: `Unsatisfied dependencies of ${name}`,
+                                title: t.dependenciesOf(name),
+                                unsatisfiedTitle:
+                                    t.unsatisfiedDependenciesOf(name),
                                 unsatisfiedPlugins:
                                     getUnsatisfiedPluginDependencies(
                                         plugin,
@@ -259,14 +274,14 @@ function AdvancedSection({
             {dependents.length > 0 && (
                 <TableRow
                     icon={<TableRowAssetIcon name="ListBulletsIcon" />}
-                    label="Dependents"
-                    subLabel={`${dependents.length} other plugins depend on ${name}`}
+                    label={t.dependents}
+                    subLabel={t.dependentsCount(dependents.length, name)}
                     onPress={() => {
                         ActionSheetActionCreators.openLazy(
                             import('./PluginRelationsListActionSheet'),
                             `plugin-dependents-${id}`,
                             {
-                                title: `Dependents of ${name}`,
+                                title: t.dependentsOf(name),
                                 plugins: dependents,
                             },
                             'stack',
@@ -295,7 +310,7 @@ function UpdatesSection({
     usePluginFlags(plugin)
 
     return (
-        <TableRowGroup title="Updates">
+        <TableRowGroup title={t.updates}>
             {!isPluginInternal(meta) && (
                 <AllowUpdatesRow plugin={plugin} held={source?.held ?? false} />
             )}
@@ -357,15 +372,16 @@ function AllowUpdatesRow({
                     IconComponent={lookupGeneratedIconComponent('RefreshIcon')!}
                 />
             }
-            label="Allow updates"
+            label={t.allowUpdates}
             subLabel={
                 allowUpdates ? undefined : (
                     <Text
                         color="text-feedback-critical"
-                        variant="body-xs/medium"
+                        variant="text-xs/medium"
                     >
-                        Other plugins won't be able to update if they need a
-                        newer version of {plugin.manifest.name}
+                        {t.allowUpdatesWarning(
+                            translatePlugin(plugin.manifest.name),
+                        )}
                     </Text>
                 )
             }
@@ -441,7 +457,7 @@ function PluginActions({
                         variant="secondary"
                         size="lg"
                         icon={SettingsIcon}
-                        label="Settings"
+                        label={t.settings}
                         disabled={!started}
                         onPress={() => {
                             openPluginSettings(plugin)
@@ -461,7 +477,7 @@ function PluginActions({
                         variant="secondary"
                         size="lg"
                         icon={running ? HandRequestSpeakIcon : PlayIcon}
-                        label={running ? 'Stop' : 'Start'}
+                        label={running ? t.stop : t.start}
                         // Nothing can start in a defaults-only boot, stopping a default plugin is still fine
                         disabled={notActionable}
                         onPress={async () => {
@@ -479,7 +495,7 @@ function PluginActions({
                 variant="secondary"
                 size="lg"
                 icon={FileWarningIcon}
-                label="Clear Data"
+                label={t.clearData}
                 onPress={() => {
                     showPluginClearDataConfirmation(plugin, closeSheet)
                 }}
@@ -490,7 +506,7 @@ function PluginActions({
                     size="lg"
                     icon={TrashIcon}
                     label={
-                        hasPluginStub(meta) ? 'Uninstall updates' : 'Uninstall'
+                        hasPluginStub(meta) ? t.uninstallUpdates : t.uninstall
                     }
                     onPress={() => {
                         showPluginUninstallConfirmation(plugin, closeSheet)
@@ -504,8 +520,8 @@ function PluginActions({
 const CopyIcon = lookupGeneratedIconComponent('CopyIcon')!
 
 export function showCopiedToClipboardToast() {
-    ToastActionCreators.open('VALENCED_PLUGIN_SETTINGS_COPIED', {
-        text: 'Copied to clipboard',
+    ToastActionCreators.open('DUSKCORD_PLUGIN_SETTINGS_COPIED', {
+        text: t.copied,
         icon: CopyIcon,
     })
 }

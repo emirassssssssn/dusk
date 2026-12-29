@@ -1,3 +1,5 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 val lspatch =
     tasks.register<VerifiedDownload>("downloadLspatch") {
         url = "https://github.com/JingMatrix/LSPatch/releases/download/v1.2/lspatch-v1.2-487-release.jar"
@@ -5,15 +7,25 @@ val lspatch =
         output = layout.buildDirectory.file("lspatch/lspatch.jar")
     }
 
-// Reseam bundles only dependencies that resolve to a component, which a bare files() doesn't.
-val lspatchElements = configurations.consumable("lspatchElements")
+dependencies { implementation(files(lspatch)) }
 
-artifacts { add(lspatchElements.name, lspatch) }
-
-dependencies {
-    implementation(project(path = path, configuration = lspatchElements.name))
-    // LSPatch refers to these annotations without shipping them, which R8 rejects.
-    compileOnly("com.google.auto.value:auto-value-annotations:1.11.1")
+// The engine's plugin asks for a JDK 17. The JDK that runs Gradle makes the same Java 17 classes.
+kotlin {
+    jvmToolchain(JavaVersion.current().majorVersion.toInt())
+    compilerOptions { jvmTarget = JvmTarget.JVM_17 }
 }
 
-reseamStrings { objectName = "app.valenced.patches.discord.DiscordPatchStrings" }
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+// The modded Discord gets the mark as its icon. The launcher app has the monogram, so the two are easy to tell apart.
+tasks.processResources {
+    from(rootDir.resolve("../../assets/app-icon-foreground.webp")) {
+        into("icon")
+        rename { "foreground.webp" }
+    }
+}
+
+reseamStrings { objectName = "app.duskcord.patches.discord.PatchStrings" }

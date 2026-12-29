@@ -82,6 +82,19 @@ export interface InternalPluginMeta {
     hasStub?: boolean
     /** Version installed on disk that runs after a reload, set with {@link PluginFlags.PendingUpdate}. */
     pendingVersion?: string
+    /** Set while the plugin runs from the computer link, see `dev-plugins.ts`. */
+    dev?: DevPluginMeta
+}
+
+/** A plugin that runs from the computer link. Native never hears of one that it hasn't installed itself. */
+export interface DevPluginMeta {
+    /** Whether it took the place of an installed plugin with the same ID, which comes back after it. */
+    replaced: boolean
+    /**
+     * Ends its run from the computer, as when it is turned off on the phone. Resolves once it ended, or at once in a
+     * lifecycle of its own, which would wait for itself, unless {@link waitForTask} is set.
+     */
+    end(waitForTask?: boolean): Promise<void>
 }
 
 export interface PluginSource {

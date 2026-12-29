@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              xmlns:app="http://schemas.android.com/apk/res-auto"
+              android:id="@+id/root"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:orientation="vertical">
+
+    <include layout="@layout/bar"/>
+
+    <ScrollView
+            android:id="@+id/scroll"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent">
+
+        <app.duskcord.launcher.ui.Column
+                android:id="@+id/content"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
+                android:paddingBottom="32dp">
+
+            <TextView
+                    android:id="@+id/page_title"
+                    style="@style/Page.Headline"
+                    android:layout_marginTop="8dp"
+                    android:accessibilityHeading="true"
+                    android:text="@string/discord_versions"/>
+
+            <TextView
+                    android:id="@+id/intro"
+                    style="@style/Page.Body"
+                    android:layout_marginTop="8dp"/>
+
+            <app.duskcord.launcher.ui.FactView
+                    android:id="@+id/installed"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    app:icon="@drawable/ic_package"
+                    app:title="@string/versions_installed"/>
+
+            <TextView
+                    style="@style/Page.Section"
+                    android:text="@string/versions_follow"/>
+
+            <TextView
+                    style="@style/Page.Body"
+                    android:layout_marginBottom="4dp"
+                    android:text="@string/versions_follow_body"/>
+
+            <LinearLayout
+                    android:id="@+id/tracks"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"/>
+
+            <app.duskcord.launcher.ui.StatusView
+                    android:id="@+id/latest_status"
+                    style="@style/Page.Meta"
+                    android:layout_marginTop="8dp"/>
+
+            <Button
+                    android:id="@+id/check"
+                    style="@style/Button.Plain"
+                    android:layout_marginStart="@dimen/page"
+                    android:text="@string/action_check"/>
+
+            <TextView
+                    style="@style/Page.Section"
+                    android:text="@string/versions_code"/>
+
+            <TextView
+                    style="@style/Page.Body"
+                    android:text="@string/versions_code_body"/>
+
+            <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="@dimen/page"
+                    android:paddingEnd="@dimen/page">
+
+                <EditText
+                        android:id="@+id/code"
+                        style="@style/Field"
+                        android:layout_weight="1"
+                        android:hint="@string/versions_code_hint"
+                        android:imeOptions="actionSearch"
+                        android:importantForAutofill="no"
+                        android:inputType="number"
+                        android:maxLength="6"
+                        android:maxLines="1"/>
+
+                <Button
+                        android:id="@+id/find"
+                        style="@style/Button"
+                        android:layout_marginStart="12dp"
+                        android:text="@string/action_find"/>
+            </LinearLayout>
+
+            <app.duskcord.launcher.ui.StatusView
+                    android:id="@+id/found"
+                    style="@style/Page.Meta"
+                    android:layout_marginTop="12dp"
+                    android:visibility="gone"/>
+
+            <Button
+                    android:id="@+id/install_found"
+                    style="@style/Button.Primary"
+                    android:layout_marginStart="@dimen/page"
+                    android:layout_marginTop="12dp"
+                    android:layout_marginEnd="@dimen/page"
+                    android:visibility="gone"/>
+
+            <TextView
+                    android:id="@+id/quick_title"
+                    style="@style/Page.Section.Keyline"
+                    android:text="@string/versions_quick"/>
+
+            <LinearLayout
+                    android:id="@+id/quick"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"/>
+        </app.duskcord.launcher.ui.Column>
+    </ScrollView>
+</LinearLayout>

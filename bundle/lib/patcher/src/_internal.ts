@@ -99,11 +99,7 @@ export const patchedFunctionProxyHandler = {
         let result: InstanceType<T>
 
         if (instead === undefined)
-            result = Reflect.construct(
-                state.target,
-                args,
-                ctor === state.proxy ? state.target : ctor,
-            )
+            result = Reflect.construct(state.target, args, ctor)
         else
             result = Reflect.construct(
                 // Call the instead hook directly, not through its proxy
@@ -162,8 +158,17 @@ export function createProxyTarget(target: UnknownFunction): any {
             ? Object.getOwnPropertyDescriptor(target, 'prototype')
             : undefined
 
-    if (typeof target === 'function' && !prototype)
-        return Function.prototype.bind.call(target, undefined)
+    if (typeof target === 'function' && !prototype) {
+        // Bound functions have no prototype, but stay constructible
+        try {
+            Reflect.construct(Object, [], target as never)
+            // biome-ignore lint/complexity/useArrowFunction: We need a function that has a constructor
+            return function () {}.bind(undefined)
+        } catch {
+            // Not an arrow function, builds turn those into functions with a prototype
+            return { target() {} }.target
+        }
+    }
 
     // biome-ignore lint/complexity/useArrowFunction: We need a function that has a constructor
     const state = function () {}

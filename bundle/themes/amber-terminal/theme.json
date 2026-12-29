@@ -1,0 +1,31 @@
+{
+  "format": 2,
+  "id": "amber-terminal",
+  "name": "Amber Terminal",
+  "description": "Amber light on black glass, like an old screen",
+  "author": "Duskcord",
+  "version": "1.0.0",
+  "base": "onyx",
+  "tags": ["black", "retro", "amber"],
+  "palette": {
+    "background": "#050403",
+    "text": "#ffd590",
+    "accent": "var(--amber)"
+  },
+  "settings": [
+    {
+      "id": "amber",
+      "type": "color",
+      "label": "Amber",
+      "description": "The light of the screen",
+      "default": "#ffb000"
+    },
+    {
+      "id": "amber-names",
+      "type": "toggle",
+      "label": "Amber names",
+      "description": "Every name in amber, over the colors of roles",
+      "default": true
+    }
+  ]
+}

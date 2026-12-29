@@ -1,4 +1,4 @@
-import type { PluginApiComponents } from '@valenced/components/types'
+import type { PluginApiComponents } from '@duskcord/components/types'
 import type { FunctionComponent } from 'react'
 import type {
     InitPluginApiDiscord,
@@ -18,10 +18,10 @@ export interface UnscopedPreInitPluginApi<
     O extends PluginApiExtensionsOptions = PluginApiExtensionsOptions,
 > {
     modules: PluginApiModules
-    patcher: typeof import('@valenced/patcher')
+    patcher: typeof import('@duskcord/patcher')
     plugins: PluginApiPlugins
     react: PluginApiReact
-    assets: typeof import('@valenced/assets')
+    assets: typeof import('@duskcord/assets')
     externals: PluginApiExternals
     /** Available in and after the `init` lifecycle stage. */
     components: unknown
@@ -112,6 +112,17 @@ export interface PreInitPluginApi<
     plugin: Plugin<O, 'PreInit'>
 }
 
+/** Style rules of a plugin, written as on the Styles page. They go away when the plugin stops. */
+export interface PluginStyles {
+    /**
+     * Adds rules, or replaces the plugin's rules with the same key. Problems in the rules go to the plugin's logger.
+     * Returns a function that removes these rules.
+     */
+    add(rules: string, key?: string): () => void
+    /** Removes the plugin's rules with a key. */
+    remove(key?: string): void
+}
+
 /** Plugin API available in the `init` lifecycle stage. */
 export interface InitPluginApi<
     O extends PluginApiExtensionsOptions = PluginApiExtensionsOptions,
@@ -119,6 +130,8 @@ export interface InitPluginApi<
     decorate: PluginDecorateApi<O, 'Init'>
     unscoped: UnscopedInitPluginApi
     plugin: Plugin<O, 'Init'>
+    /** Style rules of the plugin, which go away when it stops. Needs plugin API 1.4. */
+    styles: PluginStyles
 }
 
 /** Plugin API available in the `start` and `stop` lifecycle stages. */
@@ -247,9 +260,9 @@ export interface PluginSettingsComponent<
     O extends PluginApiExtensionsOptions = PluginApiExtensionsOptions,
 > extends FunctionComponent<{ api: PluginApi<O> }> {}
 
-declare module '@valenced/modules/native' {
+declare module '@duskcord/modules/native' {
     export interface NativeMethods {
-        'valenced.plugins.getConstants': [
+        'duskcord.plugins.getConstants': [
             [],
             {
                 storageRootPath: string

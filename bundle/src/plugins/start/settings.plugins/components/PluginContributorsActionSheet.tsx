@@ -1,11 +1,13 @@
-import { TableRowAssetIcon } from '@valenced/components'
-import { Design } from '@valenced/discord/design'
-import { ReactNativeSafeAreaContext } from '@valenced/externals/react-native-safe-area-context'
-import { parsePluginContributor } from '@valenced/plugins/utils'
+import { TableRowAssetIcon } from '@duskcord/components'
+import { Design } from '@duskcord/discord/design'
+import { ReactNativeSafeAreaContext } from '@duskcord/externals/react-native-safe-area-context'
+import { parsePluginContributor } from '@duskcord/plugins/utils'
 import { useCallback, useMemo, useState } from 'react'
 import { View } from 'react-native'
+import { translatePlugin } from '~/plugins/messages'
+import { t } from '../messages'
 import { openLink, openUserProfile } from '../utils/contacts'
-import type { PluginContributor } from '@valenced/plugins/utils'
+import type { PluginContributor } from '@duskcord/plugins/utils'
 import type { LayoutChangeEvent } from 'react-native'
 
 const {
@@ -65,7 +67,9 @@ export default function PluginContributorsActionSheet({
     const styles_ = useStyles()
 
     const header = (
-        <ContributorsSheetTitle title={`Contributors of ${pluginName}`} />
+        <ContributorsSheetTitle
+            title={t.contributorsOf(translatePlugin(pluginName))}
+        />
     )
 
     if (items.length === 1) {
@@ -96,7 +100,7 @@ function ContributorsSheetTitle({ title }: { title: string }) {
     return (
         <View style={styles_.header}>
             <Text
-                variant="heading-lg/semibold"
+                variant="redesign/heading-18/bold"
                 color="mobile-text-heading-primary"
                 accessibilityRole="header"
             >
@@ -128,8 +132,8 @@ function ContributorEntries({
                     links={links}
                 />
             ) : (
-                <Text variant="body-md/medium" color="text-muted">
-                    No contact information.
+                <Text variant="text-md/medium" color="text-muted">
+                    {t.noContactInformation}
                 </Text>
             )}
         </View>
@@ -146,7 +150,7 @@ function ContributorEntryRows({
     links: PluginContributor['links']
 }) {
     return (
-        <TableRowGroup hasIcons title={`Contacts for ${name}`}>
+        <TableRowGroup hasIcons title={t.contactsFor(name)}>
             {ids.map(id => (
                 <TableRow
                     key={id}
@@ -161,7 +165,9 @@ function ContributorEntryRows({
                 <TableRow
                     key={url}
                     icon={<TableRowAssetIcon name="LinkIcon" />}
-                    label={label ?? formatLink(url)}
+                    label={
+                        label != null ? translatePlugin(label) : formatLink(url)
+                    }
                     subLabel={label ? formatLink(url) : undefined}
                     arrow
                     onPress={() => openLink(url)}

@@ -26,26 +26,28 @@ export type KeyWithType<O extends AnyObject, T> = {
 /// PLUGIN API EXTENSIONS
 
 export interface PreInitPluginApiUtils {
-	bitset: typeof import('@valenced/utils/bitset')
-	callback: typeof import('@valenced/utils/callback')
-	error: typeof import('@valenced/utils/error')
+	bitset: typeof import('@duskcord/utils/bitset')
+	callback: typeof import('@duskcord/utils/callback')
+	error: typeof import('@duskcord/utils/error')
+	intl: typeof import('@duskcord/utils/intl')
+	intlReact: typeof import('@duskcord/utils/intl/react')
 	modules: {
-		lazy: typeof import('@valenced/utils/modules/lazy')
+		lazy: typeof import('@duskcord/utils/modules/lazy')
 	}
-	object: typeof import('@valenced/utils/object')
-	promise: typeof import('@valenced/utils/promise')
-	proxy: typeof import('@valenced/utils/proxy')
-	tree: typeof import('@valenced/utils/tree')
-	react: typeof import('@valenced/utils/react')
+	object: typeof import('@duskcord/utils/object')
+	promise: typeof import('@duskcord/utils/promise')
+	proxy: typeof import('@duskcord/utils/proxy')
+	tree: typeof import('@duskcord/utils/tree')
+	react: typeof import('@duskcord/utils/react')
 	/** This API is available in and after the `init` phase.  */
 	discord: unknown
 }
 
 export interface PluginApiUtils extends PreInitPluginApiUtils {
-	discord: typeof import('@valenced/utils/discord')
+	discord: typeof import('@duskcord/utils/discord')
 }
 
-declare module '@valenced/plugins/types' {
+declare module '@duskcord/plugins/types' {
 	export interface UnscopedPreInitPluginApi {
 		utils: PreInitPluginApiUtils
 	}

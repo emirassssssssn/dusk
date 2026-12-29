@@ -1,13 +1,13 @@
 export const Setting = {
-    ValencedPlugins: 'ValencedPlugins',
-    ValencedPluginsAdvanced: 'ValencedPluginsAdvanced',
-    ValencedPluginsBrowse: 'ValencedPluginsBrowse',
-    ValencedPluginsUpdates: 'ValencedPluginsUpdates',
+    DuskcordPlugins: 'DuskcordPlugins',
+    DuskcordPluginsAdvanced: 'DuskcordPluginsAdvanced',
+    DuskcordPluginsBrowse: 'DuskcordPluginsBrowse',
+    DuskcordPluginsUpdates: 'DuskcordPluginsUpdates',
 } as const
 
 export const RouteNames = {
-    [Setting.ValencedPlugins]: 'Valenced Plugins',
-    [Setting.ValencedPluginsAdvanced]: 'Valenced Plugins Advanced',
-    [Setting.ValencedPluginsBrowse]: 'Browse Plugins',
-    [Setting.ValencedPluginsUpdates]: 'Plugin Updates',
+    [Setting.DuskcordPlugins]: 'Duskcord Plugins',
+    [Setting.DuskcordPluginsAdvanced]: 'Duskcord Plugins Advanced',
+    [Setting.DuskcordPluginsBrowse]: 'Browse Plugins',
+    [Setting.DuskcordPluginsUpdates]: 'Plugin Updates',
 } as const

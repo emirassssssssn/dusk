@@ -1,7 +1,7 @@
-import { lookupModule } from '@valenced/modules/finders'
-import { withDependencies, withProps } from '@valenced/modules/finders/filters'
-import { ReactNativeModuleId } from '@valenced/react'
-import { proxify } from '@valenced/utils/proxy'
+import { lookupModule } from '@duskcord/modules/finders'
+import { withDependencies, withProps } from '@duskcord/modules/finders/filters'
+import { ReactNativeModuleId } from '@duskcord/react'
+import { proxify } from '@duskcord/utils/proxy'
 
 const { partial, relative } = withDependencies
 
@@ -21,7 +21,7 @@ export let FlashList: typeof import('@shopify/flash-list') = proxify(
                         ]),
                     ),
                 )
-                .keyAs('valenced.externals.Shopify.FlashList'),
+                .keyAs('duskcord.externals.Shopify.FlashList'),
         )
 
         if (module) return (FlashList = module)

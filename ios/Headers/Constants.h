@@ -26,6 +26,8 @@ extern NSString * const SOURCES_FILE;
 extern NSString * const REPO_CACHE_DIR;
 extern NSString * const REPO_INDEX_FILE;
 extern NSString * const REPO_ETAG_FILE;
+// Android: DEX jar		iOS: dylib
+extern NSString * const PLUGIN_BINARY_FILE;
 
 extern NSString * const INTERNAL_REPO_URL;
 extern NSString * const REPO_CHANNEL_LATEST;

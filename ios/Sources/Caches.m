@@ -48,14 +48,14 @@ static NSDictionary *ModulesCacheLoadFromFileOrNull(NSURL *file) {
     if (!data) return nil;
 
     void (^discard)(NSString *) = ^(NSString *reason) {
-        ValencedLog(@"Modules cache corrupt: %@", reason);
+        DuskcordLog(@"Modules cache corrupt: %@", reason);
         [fm removeItemAtPath:file.path error:nil];
     };
 
     NSUInteger offset = 0;
     const int version = DataInputReadInt(data, &offset);
     if (version != kModulesCacheVersion) {
-        ValencedLog(@"Modules cache version mismatch: expected %d, but got version: %d", kModulesCacheVersion, version);
+        DuskcordLog(@"Modules cache version mismatch: expected %d, but got version: %d", kModulesCacheVersion, version);
         [fm removeItemAtPath:file.path error:nil];
         return nil;
     }
@@ -123,7 +123,7 @@ static NSDictionary *AssetsCacheLoadFromFileOrNull(NSURL *file) {
     NSUInteger offset = 0;
     const int version = DataInputReadInt(data, &offset);
     if (version != kAssetsCacheVersion) {
-        ValencedLog(@"Assets cache version mismatch: expected %d, but got version: %d", kAssetsCacheVersion, version);
+        DuskcordLog(@"Assets cache version mismatch: expected %d, but got version: %d", kAssetsCacheVersion, version);
         [fm removeItemAtPath:file.path error:nil];
         return nil;
     }
@@ -142,7 +142,7 @@ static NSDictionary *AssetsCacheLoadFromFileOrNull(NSURL *file) {
         parsed[name] = mappings;
     }
     if (offset > data.length) {
-        ValencedLog(@"Assets cache corrupt: unexpected end of file");
+        DuskcordLog(@"Assets cache corrupt: unexpected end of file");
         [fm removeItemAtPath:file.path error:nil];
         return nil;
     }
@@ -152,22 +152,22 @@ static NSDictionary *AssetsCacheLoadFromFileOrNull(NSURL *file) {
 void RegisterCachesMethods(void) {
     NSString *versionTag = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleVersion"] ?: @"unknown";
 
-    NSURL *valencedCacheDir = [getValencedDirectory() URLByAppendingPathComponent:CACHE_DIR];
-    [[NSFileManager defaultManager] createDirectoryAtURL:valencedCacheDir
+    NSURL *duskcordCacheDir = [getDuskcordDirectory() URLByAppendingPathComponent:CACHE_DIR];
+    [[NSFileManager defaultManager] createDirectoryAtURL:duskcordCacheDir
                              withIntermediateDirectories:YES attributes:nil error:nil];
-    NSURL *modulesCacheFile = [valencedCacheDir URLByAppendingPathComponent:[NSString stringWithFormat:@"modules.%@", versionTag]];
-    NSURL *assetsCacheFile = [valencedCacheDir URLByAppendingPathComponent:[NSString stringWithFormat:@"assets.%@", versionTag]];
-    ValencedLog(@"modules cache at: %@, assets cache at: %@", modulesCacheFile.lastPathComponent, assetsCacheFile.lastPathComponent);
+    NSURL *modulesCacheFile = [duskcordCacheDir URLByAppendingPathComponent:[NSString stringWithFormat:@"modules.%@", versionTag]];
+    NSURL *assetsCacheFile = [duskcordCacheDir URLByAppendingPathComponent:[NSString stringWithFormat:@"assets.%@", versionTag]];
+    DuskcordLog(@"modules cache at: %@, assets cache at: %@", modulesCacheFile.lastPathComponent, assetsCacheFile.lastPathComponent);
 
     __block NSDictionary *modulesCache = nil;
     __block NSDictionary *assetsCache = nil;
 
-    bridgeHandlers()[@"valenced.caches.modules.read"] = ^NSDictionary *(NSArray *args) {
+    bridgeHandlers()[@"duskcord.caches.modules.read"] = ^NSDictionary *(NSArray *args) {
         if (!modulesCache) modulesCache = ModulesCacheLoadFromFileOrNull(modulesCacheFile);
         return @{@"result": modulesCache ?: [NSNull null]};
     };
 
-    bridgeHandlers()[@"valenced.caches.modules.write"] = ^NSDictionary *(NSArray *args) {
+    bridgeHandlers()[@"duskcord.caches.modules.write"] = ^NSDictionary *(NSArray *args) {
         NSArray<NSNumber *> *blacklist = args.count > 0 ? args[0] : nil;
         NSDictionary<NSString *, id> *finds = args.count > 1 ? args[1] : nil;
         if (![blacklist isKindOfClass:[NSArray class]]) return @{@"error": @"Expected a blacklist argument"};
@@ -175,23 +175,23 @@ void RegisterCachesMethods(void) {
 
         modulesCache = ModulesCacheToMap(blacklist, finds);
         ModulesCacheSaveToFile(modulesCacheFile, blacklist, finds);
-        ValencedLog(@"Modules cache saved: %@ (blacklisted: %lu, finds: %lu)",
+        DuskcordLog(@"Modules cache saved: %@ (blacklisted: %lu, finds: %lu)",
                     modulesCacheFile.path, (unsigned long)blacklist.count, (unsigned long)finds.count);
         return @{@"result": [NSNull null]};
     };
 
-    bridgeHandlers()[@"valenced.caches.assets.read"] = ^NSDictionary *(NSArray *args) {
+    bridgeHandlers()[@"duskcord.caches.assets.read"] = ^NSDictionary *(NSArray *args) {
         if (!assetsCache) assetsCache = AssetsCacheLoadFromFileOrNull(assetsCacheFile);
         return @{@"result": assetsCache ?: [NSNull null]};
     };
 
-    bridgeHandlers()[@"valenced.caches.assets.write"] = ^NSDictionary *(NSArray *args) {
+    bridgeHandlers()[@"duskcord.caches.assets.write"] = ^NSDictionary *(NSArray *args) {
         NSDictionary *data = args.firstObject;
         if (![data isKindOfClass:[NSDictionary class]]) return @{@"error": @"Expected a data argument"};
 
         assetsCache = AssetsCacheToMap(data);
         AssetsCacheSaveToFile(assetsCacheFile, data);
-        ValencedLog(@"Assets cache saved: %@ (count: %lu)", assetsCacheFile.path, (unsigned long)data.count);
+        DuskcordLog(@"Assets cache saved: %@ (count: %lu)", assetsCacheFile.path, (unsigned long)data.count);
         return @{@"result": [NSNull null]};
     };
 }

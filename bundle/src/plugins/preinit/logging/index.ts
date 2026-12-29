@@ -1,5 +1,5 @@
-import { AppStartPerformance } from '@valenced/discord/preinit'
-import { registerInternalPlugin } from '@valenced/plugins/_'
+import { AppStartPerformance } from '@duskcord/discord/preinit'
+import { registerInternalPlugin } from '@duskcord/plugins/_'
 import { BuildEnvironment, FullVersion } from '~/constants'
 import manifest from './manifest.json'
 
@@ -28,7 +28,7 @@ if (__DEV__) {
                 performance.now() - tsInit,
             )
             logger.log(
-                `✨ Valenced. Supercharge your Discord experience. (${FullVersion} (${BuildEnvironment}))`,
+                `✨ Duskcord. Supercharge your Discord experience. (${FullVersion} (${BuildEnvironment}))`,
             )
         },
     })

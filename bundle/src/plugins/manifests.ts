@@ -1,5 +1,5 @@
-import { registerInternalManifest } from '@valenced/plugins/_'
-import type { InternalPluginManifest } from '@valenced/plugins/_'
+import { registerInternalManifest } from '@duskcord/plugins/_'
+import type { InternalPluginManifest } from '@duskcord/plugins/_'
 
 const manifests = import.meta.glob<InternalPluginManifest>(
     './*/*/manifest.json',
@@ -11,5 +11,12 @@ const manifests = import.meta.glob<InternalPluginManifest>(
 
 for (const manifest of Object.values(manifests)) {
     if (manifest.build?.devOnly && !__DEV__) continue
+    // Stubs of the default repository
+    if (
+        manifest.defaultSource === true &&
+        !__BUILD_FLAG_DEFAULT_PLUGIN_REPOSITORY_STUBS__
+    )
+        continue
+
     registerInternalManifest(manifest)
 }

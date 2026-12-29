@@ -1,8 +1,9 @@
 // Initialize init libraries
-import '@valenced/react/init'
-import '@valenced/json-storage/init'
+import '@duskcord/react/init'
+import '@duskcord/json-storage/init'
+import '@duskcord/settings/init'
 
-import { onRunApplication } from '@valenced/react/native'
+import { onRunApplication } from '@duskcord/react/native'
 import { onError } from '~index'
 
 const unsub = onRunApplication(() => {
@@ -20,4 +21,4 @@ const unsub = onRunApplication(() => {
 // @as-require
 import '~/plugins/init'
 // @as-require
-import '@valenced/plugins/init'
+import '@duskcord/plugins/init'

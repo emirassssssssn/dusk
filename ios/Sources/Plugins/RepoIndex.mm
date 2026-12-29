@@ -2,7 +2,7 @@
 
 #import "Constants.h"
 #import "Logger.h"
-#import "ValencedCoreBridge.h"
+#import "DuskcordCoreBridge.h"
 
 @implementation RepoVersion
 @end
@@ -15,16 +15,16 @@
 
 RepoIndex * _Nullable ParseRepoIndex(NSString *text, NSString *repoUrl) {
     char *parseError = NULL;
-    char *normalized = ValencedCore_RepoIndexParse(text.UTF8String, repoUrl.UTF8String, &parseError);
+    char *normalized = DuskcordCore_RepoIndexParse(text.UTF8String, repoUrl.UTF8String, &parseError);
     if (!normalized) {
-        ValencedLog(@"Repository '%@': %@", repoUrl, ValencedCore_ConsumeError(parseError));
+        DuskcordLog(@"Repository '%@': %@", repoUrl, DuskcordCore_ConsumeError(parseError));
         return nil;
     }
 
-    NSData *data = [ValencedCore_ConsumeString(normalized) dataUsingEncoding:NSUTF8StringEncoding];
+    NSData *data = [DuskcordCore_ConsumeString(normalized) dataUsingEncoding:NSUTF8StringEncoding];
     NSDictionary *raw = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
     if (![raw isKindOfClass:[NSDictionary class]]) {
-        ValencedLog(@"Repository '%@': invalid normalized index", repoUrl);
+        DuskcordLog(@"Repository '%@': invalid normalized index", repoUrl);
         return nil;
     }
 

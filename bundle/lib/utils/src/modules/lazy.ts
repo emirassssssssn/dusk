@@ -2,12 +2,12 @@ import {
 	lookupModule,
 	lookupModules,
 	waitForModules,
-} from '@valenced/modules/finders'
-import { FilterScopes } from '@valenced/modules/finders/filters'
-import { after, before, instead } from '@valenced/patcher'
-import { noop } from '@valenced/utils/callback'
-import { getErrorStack } from '@valenced/utils/error'
-import type { Filter, FilterResult } from '@valenced/modules/finders/filters'
+} from '@duskcord/modules/finders'
+import { FilterScopes } from '@duskcord/modules/finders/filters'
+import { after, before, instead } from '@duskcord/patcher'
+import { noop } from '@duskcord/utils/callback'
+import { getErrorStack } from '@duskcord/utils/error'
+import type { Filter, FilterResult } from '@duskcord/modules/finders/filters'
 import type {
 	AfterHook,
 	BeforeHook,
@@ -15,7 +15,7 @@ import type {
 	InsteadHook,
 	UnknownFunction,
 	UnpatchFunction,
-} from '@valenced/patcher/types'
+} from '@duskcord/patcher/types'
 
 export interface LazyHookOptions extends HookOptions {
 	/**

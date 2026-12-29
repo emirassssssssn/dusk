@@ -1,13 +1,17 @@
 import { mkdir, mkdtemp, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getInternalPluginManifests } from './manifest'
 
 let root: string
 
 beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), 'valenced-manifests-'))
+    root = await mkdtemp(join(tmpdir(), 'duskcord-manifests-'))
+})
+
+afterEach(() => {
+    vi.unstubAllEnvs()
 })
 
 async function plugin(stage: string, dir: string, manifest: unknown) {
@@ -18,58 +22,58 @@ async function plugin(stage: string, dir: string, manifest: unknown) {
 
 describe('getInternalPluginManifests', () => {
     it('stamps every plugin with the bundle version', async () => {
-        await plugin('preinit', 'api', { id: 'valenced.api' })
-        await plugin('start', 'settings', { id: 'valenced.settings' })
+        await plugin('preinit', 'api', { id: 'duskcord.api' })
+        await plugin('start', 'settings', { id: 'duskcord.settings' })
 
         expect(await getInternalPluginManifests(root)).toEqual([
-            { id: 'valenced.api' },
-            { id: 'valenced.settings' },
+            { id: 'duskcord.api' },
+            { id: 'duskcord.settings' },
         ])
     })
 
     it('keeps dependencies, which is the half native cannot derive', async () => {
-        await plugin('start', 'settings', { id: 'valenced.settings' })
+        await plugin('start', 'settings', { id: 'duskcord.settings' })
         await plugin('start', 'settings.plugins', {
-            id: 'valenced.settings.plugins',
-            dependencies: { 'valenced.settings': {} },
+            id: 'duskcord.settings.plugins',
+            dependencies: { 'duskcord.settings': {} },
         })
 
         const plugins = await getInternalPluginManifests(root)
         expect(plugins).toContainEqual({
-            id: 'valenced.settings.plugins',
-            dependencies: { 'valenced.settings': {} },
+            id: 'duskcord.settings.plugins',
+            dependencies: { 'duskcord.settings': {} },
         })
     })
 
     it('drops everything native does not read', async () => {
         await plugin('start', 'settings', {
-            id: 'valenced.settings',
+            id: 'duskcord.settings',
             name: 'Settings',
-            description: 'Settings UI for Valenced.',
-            author: 'Valenced',
+            description: 'Settings UI for Duskcord.',
+            author: 'Duskcord',
             icon: 'SettingsIcon',
         })
 
         const plugins = await getInternalPluginManifests(root)
-        expect(plugins).toEqual([{ id: 'valenced.settings' }])
+        expect(plugins).toEqual([{ id: 'duskcord.settings' }])
     })
 
     // Replaces the type checking lost when cross-plugin ID imports were removed.
     it('rejects a dependency on a plugin that does not exist', async () => {
         await plugin('start', 'settings.plugins', {
-            id: 'valenced.settings.plugins',
-            dependencies: { 'valenced.setings': {} },
+            id: 'duskcord.settings.plugins',
+            dependencies: { 'duskcord.setings': {} },
         })
 
         await expect(getInternalPluginManifests(root)).rejects.toThrow(
-            /"valenced.setings", which is not an internal plugin/,
+            /"duskcord.setings", which is not an internal plugin/,
         )
     })
 
     it('allows reserved dependencies, which no plugin declares', async () => {
         await plugin('preinit', 'logging', {
-            id: 'valenced.logging',
-            dependencies: { 'valenced.api': {}, discord: {} },
+            id: 'duskcord.logging',
+            dependencies: { 'duskcord.api': {}, discord: {} },
         })
 
         await expect(getInternalPluginManifests(root)).resolves.toBeDefined()
@@ -77,7 +81,7 @@ describe('getInternalPluginManifests', () => {
 
     it('keeps the version of a stub', async () => {
         await plugin('start', 'settings.themes', {
-            id: 'valenced.settings.themes',
+            id: 'duskcord.settings.themes',
             version: '1.0.0-beta1',
             defaultSource: { repo: 'https://example.com' },
         })
@@ -88,10 +92,10 @@ describe('getInternalPluginManifests', () => {
 
     it('keeps the metadata of a stub', async () => {
         await plugin('start', 'settings.themes', {
-            id: 'valenced.settings.themes',
+            id: 'duskcord.settings.themes',
             name: 'Theme Settings',
             description: 'Manage your themes.',
-            author: 'Valenced',
+            author: 'Duskcord',
             icon: 'PaintPaletteIcon',
             defaultSource: { repo: 'https://example.com' },
         })
@@ -100,14 +104,14 @@ describe('getInternalPluginManifests', () => {
         expect(stub).toMatchObject({
             name: 'Theme Settings',
             description: 'Manage your themes.',
-            author: 'Valenced',
+            author: 'Duskcord',
             icon: 'PaintPaletteIcon',
         })
     })
 
     it('formats stub contributor objects into strings for native', async () => {
         await plugin('start', 'settings.themes', {
-            id: 'valenced.settings.themes',
+            id: 'duskcord.settings.themes',
             author: { name: 'Jane', id: '123456789012345678' },
             contributors: ['John', { name: 'Bob' }],
             defaultSource: { repo: 'https://example.com' },
@@ -120,9 +124,37 @@ describe('getInternalPluginManifests', () => {
         })
     })
 
+    it.each([
+        ['false', []],
+        [
+            'true',
+            [
+                {
+                    id: 'duskcord.settings.themes',
+                    defaultSource: { repo: 'https://example.com' },
+                },
+            ],
+        ],
+    ])(
+        'resolves default sources with stubs set to %s',
+        async (stubs, plugins) => {
+            vi.stubEnv(
+                'DUSKCORD_DEFAULT_PLUGIN_REPOSITORY_URL',
+                'https://example.com',
+            )
+            vi.stubEnv('DUSKCORD_DEFAULT_PLUGIN_REPOSITORY_STUBS', stubs)
+            await plugin('start', 'settings.themes', {
+                id: 'duskcord.settings.themes',
+                defaultSource: true,
+            })
+
+            expect(await getInternalPluginManifests(root)).toEqual(plugins)
+        },
+    )
+
     it('rejects a version on a plugin that is not a stub', async () => {
         await plugin('start', 'settings', {
-            id: 'valenced.settings',
+            id: 'duskcord.settings',
             version: '1.0.0',
         })
 
@@ -133,7 +165,7 @@ describe('getInternalPluginManifests', () => {
 
     it('rejects an invalid stub version', async () => {
         await plugin('start', 'settings.themes', {
-            id: 'valenced.settings.themes',
+            id: 'duskcord.settings.themes',
             version: 'v1',
             defaultSource: { repo: 'https://example.com' },
         })
@@ -144,11 +176,11 @@ describe('getInternalPluginManifests', () => {
     })
 
     it('rejects two plugins claiming one ID', async () => {
-        await plugin('preinit', 'settings', { id: 'valenced.settings' })
-        await plugin('start', 'settings', { id: 'valenced.settings' })
+        await plugin('preinit', 'settings', { id: 'duskcord.settings' })
+        await plugin('start', 'settings', { id: 'duskcord.settings' })
 
         await expect(getInternalPluginManifests(root)).rejects.toThrow(
-            /share the ID "valenced.settings"/,
+            /share the ID "duskcord.settings"/,
         )
     })
 })

@@ -1,6 +1,6 @@
-import chalk from 'chalk'
 import { join } from 'path'
 import assets from '../../lib/assets/package.json' with { type: 'json' }
+import commands from '../../lib/commands/package.json' with { type: 'json' }
 import components from '../../lib/components/package.json' with { type: 'json' }
 import discord from '../../lib/discord/package.json' with { type: 'json' }
 import externals from '../../lib/externals/package.json' with { type: 'json' }
@@ -8,10 +8,13 @@ import hidden from '../../lib/hidden/package.json' with { type: 'json' }
 import jsonStorage from '../../lib/json-storage/package.json' with {
     type: 'json',
 }
+import menus from '../../lib/menus/package.json' with { type: 'json' }
 import modules from '../../lib/modules/package.json' with { type: 'json' }
 import patcher from '../../lib/patcher/package.json' with { type: 'json' }
 import plugins from '../../lib/plugins/package.json' with { type: 'json' }
 import react from '../../lib/react/package.json' with { type: 'json' }
+import settings from '../../lib/settings/package.json' with { type: 'json' }
+import ui from '../../lib/ui/package.json' with { type: 'json' }
 import utils from '../../lib/utils/package.json' with { type: 'json' }
 import {
     mergeModule,
@@ -35,18 +38,28 @@ export function getLibraries(): LibraryModule[] {
             ['', 'assets'],
             ['types', NoGlobal],
         ]),
+        library(commands, [
+            ['', 'commands'],
+            ['types', NoGlobal],
+        ]),
         library(
             components,
             [
                 ['', 'components'],
+                ['ErrorBoundary', 'components.ErrorBoundary', 'default'],
                 ['FormSwitch', 'components.FormSwitch', 'default'],
+                ['Hint', 'components.Hint', 'default'],
+                ['NumberSlider', 'components.NumberSlider', 'default'],
                 ['Page', 'components.Page', 'default'],
+                ['Pages', 'components.Pages', 'default'],
+                ['Screen', 'components.Screen', 'default'],
                 ['SearchInput', 'components.SearchInput', 'default'],
                 [
                     'TableRowAssetIcon',
                     'components.TableRowAssetIcon',
                     'default',
                 ],
+                ['TextField', 'components.TextField', 'default'],
                 ['types', NoGlobal],
             ],
             [['_', 'components']],
@@ -96,6 +109,10 @@ export function getLibraries(): LibraryModule[] {
             ['shopify', 'externals.Shopify'],
             ['zustand', 'externals.Zustand'],
         ]),
+        library(menus, [
+            ['', 'menus'],
+            ['types', NoGlobal],
+        ]),
         library(modules, [
             ['finders', 'modules.finders'],
             ['finders/filters', 'modules.finders.filters'],
@@ -136,10 +153,21 @@ export function getLibraries(): LibraryModule[] {
             ['', 'jsonStorage'],
             ['types', NoGlobal],
         ]),
+        library(settings, [
+            ['', 'settings'],
+            ['Page', 'settings.Page', 'default'],
+            ['types', NoGlobal],
+        ]),
+        library(ui, [
+            ['', 'ui'],
+            ['types', NoGlobal],
+        ]),
         library(utils, [
             ['callback', 'utils.callback'],
             ['discord', 'utils.discord'],
             ['error', 'utils.error'],
+            ['intl', 'utils.intl'],
+            ['intl/react', 'utils.intlReact'],
             ['modules/lazy', 'utils.modules.lazy'],
             ['object', 'utils.object'],
             ['promise', 'utils.promise'],
@@ -163,8 +191,8 @@ export function getLibraries(): LibraryModule[] {
 /**
  * Converts library exports into generated modules.
  *
- * @param exports Public exports mapped under `valenced`.
- * @param internal Internal exports mapped under `valenced.hidden`.
+ * @param exports Public exports mapped under `duskcord`.
+ * @param internal Internal exports mapped under `duskcord.hidden`.
  */
 function library<
     E extends Record<`.${string}`, { default?: string; types?: string }>,
@@ -207,8 +235,6 @@ function libraryModule(
         }
 
         const names = nameModule(libName, binding.name)
-
-        console.debug(chalk.gray(`📄 ${names.name} -> ${names.specifier}`))
 
         generated.push({
             ...names,

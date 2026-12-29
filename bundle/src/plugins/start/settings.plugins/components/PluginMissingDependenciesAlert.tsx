@@ -1,5 +1,8 @@
-import { Design } from '@valenced/discord/design'
-import type { AnyPlugin } from '@valenced/plugins/_'
+import { Design } from '@duskcord/discord/design'
+import { fill } from '@duskcord/utils/intl/react'
+import { translatePlugin } from '~/plugins/messages'
+import { t } from '../messages'
+import type { AnyPlugin } from '@duskcord/plugins/_'
 
 const { AlertModal, AlertActionButton, Text, TableRowGroup, TableRow } = Design
 
@@ -15,15 +18,19 @@ export default function PluginMissingDependenciesAlert({
 }) {
     return (
         <AlertModal
-            title="Plugin has missing dependencies"
+            title={t.missingDependenciesTitle}
             content={
                 <Text color="text-default">
-                    Plugin{' '}
-                    <Text variant="body-md/semibold" color="text-default">
-                        {plugin.manifest.name}
-                    </Text>{' '}
-                    requires plugins that are not installed. Install them from
-                    your repositories to enable it.
+                    {fill(t.missingDependenciesDescription, {
+                        name: (
+                            <Text
+                                variant="text-md/semibold"
+                                color="text-default"
+                            >
+                                {translatePlugin(plugin.manifest.name)}
+                            </Text>
+                        ),
+                    })}
                 </Text>
             }
             extraContent={
@@ -32,7 +39,7 @@ export default function PluginMissingDependenciesAlert({
                         <TableRow
                             key={dep.id}
                             label={dep.id}
-                            subLabel={`Requires version ${dep.range}`}
+                            subLabel={t.requiresVersion(dep.range)}
                         />
                     ))}
                 </TableRowGroup>
@@ -40,11 +47,11 @@ export default function PluginMissingDependenciesAlert({
             actions={
                 <>
                     <AlertActionButton
-                        text="Search for plugins"
+                        text={t.searchForPlugins}
                         variant="primary"
                         onPress={action}
                     />
-                    <AlertActionButton text="Cancel" variant="secondary" />
+                    <AlertActionButton text={t.cancel} variant="secondary" />
                 </>
             }
         />

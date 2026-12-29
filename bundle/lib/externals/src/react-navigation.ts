@@ -1,11 +1,11 @@
-import { lookupModule } from '@valenced/modules/finders'
+import { lookupModule } from '@duskcord/modules/finders'
 import {
     withDependencies,
     withName,
     withProps,
-} from '@valenced/modules/finders/filters'
-import { ReactJSXRuntimeModuleId, ReactModuleId } from '@valenced/react'
-import { proxify } from '@valenced/utils/proxy'
+} from '@duskcord/modules/finders/filters'
+import { ReactJSXRuntimeModuleId, ReactModuleId } from '@duskcord/react'
+import { proxify } from '@duskcord/utils/proxy'
 
 const { partial, relative } = withDependencies
 
@@ -60,7 +60,7 @@ export let ReactNavigationStack: typeof import('@react-navigation/stack') =
                         ),
                     )
                     .keyAs(
-                        'valenced.externals.ReactNavigation.ReactNavigationStack',
+                        'duskcord.externals.ReactNavigation.ReactNavigationStack',
                     ),
             )
 

@@ -1,15 +1,16 @@
-import { ImportTrackerModuleId } from '@valenced/discord/common/import-tracker'
-import { LoggerModuleId } from '@valenced/discord/common/logger'
-import { withStoreName } from '@valenced/discord/flux'
-import { lookupModule } from '@valenced/modules/finders'
+import { ImportTrackerModuleId } from '@duskcord/discord/common/import-tracker'
+import { LoggerModuleId } from '@duskcord/discord/common/logger'
+import { withStoreName } from '@duskcord/discord/flux'
+import { lookupModule } from '@duskcord/modules/finders'
 import {
     withDependencies,
     withName,
     withProps,
-} from '@valenced/modules/finders/filters'
+} from '@duskcord/modules/finders/filters'
 import { Linking } from 'react-native'
+import { t } from '../messages'
 import { showErrorToast } from './alerts'
-import type { DiscordModules } from '@valenced/discord/types'
+import type { DiscordModules } from '@duskcord/discord/types'
 
 const { ordered, relative } = withDependencies
 
@@ -30,22 +31,22 @@ const getStoreModuleId = (name: string) => lookupModule(withStoreName(name))[1]
 export function openUserProfile(userId: string) {
     const [showUserProfileActionSheet] = lookupModule(
         withName<ShowUserProfileActionSheet>('showUserProfileActionSheet').and(
-            // [?, +1, RelationshipStore, Logger, UserStore, ..., ImportTracker] as of 358015
             withDependencies(
                 ordered([
-                    relative(1),
-                    getStoreModuleId('RelationshipStore'),
                     LoggerModuleId,
                     getStoreModuleId('UserStore'),
+                    relative(1),
+                    relative(2),
+                    relative(3),
                     ImportTrackerModuleId,
                 ]),
             ),
         ),
-    );
+    )
 
     if (showUserProfileActionSheet)
         showUserProfileActionSheet({ userId }, 'stack')
-    else showErrorToast('Could not open user profile', 'OPEN_PROFILE_ERROR')
+    else showErrorToast(t.profileFailed, 'OPEN_PROFILE_ERROR')
 }
 
 /** Opens a link through Discord's link handler, which confirms untrusted links. */
@@ -70,4 +71,3 @@ export function openLink(href: string) {
     if (LinkHandler) LinkHandler.handleClick({ href, onConfirm: open })
     else open()
 }
-

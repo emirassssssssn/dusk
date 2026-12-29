@@ -1,3 +1,3 @@
-import { React } from '@valenced/react'
+import { React } from '@duskcord/react'
 
 module.exports = React

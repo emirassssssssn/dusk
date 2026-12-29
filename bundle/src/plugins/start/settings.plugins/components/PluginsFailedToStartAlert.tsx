@@ -1,7 +1,9 @@
-import { Design } from '@valenced/discord/design'
-import { RootNavigationRef } from '@valenced/discord/modules/main_tabs_v2'
+import { Design } from '@duskcord/discord/design'
+import { RootNavigationRef } from '@duskcord/discord/modules/main_tabs_v2'
+import { translatePlugin } from '~/plugins/messages'
 import { RouteNames } from '../constants'
-import type { AnyPlugin } from '@valenced/plugins/_'
+import { t } from '../messages'
+import type { AnyPlugin } from '@duskcord/plugins/_'
 
 const { AlertModal, AlertActionButton, Text } = Design
 
@@ -14,20 +16,20 @@ export default function PluginsFailedToStartAlert({
 
     return (
         <AlertModal
-            title="Plugins failed to start"
+            title={t.failedToStartTitle}
             content={
-                <Text variant="body-md/medium" color="text-default">
-                    The following plugins encountered errors while starting:
+                <Text variant="text-md/medium" color="text-default">
+                    {t.failedToStartDescription}
                     {'\n'}
                     {plugins.map((plugin, index) => (
                         <>
                             {index ? ', ' : null}
                             <Text
                                 key={plugin.manifest.id}
-                                variant="body-md/semibold"
+                                variant="text-md/bold"
                                 color="text-default"
                             >
-                                {plugin.manifest.name}
+                                {translatePlugin(plugin.manifest.name)}
                             </Text>
                         </>
                     ))}
@@ -37,7 +39,7 @@ export default function PluginsFailedToStartAlert({
                 <>
                     <AlertActionButton
                         variant="primary"
-                        text="View failed plugins"
+                        text={t.viewFailedPlugins}
                         onPress={() => {
                             /**
                              * Discord's navigator hierarchy:
@@ -58,18 +60,18 @@ export default function PluginsFailedToStartAlert({
 
                             if (
                                 navigation.getCurrentRoute()?.name ===
-                                RouteNames.ValencedPlugins
+                                RouteNames.DuskcordPlugins
                             )
                                 navigation.setParams(params)
                             // React Navigation will bubble our requests to the main navigator if we're already in settings
                             else
                                 navigation.navigate('settings', {
-                                    screen: RouteNames.ValencedPlugins,
+                                    screen: RouteNames.DuskcordPlugins,
                                     params,
                                 })
                         }}
                     />
-                    <AlertActionButton variant="secondary" text="Got it" />
+                    <AlertActionButton variant="secondary" text={t.gotIt} />
                 </>
             }
         />

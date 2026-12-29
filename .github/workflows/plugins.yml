@@ -1,0 +1,118 @@
+name: Plugins
+
+# Publishes the plugins in bundle/plugins and the themes in bundle/themes as a repository, see docs/plugins.md
+on:
+  push:
+    branches: [main]
+    paths:
+      - bundle/plugins/**
+      - bundle/themes/**
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  # The address of the repository contains it, so it has to stay the same.
+  TAG: plugins
+
+jobs:
+  publish:
+    name: Build & publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # Every commit, for the day that each plugin and theme last changed
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version-file: bundle/.dvmrc
+          cache: true
+          cache-hash: ${{ hashFiles('bundle/deno.lock') }}
+
+      - name: Build
+        working-directory: bundle
+        run: |
+          deno install --frozen
+          deno x tsc --noEmit -p plugins
+          deno run plugins --url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG"
+
+      - name: Publish
+        working-directory: bundle/dist/plugins
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # The launcher reads the latest release, so this one must never be it.
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --prerelease --latest=false \
+              --title "Plugins" --notes "Add this release's index.json as a plugin repository in Duskcord."
+          fi
+          # The index comes last, so it never names a file that is still missing.
+          find . -maxdepth 1 -type f ! -name index.json -print0 |
+            xargs -0 -r gh release upload "$TAG" --clobber
+          gh release upload "$TAG" index.json --clobber
+
+      - name: Share on Discord
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          DISCORD_PLUGINS_WEBHOOK: ${{ secrets.DISCORD_PLUGINS_WEBHOOK }}
+        working-directory: bundle
+        run: |
+          if [ -z "$DISCORD_PLUGINS_WEBHOOK" ]; then
+            echo "::notice::Set the secret DISCORD_PLUGINS_WEBHOOK to share the plugins on Discord."
+            exit 0
+          fi
+
+          # The release remembers which versions are in the channel already.
+          assets=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+          if grep -qx announced.json <<< "$assets"; then
+            gh release download "$TAG" --pattern announced.json --dir dist/announced
+          fi
+
+          status=0
+          deno run plugins:announce dist/plugins/index.json \
+            dist/announced/announced.json dist/announced.json || status=$?
+          if [ -f dist/announced.json ]; then
+            gh release upload "$TAG" dist/announced.json --clobber
+          fi
+          exit "$status"
+
+      - name: Share the themes on Discord
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          DISCORD_THEMES_WEBHOOK: ${{ secrets.DISCORD_THEMES_WEBHOOK }}
+        working-directory: bundle
+        run: |
+          if [ -z "$DISCORD_THEMES_WEBHOOK" ]; then
+            echo "::notice::Set the secret DISCORD_THEMES_WEBHOOK to share the themes on Discord."
+            exit 0
+          fi
+
+          # The release remembers which versions are in the channel already.
+          assets=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+          if grep -qx announced-themes.json <<< "$assets"; then
+            gh release download "$TAG" --pattern announced-themes.json --dir dist/announced --clobber
+          fi
+
+          status=0
+          deno run plugins:announce --themes dist/plugins/index.json \
+            dist/announced/announced-themes.json dist/announced-themes.json || status=$?
+          if [ -f dist/announced-themes.json ]; then
+            gh release upload "$TAG" dist/announced-themes.json --clobber
+          fi
+          exit "$status"

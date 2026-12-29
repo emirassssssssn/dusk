@@ -4,11 +4,11 @@ import {
     readFile,
     rm,
     writeFile,
-} from '@valenced/modules/native/fs'
-import { pluginStorageDirFor } from '@valenced/plugins/constants'
-import { getErrorStack } from '@valenced/utils/error'
-import { cloneDeep, mergeDeep } from '@valenced/utils/object'
-import type { AnyObject, DeepPartial, If } from '@valenced/utils/types'
+} from '@duskcord/modules/native/fs'
+import { pluginStorageDirFor } from '@duskcord/plugins/constants'
+import { getErrorStack } from '@duskcord/utils/error'
+import { cloneDeep, mergeDeep } from '@duskcord/utils/object'
+import type { AnyObject, DeepPartial, If } from '@duskcord/utils/types'
 
 /**
  * Get the storage path for a plugin's JSON storage document.

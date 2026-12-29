@@ -1,13 +1,13 @@
 import {
     onSettingsModulesLoaded,
     registerSettingsItem,
-} from '@valenced/discord/modules/settings'
+} from '@duskcord/discord/modules/settings'
 import { Setting } from '~plugins/start/settings/constants'
-import ValencedEnterRecoveryModeSetting from './definitions/ValencedEnterRecoveryModeSetting'
+import DuskcordEnterRecoveryModeSetting from './definitions/DuskcordEnterRecoveryModeSetting'
 
 onSettingsModulesLoaded(() => {
     registerSettingsItem(
-        Setting.ValencedEnterRecoveryMode,
-        ValencedEnterRecoveryModeSetting,
+        Setting.DuskcordEnterRecoveryMode,
+        DuskcordEnterRecoveryModeSetting,
     )
 })

@@ -1,9 +1,13 @@
-import '@valenced/modules/metro/patches'
+import '@duskcord/modules/metro/patches'
+// Before Discord's first module, as React Native's renderer reads its calls once
+import '~/styles/early'
+// Before Discord's first module too, as React's renderer looks for the hook of React DevTools only once
+import '~/devtools/early'
 
 import {
     onModuleFirstRequired,
     onModuleInitialized,
-} from '@valenced/modules/metro/subscriptions'
+} from '@duskcord/modules/metro/subscriptions'
 import { onError } from '~index'
 
 const IndexModuleId = 0
@@ -17,13 +21,33 @@ onModuleFirstRequired(IndexModuleId, function onIndexRequired() {
         if (__DEV__)
             nativeLoggingHook(`\u001b[31m--- PREINIT STAGE ---\u001b[0m`, 1)
 
+        // First, so fatal errors from here on are saved in the crash log
+        // @as-require
+        import('~/crashes/preinit')
+
+        // Right after, so the console holds the logs of the whole start
+        // @as-require
+        import('~/console/preinit')
+
         // Initialize preinit libraries
         // @as-require
-        import('@valenced/react/preinit')
+        import('@duskcord/react/preinit')
         // @as-require
-        import('@valenced/assets/preinit')
+        import('@duskcord/assets/preinit')
         // @as-require
-        import('@valenced/discord/preinit')
+        import('@duskcord/discord/preinit')
+
+        // Before any text is shown
+        // @as-require
+        import('~/intl/preinit')
+
+        // Before any module of Discord, as they read their colors once
+        // @as-require
+        import('~/themes/preinit')
+
+        // Once the plugin system knows the boot, as recovery mode takes the style hook away
+        // @as-require
+        import('~/styles/preinit')
 
         onModuleInitialized(IndexModuleId, function onIndexInitialized() {
             if (__DEV__)
@@ -45,7 +69,7 @@ onModuleFirstRequired(IndexModuleId, function onIndexRequired() {
         // @as-require
         import('~/plugins/preinit')
         // @as-require
-        import('@valenced/plugins/preinit')
+        import('@duskcord/plugins/preinit')
     } catch (e) {
         onError(e)
     }

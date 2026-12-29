@@ -2,10 +2,10 @@ import {
     listRepos,
     refreshRepo,
     setRepos,
-} from '@valenced/plugins/_/repositories'
-import { noop } from '@valenced/utils/callback'
+} from '@duskcord/plugins/_/repositories'
+import { noop } from '@duskcord/utils/callback'
 import { api } from '.'
-import type { Repo, RepoConfigEntry } from '@valenced/plugins/_/repositories'
+import type { Repo, RepoConfigEntry } from '@duskcord/plugins/_/repositories'
 
 export async function addDefaultRepoIfNeeded(
     refresh = false,

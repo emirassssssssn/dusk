@@ -1,4 +1,4 @@
-import { onAnyModuleFirstRequired } from '@valenced/modules/metro/subscriptions'
+import { onAnyModuleFirstRequired } from '@duskcord/modules/metro/subscriptions'
 import { cache, cacheBlacklistedModule, Uncached } from '../caches'
 import {
     global,
@@ -6,7 +6,7 @@ import {
     metroImportDefault,
     metroRequire,
 } from './runtime'
-import type { Metro, ValencedMetro } from '../types'
+import type { DuskcordMetro, Metro } from '../types'
 
 export let mInitializingId: Metro.ModuleID | undefined
 /** Uninitialized IDs (not blacklisted) */
@@ -16,7 +16,7 @@ export const mInitialized = new Set<Metro.ModuleID>()
 
 export const mDeps = new Map<Metro.ModuleID, Metro.DependencyMap>()
 
-export const mList: ValencedMetro.ModuleList = new Map()
+export const mList: DuskcordMetro.ModuleList = new Map()
 
 /**
  * Metro allows a bundle to be split into segments.
@@ -61,7 +61,7 @@ const registerSegment: Metro.RegisterSegmentFn = (
  */
 export function loadModuleFromSegment(
     moduleId: Metro.ModuleID,
-): ValencedMetro.ModuleDefinition | undefined {
+): DuskcordMetro.ModuleDefinition | undefined {
     const segmentId = mModuleIdToSegmentId.get(moduleId) ?? 0
     const definer = mSegmentDefiners[segmentId]
     if (!definer) return undefined
@@ -83,7 +83,7 @@ const metroDefine = (
     mDeps.set(id, dependencyMap!)
     mUninitialized.add(id)
 
-    const def: ValencedMetro.ModuleDefinition = {
+    const def: DuskcordMetro.ModuleDefinition = {
         flags: 0,
         module: undefined,
         factory: () => {
@@ -105,7 +105,7 @@ const metroDefine = (
  * 1. `__METRO_GLOBAL_PREFIX__ = ""`
  * 2. `${__METRO_GLOBAL_PREFIX__}__d = function define(...) {}`
  *    - Why don't we patch it here? Because we need to know the value of `__METRO_GLOBAL_PREFIX__` first
- *    - And since Valenced runs before everything else, we need to patch in the next steps:
+ *    - And since Duskcord runs before everything else, we need to patch in the next steps:
  *      - We chose to patch it in 4. because we can access all the global functions at that point.
  * 3. `__r`, `__d`, `__c` is set
  * 4. `__registerSegment` is set
@@ -140,6 +140,43 @@ globalThis[defineKey] = function define(origFactory, id, deps) {
 
 globalThis.__registerSegment = registerSegment
 
+/** Hooks around the outermost module factory call, with nested factory calls inside it. */
+export interface FactoryScope {
+    enter(): void
+    leave(): void
+}
+
+const factoryScopes = new Set<FactoryScope>()
+let factoryDepth = 0
+/** Scopes entered by the outermost factory call that runs now */
+let enteredScopes: FactoryScope[] = []
+
+/**
+ * Runs `enter` before each outermost module factory call and `leave` after it, until the returned function
+ * removes the scope. A scope that throws is skipped for that call.
+ */
+export function addFactoryScope(scope: FactoryScope) {
+    factoryScopes.add(scope)
+    return () => void factoryScopes.delete(scope)
+}
+
+function enterFactoryScopes() {
+    enteredScopes = [...factoryScopes]
+    for (const scope of enteredScopes)
+        try {
+            scope.enter()
+        } catch {}
+}
+
+function leaveFactoryScopes() {
+    const scopes = enteredScopes
+    enteredScopes = []
+    for (const scope of scopes)
+        try {
+            scope.leave()
+        } catch {}
+}
+
 // Why don't we use all the arguments from Metro.FactoryFn?
 // Because there's too many for Hermes to be able to use its dedicated CallN operation
 // which only supports up to 4 arguments. (Call, Call1, Call2, Call3, Call4)
@@ -149,6 +186,8 @@ function handleFactoryCall(
 ) {
     const prevId = mInitializingId
     mInitializingId = moduleObject.id!
+
+    if (factoryDepth++ === 0 && factoryScopes.size) enterFactoryScopes()
 
     try {
         factory(
@@ -188,6 +227,8 @@ function handleFactoryCall(
     } finally {
         mUninitialized.delete(mInitializingId)
         mInitializingId = prevId
+
+        if (--factoryDepth === 0 && enteredScopes.length) leaveFactoryScopes()
     }
 }
 

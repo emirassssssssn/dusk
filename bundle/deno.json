@@ -1,5 +1,5 @@
 {
-  "allowScripts": ["npm:@parcel/watcher@2.6.0", "npm:@swc/core@1.16.2", "npm:@swc/core@1.16.32"],
+  "allowScripts": ["npm:@parcel/watcher@2.6.0", "npm:@swc/core@1.16.2"],
   "unstable": ["sloppy-imports"],
   "permissions": {
     "build": {
@@ -18,6 +18,29 @@
       "sys": true,
       "run": true,
       "ffi": true
+    },
+    "announce": {
+      "read": true,
+      "write": ["./dist"],
+      "net": [
+        "discord.com",
+        "canary.discord.com",
+        "ptb.discord.com",
+        "discordapp.com"
+      ],
+      "env": ["DISCORD_PLUGINS_WEBHOOK", "DISCORD_THEMES_WEBHOOK"]
+    },
+    "link": {
+      "read": true,
+      "net": true,
+      "env": true,
+      "sys": ["hostname", "networkInterfaces", "osRelease"],
+      "run": [
+        "./node_modules/hermes-compiler/hermesc/win64-bin/hermesc.exe",
+        "./node_modules/hermes-compiler/hermesc/osx-bin/hermesc",
+        "./node_modules/hermes-compiler/hermesc/linux64-bin/hermesc"
+      ],
+      "ffi": ["./node_modules"]
     }
   }
 }

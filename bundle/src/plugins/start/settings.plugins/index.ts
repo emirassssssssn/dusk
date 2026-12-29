@@ -1,24 +1,25 @@
-import { ToastActionCreators } from '@valenced/discord/actions'
-import { onSettingsModulesLoaded } from '@valenced/discord/modules/settings'
-import { NetInfo } from '@valenced/externals/react-native-community'
-import { JsonStorageUpdateMode } from '@valenced/json-storage'
-import { pList, registerInternalPlugin } from '@valenced/plugins/_'
+import { ToastActionCreators } from '@duskcord/discord/actions'
+import { onSettingsModulesLoaded } from '@duskcord/discord/modules/settings'
+import { NetInfo } from '@duskcord/externals/react-native-community'
+import { JsonStorageUpdateMode } from '@duskcord/json-storage'
+import { pList, registerInternalPlugin } from '@duskcord/plugins/_'
 import {
     refreshAllRepos,
     updateAllPlugins,
-} from '@valenced/plugins/_/repositories'
+} from '@duskcord/plugins/_/repositories'
 import { createElement } from 'react'
 import { claimPlugins } from './claims'
 import defer * as NavigatorHeaderWithIconModule from './components/NavigatorHeaderWithIcon'
 import defer * as PluginIconModule from './components/PluginIcon'
 import manifest from './manifest.json'
+import { t } from './messages'
 import { addDefaultRepoIfNeeded } from './repos'
-import defer * as BrowseScreen from './screens/ValencedPluginsBrowseSettingScreen'
-import defer * as PluginsScreen from './screens/ValencedPluginsSettingScreen'
+import defer * as BrowseScreen from './screens/DuskcordPluginsBrowseSettingScreen'
+import defer * as PluginsScreen from './screens/DuskcordPluginsSettingScreen'
 import { openPluginSettings } from './utils/alerts'
 import { showPluginOptionsActionSheet } from './utils/sheets'
-import type { JsonStorage } from '@valenced/json-storage'
-import type { PluginApi } from '@valenced/plugins/types'
+import type { JsonStorage } from '@duskcord/json-storage'
+import type { PluginApi } from '@duskcord/plugins/types'
 import type {
     BrowsePageProps,
     PluginSettingsComponents,
@@ -114,8 +115,8 @@ function autoUpdateService(settings: Storage) {
                     lastUpdateCheck: Date.now(),
                 })
         } catch (e) {
-            ToastActionCreators.open('VALENCED_PLUGIN_UPDATE_CHECK_FAILED', {
-                text: 'Failed to check for plugin updates',
+            ToastActionCreators.open('DUSKCORD_PLUGIN_UPDATE_CHECK_FAILED', {
+                text: t.updateCheckFailed,
                 variant: 'critical',
             })
 

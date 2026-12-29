@@ -1,6 +1,6 @@
-import { lookupModule } from '@valenced/modules/finders'
-import { withDependencies, withProps } from '@valenced/modules/finders/filters'
-import { proxify } from '@valenced/utils/proxy'
+import { lookupModule } from '@duskcord/modules/finders'
+import { withDependencies, withProps } from '@duskcord/modules/finders/filters'
+import { proxify } from '@duskcord/utils/proxy'
 
 const { partial, relative } = withDependencies
 

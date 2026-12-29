@@ -1,6 +1,6 @@
-import { registerJSMethod } from '@valenced/modules/native'
-import { getErrorStack } from '@valenced/utils/error'
-import { sleepReject } from '@valenced/utils/promise'
+import { registerJSMethod } from '@duskcord/modules/native'
+import { getErrorStack } from '@duskcord/utils/error'
+import { sleepReject } from '@duskcord/utils/promise'
 import { pUnscopedApi as uapi } from '../apis'
 import {
     MaxStopWaitTime,
@@ -66,12 +66,19 @@ export async function handlePluginError(
 
     plugin.api?.logger?.error('Plugin encountered an error', e)
 
-    if (
-        critical &&
-        !isPluginEssential(getInternalPluginMeta(plugin)) &&
-        isPluginEnabled(plugin)
-    )
-        await plugin.disable()
+    const meta = getInternalPluginMeta(plugin)
+    if (critical && !isPluginEssential(meta) && isPluginEnabled(plugin)) {
+        if (!meta.dev) {
+            await plugin.disable()
+            return
+        }
+
+        // A plugin from the computer stays for its next code, which comes once the error is fixed. Until then it
+        // doesn't start, and what it did so far is undone.
+        addPluginFlags(plugin, PluginFlags.Failed)
+        if (!isPluginStopped(plugin) && !(meta.status & Status.Stopping))
+            await stopPlugin(plugin).catch(() => {})
+    }
 }
 
 function resolvePluginOptions(plugin: AnyPlugin, meta: InternalPluginMeta) {
@@ -152,6 +159,14 @@ export async function disablePluginInActiveSlot(plugin: AnyPlugin) {
 
     const meta = getInternalPluginMeta(plugin)
 
+    // Turning off a plugin from the computer ends its run. One that took an installed plugin's place gives it back,
+    // which is then turned off as always.
+    const { dev } = meta
+    if (dev) {
+        await dev.end()
+        if (!dev.replaced) return
+    }
+
     if (isPluginEssential(meta))
         throw new Error(
             `Plugin "${plugin.manifest.id}" is essential and cannot be disabled`,
@@ -216,10 +231,10 @@ export async function runPluginLate(plugin: AnyPlugin) {
     computePendingNodes()
 
     for (const plugin of pListOrdered.filter(isPluginStopped)) {
-        // Native would write this after valenced.plugins.restart
+        // Native would write this after duskcord.plugins.restart
         adoptPluginFlags(plugin, PluginFlags.StartedLate)
 
-        await callPluginSystemMethod('valenced.plugins.restart', [
+        await callPluginSystemMethod('duskcord.plugins.restart', [
             plugin.manifest.id,
         ])
 
@@ -364,6 +379,9 @@ export async function startPlugin(plugin: AnyPlugin) {
     }
 }
 
+/** Count of finished stops of each plugin. */
+const finishedStops = new WeakMap<AnyPlugin, number>()
+
 /**
  * Stops running plugin, cascading stop to linked dependents and executing cleanups.
  *
@@ -392,6 +410,7 @@ export async function stopPlugin(plugin: AnyPlugin, stopNative = true) {
 
     const { lifecycles } = plugin
     const { promises, handleError } = meta
+    const stops = finishedStops.get(plugin)
 
     if (meta.status & (Status.PreIniting | Status.Initing | Status.Starting))
         await Promise.race([
@@ -404,6 +423,9 @@ export async function stopPlugin(plugin: AnyPlugin, stopNative = true) {
             addPluginFlags(plugin, PluginFlags.PendingReload)
             return handleError(e)
         })
+
+    // Another stop finished meanwhile, such as one from the handling of that error
+    if (finishedStops.get(plugin) !== stops) return
 
     await Promise.all(getLinkedDependents(plugin).map(dep => stopPlugin(dep)))
 
@@ -429,13 +451,14 @@ export async function stopPlugin(plugin: AnyPlugin, stopNative = true) {
         meta.cleanups.length = 0
         meta.linkedDependencies.clear()
         meta.status = 0
+        finishedStops.set(plugin, (finishedStops.get(plugin) ?? 0) + 1)
     }
 
-    if (stopNative) await callPluginSystemMethod('valenced.plugins.stop', [id])
+    if (stopNative) await callPluginSystemMethod('duskcord.plugins.stop', [id])
 }
 
 // Native is stopping a plugin and is waiting on us to stop the JS half , and to cascade.
-registerJSMethod('valenced.plugins.stopping', async (id: string) => {
+registerJSMethod('duskcord.plugins.stopping', async (id: string) => {
     const plugin = pList.get(id)
     // Native-only plugin, or one JS never started.
     if (!plugin || isPluginStopped(plugin)) return

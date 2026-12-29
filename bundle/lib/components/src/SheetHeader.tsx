@@ -1,4 +1,4 @@
-import { Design } from '@valenced/discord/design'
+import { Design } from '@duskcord/discord/design'
 import { StyleSheet } from 'react-native'
 import type { ReactNode } from 'react'
 
@@ -29,7 +29,7 @@ export default function SheetHeader({
             style={[styles.header, right && styles.reverse]}
         >
             <Design.Text
-                variant="heading-lg/semibold"
+                variant="redesign/heading-18/semibold"
                 color="mobile-text-heading-primary"
                 accessibilityRole="header"
                 style={[styles.title, right && styles.titleRight]}

@@ -1,6 +1,6 @@
 #import "Plugins/RepoStore.h"
 #import "Logger.h"
-#import "ValencedCoreBridge.h"
+#import "DuskcordCoreBridge.h"
 
 @implementation UserRepo
 
@@ -28,13 +28,13 @@
 
 - (NSArray<UserRepo *> *)list {
     char *error = NULL;
-    char *json = ValencedCore_RepoStoreList(&error);
+    char *json = DuskcordCore_RepoStoreList(&error);
     if (!json) {
-        ValencedLog(@"Failed to read repos config: %@", ValencedCore_ConsumeError(error));
+        DuskcordLog(@"Failed to read repos config: %@", DuskcordCore_ConsumeError(error));
         return @[];
     }
 
-    NSData *data = [ValencedCore_ConsumeString(json) dataUsingEncoding:NSUTF8StringEncoding];
+    NSData *data = [DuskcordCore_ConsumeString(json) dataUsingEncoding:NSUTF8StringEncoding];
     NSArray *raw = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
     if (![raw isKindOfClass:[NSArray class]]) return @[];
 
@@ -59,22 +59,22 @@
     NSString *json = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
 
     char *error = NULL;
-    if (ValencedCore_RepoStoreSet(json.UTF8String, &error) != 0) {
-        return ValencedCore_ConsumeError(error);
+    if (DuskcordCore_RepoStoreSet(json.UTF8String, &error) != 0) {
+        return DuskcordCore_ConsumeError(error);
     }
     return nil;
 }
 
 - (NSURL *)cacheDirForURL:(NSString *)url {
-    return [self fileURLFor:ValencedCore_RepoStoreCacheDir(url.UTF8String, NULL) label:url];
+    return [self fileURLFor:DuskcordCore_RepoStoreCacheDir(url.UTF8String, NULL) label:url];
 }
 
 - (NSURL *)cachedIndexFileForURL:(NSString *)url {
-    return [self fileURLFor:ValencedCore_RepoStoreCachedIndexFile(url.UTF8String, NULL) label:url];
+    return [self fileURLFor:DuskcordCore_RepoStoreCachedIndexFile(url.UTF8String, NULL) label:url];
 }
 
 - (NSURL *)cachedETagFileForURL:(NSString *)url {
-    return [self fileURLFor:ValencedCore_RepoStoreCachedETagFile(url.UTF8String, NULL) label:url];
+    return [self fileURLFor:DuskcordCore_RepoStoreCachedETagFile(url.UTF8String, NULL) label:url];
 }
 
 - (nullable RepoIndex *)cachedIndexForURL:(NSString *)url {
@@ -82,20 +82,20 @@
     if (![[NSFileManager defaultManager] fileExistsAtPath:file.path]) return nil;
     NSString *text = [NSString stringWithContentsOfURL:file encoding:NSUTF8StringEncoding error:nil];
     if (!text) {
-        ValencedLog(@"Failed to read cached index for '%@'", url);
+        DuskcordLog(@"Failed to read cached index for '%@'", url);
         return nil;
     }
     RepoIndex *index = ParseRepoIndex(text, url);
-    if (!index) ValencedLog(@"Failed to read cached index for '%@': invalid index", url);
+    if (!index) DuskcordLog(@"Failed to read cached index for '%@': invalid index", url);
     return index;
 }
 
 - (NSURL *)fileURLFor:(char *)path label:(NSString *)label {
     if (!path) {
-        ValencedLog(@"Failed to resolve repository path for '%@'", label);
+        DuskcordLog(@"Failed to resolve repository path for '%@'", label);
         return [NSURL fileURLWithPath:@""];
     }
-    return [NSURL fileURLWithPath:ValencedCore_ConsumeString(path)];
+    return [NSURL fileURLWithPath:DuskcordCore_ConsumeString(path)];
 }
 
 @end

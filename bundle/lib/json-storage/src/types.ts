@@ -1,9 +1,9 @@
-import type { AnyObject } from '@valenced/utils/types'
+import type { AnyObject } from '@duskcord/utils/types'
 import type { JsonStorage, JsonStorageOptions } from '.'
 
-declare module '@valenced/plugins/types' {
+declare module '@duskcord/plugins/types' {
     export interface UnscopedPreInitPluginApi {
-        jsonStorage: typeof import('@valenced/json-storage')
+        jsonStorage: typeof import('@duskcord/json-storage')
     }
 
     export interface PluginApiExtensionsOptions {

@@ -6,7 +6,7 @@ import type { InternalPluginManifest } from './types'
 // TODO: This has to be shared from native somehow
 export const ManifestFormat = 1
 
-export const ApiDependencyId = 'valenced.api'
+export const ApiDependencyId = 'duskcord.api'
 export const DiscordDependencyId = 'discord'
 
 /** IDs any plugin may depend on without another plugin declaring them. */
@@ -23,6 +23,56 @@ export function parseBundleVersion(version: string): PluginVersion {
     const [segments, label] = version.split('-')
     const nums = segments!.split('.').map(Number)
     return label ? { nums, label } : { nums }
+}
+
+/** A version as `Version.kt` in core writes it: numbers, then a label for a version before a release. */
+export const VersionRegex = /^\d+(?:\.\d+)*(?:-[a-z0-9]+)?$/
+
+const RangeBoundRegex = /^(<=|>=|<|>|=)(\d+(?:\.\d+)*)$/
+
+function compareNumbers(a: number[], b: number[]) {
+    for (let index = 0; index < Math.max(a.length, b.length); index++) {
+        const difference = (a[index] ?? 0) - (b[index] ?? 0)
+        if (difference) return Math.sign(difference)
+    }
+    return 0
+}
+
+/** Whether a range, `*` or bounds like `>=1.0 <2`, is written right. */
+export function isValidRange(range: string) {
+    const text = range.trim()
+    return (
+        text === '*' ||
+        (text !== '' &&
+            text.split(/\s+/).every(bound => RangeBoundRegex.test(bound)))
+    )
+}
+
+/**
+ * Whether a version is in a range, compared on its numbers only, as `VersionRange.satisfies` in core does: `1.5-rc`
+ * is in `>=1.0 <2`, and `2.0-rc` isn't in `<2`. `false` for a range that isn't written right.
+ */
+export function satisfiesRange(range: string, version: PluginVersion) {
+    const text = range.trim()
+    if (text === '*') return true
+    if (!isValidRange(text)) return false
+
+    return text.split(/\s+/).every(bound => {
+        const [, op, nums] = RangeBoundRegex.exec(bound)!
+        const order = compareNumbers(version.nums, nums!.split('.').map(Number))
+        switch (op) {
+            case '<':
+                return order < 0
+            case '<=':
+                return order <= 0
+            case '>':
+                return order > 0
+            case '>=':
+                return order >= 0
+            default:
+                return order === 0
+        }
+    })
 }
 
 export function isEnabledByDefault(manifest: InternalPluginManifest): boolean {

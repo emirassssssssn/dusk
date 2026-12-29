@@ -1,6 +1,6 @@
+import type { ReactNavigationParamList } from '@duskcord/externals/react-navigation'
+import type { AnyFunction, AnyObject } from '@duskcord/utils/types'
 import type { StackScreenProps } from '@react-navigation/stack'
-import type { ReactNavigationParamList } from '@valenced/externals/react-navigation'
-import type { AnyFunction, AnyObject } from '@valenced/utils/types'
 import type {
     ComponentProps,
     ComponentType,
@@ -64,6 +64,9 @@ export namespace DiscordModules {
 
             callback(cb: () => void): void
             throttledCallback(): unknown
+
+            /** Tells everyone who listens that something changed. */
+            emitChange(): void
 
             getName(): string
 
@@ -268,19 +271,35 @@ export namespace DiscordModules {
 
     export namespace Components {
         export namespace Styles {
-            export type TextType = 'heading' | 'body'
+            export type TextType = 'heading' | 'text'
             export type BasicTextSize = 'sm' | 'md' | 'lg'
-            export type HeadingTextSize = BasicTextSize | 'xs' | 'xl' | 'xxl'
-            export type BodyTextSize = BasicTextSize | 'xs'
-            export type HeadingTextWeight = 'medium' | 'semibold'
-            export type TextWeight = 'normal' | HeadingTextWeight
+            export type BasicTextSizeWithExtraLarges =
+                | BasicTextSize
+                | 'xl'
+                | 'xxl'
+            export type TextSize = BasicTextSizeWithExtraLarges | 'xs' | 'xxs'
+            export type TextWeight = 'normal' | 'medium' | 'semibold' | 'bold'
+            export type TextWeightWithExtraBold = TextWeight | 'extrabold'
+            export type RedesignTextCategory =
+                | 'message-preview'
+                | 'channel-title'
 
-            // As of 357017, `text-*` became `body-*`, and headings only come in medium and semibold
             export type TextVariant =
-                | `heading-${HeadingTextSize}/${HeadingTextWeight}`
-                | `body-${BodyTextSize}/${TextWeight}`
+                | `heading-${BasicTextSizeWithExtraLarges}/${TextWeightWithExtraBold}`
+                | `text-${TextSize}/${TextWeight}`
                 | `display-${BasicTextSize}`
+                | `redesign/${RedesignTextCategory}/${TextWeight}`
+                | 'redesign/heading-18/bold'
+                | 'redesign/heading-18/semibold'
                 | 'eyebrow'
+                | 'code'
+                // The new design, from Discord 360.9. Duskcord gives each Discord all of these names.
+                | `heading-xs/${'medium' | 'semibold'}`
+                | `body-${'xs' | 'sm' | 'md' | 'lg'}/${'normal' | 'medium' | 'semibold'}`
+                | `footnote/${'normal' | 'medium' | 'semibold'}`
+                | `mono-md/${'normal' | 'bold'}`
+                | 'display-xs'
+                | `nitro-${'xs' | 'sm' | 'md' | 'lg'}`
 
             export type TextStyleSheet = Record<TextVariant, TextStyle>
             export type CreateStylesFunction = <
@@ -697,15 +716,12 @@ export namespace DiscordModules {
 
         export interface SliderProps {
             step: number
-            defaultValue?: number
             value: number
-            minValue: number
-            maxValue: number
-            formatValue?: (value: number) => string
-            onChange: (value: number) => void
-            onChangeEnd?: (value: number) => void
-            accessibilityHint?: string
-            accessibilityLabel?: string
+            minimumValue: number
+            maximumValue: number
+            onValueChange: (value: number) => void
+            onSlidingStart?: () => void
+            onSlidingComplete?: (value: number) => void
             startIcon?: ReactNode
             endIcon?: ReactNode
         }
