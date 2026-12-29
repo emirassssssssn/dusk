@@ -18,7 +18,7 @@ private const val CHANGED = "duskcord.link.changed"
  */
 val linkSupport by tweak {
     val link = LinkController(
-        currentInstance = { DuskcordBridgeRegistry.currentReactInstance },
+        currentInstance = { DuskcordBridgeRegistry.currentJS },
         notify = { instance ->
             // An event and not a call: JS reads with `take` when it gets to it
             DuskcordBridgeRegistry.emitDeviceEvent(instance, CHANGED)

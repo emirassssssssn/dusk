@@ -1,0 +1,397 @@
+package app.duskcord.xposed.tweaks
+
+import android.app.Activity
+import android.app.Application
+import android.content.Context
+import android.content.res.XModuleResources
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.Process
+import android.os.SystemClock
+import android.widget.Toast
+import app.duskcord.xposed.DexFinder
+import app.duskcord.xposed.DuskcordConstants
+import app.duskcord.xposed.Tweak
+import app.duskcord.xposed.crashes.CrashStore
+import app.duskcord.xposed.hook
+import app.duskcord.xposed.intl.LanguageFile
+import app.duskcord.logger
+import app.duskcord.xposed.loadClassOrNull
+import app.duskcord.xposed.logs.LogFiles
+import app.duskcord.xposed.phoenix.Phoenix
+import app.duskcord.xposed.phoenix.PhoenixBridge
+import app.duskcord.xposed.phoenix.PhoenixLog
+import app.duskcord.xposed.phoenix.PhoenixLogger
+import app.duskcord.xposed.phoenix.PhoenixStartup
+import app.duskcord.xposed.phoenix.js.EngineGuard
+import app.duskcord.xposed.phoenix.js.EngineSession
+import app.duskcord.xposed.phoenix.js.PhoenixEngine
+import app.duskcord.xposed.phoenix.js.PhoenixMethods
+import app.duskcord.xposed.phoenix.js.ThemeMemory
+import app.duskcord.xposed.phoenix.savesLogs
+import app.duskcord.xposed.phoenix.settings.AndroidPageHost
+import app.duskcord.xposed.phoenix.settings.PageTexts
+import app.duskcord.xposed.phoenix.settings.PagesGuard
+import app.duskcord.xposed.phoenix.settings.pageTexts
+import app.duskcord.xposed.phoenix.settings.processCrashed
+import app.duskcord.xposed.phoenix.ui.Layouts
+import app.duskcord.xposed.phoenix.ui.PropTable
+import app.duskcord.xposed.tweak
+import app.duskcord.xposed.tweaks.base.receiveActivity
+import app.duskcord.xposed.tweaks.base.receiveContext
+import app.duskcord.xposed.tweaks.bridge.DuskcordBridgeRegistry
+import org.luckypray.dexkit.query.FindClass
+import java.io.File
+import java.lang.ref.WeakReference
+
+/**
+ * Phoenix's host. Discord's launch code calls its `start(Application, boolean)` by name when Phoenix starts, for the
+ * launcher activity or for a notification. So the name stays the same in every build.
+ */
+private const val HOST = "com.discord.nativeapp.FatClient"
+
+/** Phoenix's bridge to its core, in each package Discord kept it in. Older builds lack `leyline`. */
+private val GUEST_HOSTS = listOf(
+    "com.discord.nativeapp.leyline.bridge.GuestHost",
+    "com.discord.nativeapp.bridge.GuestHost",
+)
+
+/** Names that only Phoenix's prop table holds all of. It is a class with an obfuscated name. */
+private val PROP_TABLE_NAMES =
+    listOf("absolute", "accessibilityKeepsChildren", "navigate", "paneTitle", "press", "stackHeader", "uikitPush")
+
+/** Where [DexFinder] keeps the classes that use all of [PROP_TABLE_NAMES]. */
+private const val PROP_TABLE_KEY = "phoenix:propTableClasses"
+
+/** The activity on the screen, for the dialogs of Duskcord's pages. */
+@Volatile
+private var resumedActivity = WeakReference<Activity>(null)
+
+/** Duskcord's JS engine, once it was made. It hears when the app comes to the screen and leaves it. */
+@Volatile
+private var jsSession: EngineSession? = null
+
+/**
+ * Starts Duskcord's parts in Discord's Phoenix client, the client without React Native. See `docs/phoenix.md`.
+ *
+ * Phoenix runs with the app's own application, so the parts that don't need React Native, such as the network engine,
+ * get their context and start there as in the other client. Duskcord's bundle and its plugins need a JS engine, which
+ * Phoenix doesn't have, so Duskcord brings one, see [PhoenixEngine]. When Phoenix starts, Duskcord opens Phoenix's
+ * log file, starts that engine and lets [PhoenixBridge] add Duskcord's section to Phoenix's settings.
+ */
+val phoenixSupport by tweak {
+    val host = classLoader.loadClassOrNull(HOST)
+    val guestHost = GUEST_HOSTS.firstNotNullOfOrNull { classLoader.loadClassOrNull(it) }
+    if (host == null && guestHost == null) {
+        log.i("This Discord has no Phoenix client")
+        Phoenix.log.drop()
+        return@tweak
+    }
+    val plog = PhoenixLogger(log, Phoenix.log)
+
+    val bridge = guestHost?.let { cls ->
+        try {
+            PhoenixBridge(cls, plog).also { it.install() }
+        } catch (e: Throwable) {
+            plog.e("Failed to hook Phoenix's bridge for Duskcord's pages", e)
+            null
+        }
+    }
+
+    val startup = PhoenixStartup<Context, Activity>(
+        onStart = { ctx, sign ->
+            plog.i("$sign, so Duskcord starts its parts for Phoenix")
+            // Does nothing if the app's own application gave the context, as it does in Discord 360.9 and 361.7
+            receiveContext(ctx)
+            networkController?.phoenixStarted()
+            startPages(bridge, ctx, plog)
+        },
+        onActivity = { act -> receiveActivity(act) },
+    )
+    Phoenix.startup = startup
+    val phoenix = PhoenixHooks(plog, startup)
+
+    try {
+        host?.let(phoenix::hookHost)
+    } catch (e: Throwable) {
+        plog.e("Failed to hook the start of Phoenix's host", e)
+    }
+
+    try {
+        guestHost?.let(phoenix::hookBridge)
+    } catch (e: Throwable) {
+        plog.e("Failed to hook Phoenix's bridge", e)
+    }
+
+    // Phoenix's main activity comes before its bridge, so it is a sign of its own.
+    withAppContext { ctx ->
+        try {
+            phoenix.watchActivities(ctx)
+        } catch (e: Throwable) {
+            plog.e("Failed to watch the activities of the app for Phoenix", e)
+        }
+    }
+}
+
+/**
+ * Opens Phoenix's log file, reads Phoenix's prop table away from the main thread, then lets the bridge add Duskcord's
+ * pages and starts the JS engine that draws them. Leaves the pages out after Phoenix closed by a crash with them, see
+ * [PagesGuard], and the engine after a crash with it, see [EngineGuard].
+ */
+private fun Tweak.startPages(bridge: PhoenixBridge?, context: Context, plog: PhoenixLogger) {
+    val app = context.applicationContext ?: context
+    Thread({
+        try {
+            val files = File(appInfo.dataDir, DuskcordConstants.FILES_DIR)
+            val logs = LogFiles(File(files, "logs"), Process.myPid())
+            if (savesLogs(File(files, "preferences.json"))) openPhoenixLog(app, logs) else Phoenix.log.drop()
+            if (bridge == null) {
+                plog.w("Phoenix's bridge isn't hooked, so Duskcord's pages stay out of its settings")
+                return@Thread
+            }
+
+            val crashes = CrashStore(File(files, "crashes"))
+            val guard = PagesGuard(File(files, "phoenix"), DuskcordConstants.LOADER_VERSION, Process.myPid()) { pid ->
+                processCrashed(app, pid, crashes)
+            }
+            when (guard.start()) {
+                PagesGuard.Start.ALLOWED -> Unit
+                PagesGuard.Start.TURNED_OFF -> {
+                    plog.w("Phoenix closed by a crash while Duskcord's section was in its settings, so it stays out now")
+                    tell(app, files) { it.pagesOff }
+                    return@Thread
+                }
+
+                PagesGuard.Start.OFF -> {
+                    plog.w("Duskcord's section stays out of Phoenix's settings until the next version, after a crash")
+                    return@Thread
+                }
+            }
+
+            val table = readPropTable(plog)
+            if (table == null) {
+                plog.w("Phoenix's prop table wasn't found, so Duskcord's pages stay out of its settings")
+                return@Thread
+            }
+            val missing = table.missing(Layouts.REQUIRED)
+            if (missing.isNotEmpty()) {
+                plog.w("Phoenix lacks props that Duskcord's pages need: ${missing.joinToString()}")
+                return@Thread
+            }
+            val assets = moduleAssets(modulePath, plog)
+            val engineGuard = EngineGuard(File(files, "phoenix"), DuskcordConstants.LOADER_VERSION, Process.myPid()) { pid ->
+                processCrashed(app, pid, crashes)
+            }
+            val engine = makeEngine(bridge, app, files, assets, engineGuard, plog)
+            val host = AndroidPageHost(
+                context = app,
+                log = log,
+                logFiles = logs,
+                dataDir = appInfo.dataDir,
+                saveLogs = { on -> if (on) openPhoenixLog(app, logs) else Phoenix.log.close() },
+                activity = { resumedActivity.get() },
+                asset = assets,
+                engineOff = engine == null && engineGuard.off,
+                allowEngine = engineGuard::allow,
+            )
+            bridge.start(table, host, guard, engine?.session) { on -> engine?.showing(on) }
+            val drawnBy = if (engine == null) "Duskcord draws them itself" else "its JS engine draws them"
+            plog.i("Duskcord's pages are ready for Phoenix's settings, with ${table.size} props, and $drawnBy")
+            if (engine != null) {
+                engine.start()
+                jsSession = engine.session
+            }
+        } catch (e: Throwable) {
+            plog.e("Failed to prepare Duskcord's pages for Phoenix", e)
+        }
+    }, "Duskcord Phoenix").apply { isDaemon = true }.start()
+}
+
+/**
+ * Sends Duskcord's lines about Phoenix to a log file of Settings > Duskcord > Log files, the lines since the start of
+ * the process first. Only while "Save logs to a file" is on, as for the console's files.
+ */
+private fun openPhoenixLog(context: Context, logs: LogFiles) {
+    Phoenix.log.open(phoenixLogHeader(context)) { logs.append(it) }
+}
+
+/** Tells the user something with a toast, in the language of Duskcord's pages. */
+private fun tell(context: Context, files: File, text: (PageTexts) -> String) {
+    val texts = LanguageFile(File(files, "language.json")).read().pageTexts
+    Handler(Looper.getMainLooper()).post { Toast.makeText(context, text(texts), Toast.LENGTH_LONG).show() }
+}
+
+/**
+ * Makes Duskcord's JS engine, which runs the bundle and its plugins in Phoenix as React Native does in the other
+ * client. Null if it stays off: after Phoenix closed by a crash with it, or in a module without its scripts.
+ * Duskcord's pages that are written in Kotlin show then.
+ */
+private fun makeEngine(
+    bridge: PhoenixBridge,
+    context: Context,
+    files: File,
+    assets: (String) -> ByteArray?,
+    guard: EngineGuard,
+    plog: PhoenixLogger,
+): PhoenixEngine? {
+    when (guard.start()) {
+        EngineGuard.Start.ALLOWED -> Unit
+        EngineGuard.Start.TURNED_OFF -> {
+            val doing = if (guard.crashedIn == EngineGuard.Phase.STARTING) "started" else "showed its views"
+            plog.w("Phoenix closed by a crash while Duskcord's JS engine $doing, so the engine stays off now")
+            tell(context, files) { it.engineOff }
+            return null
+        }
+
+        EngineGuard.Start.OFF -> {
+            plog.w("Duskcord's JS engine stays off after a crash, until the user turns it on or the next version comes")
+            return null
+        }
+    }
+
+    val layer = assets(EngineSession.LAYER_NAME)
+    val bundle = assets(EngineSession.BUNDLE_NAME)
+    if (layer == null || bundle == null) {
+        plog.w("The module has no scripts for Phoenix, so Duskcord draws its pages itself")
+        return null
+    }
+
+    val theme = ThemeMemory(File(File(files, "phoenix"), "theme"))
+    PhoenixMethods(context, { resumedActivity.get() }, bridge, theme, plog).register(DuskcordBridgeRegistry)
+    return PhoenixEngine(
+        bridge = bridge,
+        log = plog,
+        console = logger("phoenixJs"),
+        layer = layer,
+        bundle = bundle,
+        guard = guard,
+        theme = theme,
+        pictures = File(context.cacheDir, "duskcord-phoenix-pictures"),
+        stopped = { tell(context, files) { it.engineStopped } },
+    ).also { it.cleanPictures() }
+}
+
+/** Reads the files of the module's `assets/phoenix`, such as Duskcord's logo and changelog. */
+private fun moduleAssets(modulePath: String, plog: PhoenixLogger): (String) -> ByteArray? {
+    val assets = try {
+        XModuleResources.createInstance(modulePath, null).assets
+    } catch (e: Throwable) {
+        plog.w("The module's assets can't be read for Duskcord's pages", e)
+        null
+    }
+    return { name -> runCatching { assets?.open("phoenix/$name")?.use { it.readBytes() } }.getOrNull() }
+}
+
+/** Like the first line of the console's files, with what runs. */
+@Suppress("DEPRECATION")
+private fun phoenixLogHeader(context: Context): String {
+    val discord = runCatching {
+        val info = context.packageManager.getPackageInfo(context.packageName, 0)
+        val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else info.versionCode
+        "Discord ${info.versionName} ($code)"
+    }.getOrDefault("Discord")
+    val android = "Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})"
+    val started = PhoenixLog.stamp(System.currentTimeMillis())
+    val duskcord = "Duskcord ${DuskcordConstants.LOADER_VERSION}"
+    return "--- $duskcord, $discord, $android, in Discord's Phoenix client. Log started $started ---\n"
+}
+
+/**
+ * The table is a static array of a class that uses all of [PROP_TABLE_NAMES]. A name's place in it is its key. The log
+ * file says why it wasn't found.
+ */
+private fun readPropTable(plog: PhoenixLogger): PropTable? {
+    val started = SystemClock.elapsedRealtime()
+    val find = FindClass().apply { matcher { usingEqStrings(PROP_TABLE_NAMES) } }
+    val classes = DexFinder.findValue(
+        PROP_TABLE_KEY,
+        { names: List<String> -> names.joinToString(",") },
+        { text -> text.split(',').filter(String::isNotEmpty) },
+    ) { findClass(find).map { it.name } }
+    val took = SystemClock.elapsedRealtime() - started
+    if (classes == null) {
+        plog.w("DexKit couldn't search Discord's code for Phoenix's prop table")
+        return null
+    }
+    val name = classes.singleOrNull()
+    if (name == null) {
+        plog.w("${classes.size} classes use all names of Phoenix's prop table: ${classes.joinToString()}")
+        return null
+    }
+
+    val table = Class.forName(name, false, DexFinder.classLoader)
+    val field = table.declaredFields.singleOrNull {
+        java.lang.reflect.Modifier.isStatic(it.modifiers) && it.type == Array<String>::class.java
+    }
+    if (field == null) {
+        plog.w("$name, the class of Phoenix's prop table, has no single array of names")
+        return null
+    }
+    field.isAccessible = true
+    val names = (field.get(null) as? Array<*>)?.map { it as? String ?: return null } ?: return null
+    plog.i("Phoenix's prop table is $name, with ${names.size} names, found in $took ms")
+    return PropTable(names).takeIf { it.hasAll(PROP_TABLE_NAMES) }
+}
+
+private class PhoenixHooks(private val log: PhoenixLogger, private val startup: PhoenixStartup<Context, Activity>) {
+    /** Both `start` methods of the host lead to the one with the boolean. Each start counts once. */
+    fun hookHost(host: Class<*>) {
+        val starts = host.declaredMethods.filter { method ->
+            method.name == "start" && method.parameterTypes.firstOrNull() == Application::class.java
+        }
+        if (starts.isEmpty()) {
+            log.w("Phoenix's host has no start method that Duskcord knows")
+            return
+        }
+        for (start in starts) {
+            start.hook {
+                before { (args.firstOrNull() as? Application)?.let(startup::hostStarts) }
+            }
+        }
+        log.i("Hooked the start of Phoenix's host")
+    }
+
+    /** Also a start for a notification makes the bridge, without any activity. */
+    fun hookBridge(guestHost: Class<*>) {
+        for (constructor in guestHost.declaredConstructors) {
+            constructor.hook {
+                after {
+                    val context = args.firstOrNull() as? Context ?: return@after
+                    startup.bridgeCreated(context.applicationContext ?: context)
+                }
+            }
+        }
+    }
+
+    /** The context is the app's own application, which has no application context yet. */
+    fun watchActivities(context: Context) {
+        val app = context as? Application ?: context.applicationContext as? Application ?: return
+        app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+            /** How many activities show. The app is on the screen while there is one. */
+            private var shown = 0
+
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) =
+                startup.activityCreated(activity, activity.javaClass.name, activity.application ?: app)
+
+            override fun onActivityStarted(activity: Activity) {
+                if (shown++ == 0) jsSession?.appState(true)
+            }
+
+            override fun onActivityResumed(activity: Activity) {
+                resumedActivity = WeakReference(activity)
+            }
+
+            override fun onActivityPaused(activity: Activity) {
+                if (resumedActivity.get() === activity) resumedActivity = WeakReference(null)
+            }
+            override fun onActivityStopped(activity: Activity) {
+                shown = (shown - 1).coerceAtLeast(0)
+                if (shown == 0) jsSession?.appState(false)
+            }
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        })
+    }
+}

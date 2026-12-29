@@ -99,8 +99,28 @@ private fun Tweak.hookLauncherActivity(ctx: Context) {
     }
 }
 
+/**
+ * For `phoenixSupport`, in case the app gave no context before Discord's Phoenix client started. Phoenix runs with the
+ * app's own application, so the hook of `attachBaseContext` gives the context there too. Only the first context counts.
+ */
+internal fun Tweak.receiveContext(ctx: Context) {
+    synchronized(subscriberLock) {
+        if (contextRef.get() != null) return
+        contextRef = WeakReference(ctx)
+    }
+    log.i("Got Context")
+    drainContextSubscribers(ctx)
+}
+
+/** For `phoenixSupport`. Phoenix's main activity is another class than the launcher activity hooked above. */
+internal fun Tweak.receiveActivity(act: Activity) {
+    activityRef = WeakReference(act)
+    log.i("Got Activity")
+    drainActivitySubscribers(act)
+}
+
 /** Returns the class name of the activity that the launcher intent resolves to, following activity aliases. */
-private fun launcherActivityName(ctx: Context): String {
+internal fun launcherActivityName(ctx: Context): String {
     val pm = ctx.packageManager
     val intent = pm.getLaunchIntentForPackage(ctx.packageName)
         ?: error("No launch intent for ${ctx.packageName}")

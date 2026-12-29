@@ -18,6 +18,7 @@ import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocketFactory
 import javax.net.ssl.TrustManagerFactory
+import javax.net.ssl.X509TrustManager
 import kotlin.concurrent.thread
 import okio.ByteString.Companion.encodeUtf8
 
@@ -132,6 +133,9 @@ internal class FakeNetwork : AutoCloseable {
     )
 
     val clientSockets: SSLSocketFactory = clientContext.socketFactory
+
+    /** Vouches for the servers of this network, and for nobody else. */
+    val trustManager: X509TrustManager get() = trust.trustManagers.filterIsInstance<X509TrustManager>().single()
     val port get() = filter.localPort
 
     val environment = object : NetworkEnvironment {
@@ -337,14 +341,15 @@ internal class FakeNetwork : AutoCloseable {
             return SSLContext.getInstance("TLS").apply { init(keys.keyManagers, null, null) }
         }
 
-        private val clientContext by lazy {
+        private val trust by lazy {
             val trusted = KeyStore.getInstance(KeyStore.getDefaultType()).apply {
                 load(null)
                 setCertificateEntry("server", keyStore("server").getCertificate("server"))
             }
-            val trust = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply { init(trusted) }
-            SSLContext.getInstance("TLS").apply { init(null, trust.trustManagers, null) }
+            TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply { init(trusted) }
         }
+
+        private val clientContext by lazy { SSLContext.getInstance("TLS").apply { init(null, trust.trustManagers, null) } }
     }
 }
 

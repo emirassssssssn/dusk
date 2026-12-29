@@ -18,10 +18,12 @@ interface BundleManifestPlugin {
     dependencies?: Record<string, { version?: string }>
     /** Overrides the bundle version. Stubs only. */
     version?: string
-    // Metadata, stubs only. Native shows a restored stub before JS can fill these in.
+    // Texts of every plugin. Native shows a restored stub before JS can fill these in, and Duskcord's pages in
+    // Phoenix show them all, as Phoenix runs without JS.
     name?: string
     description?: string
     author?: string
+    /** Stubs only. */
     contributors?: string[]
     icon?: string
     defaultSource?: {
@@ -125,16 +127,19 @@ export async function getInternalPluginManifests(
             manifests.push({
                 id: manifest.id,
                 ...(version !== undefined && { version }),
-                ...(defaultSource && {
-                    name: manifest.name,
+                // Duskcord's pages in Phoenix show these, as Phoenix runs without the script
+                ...(manifest.name && { name: manifest.name }),
+                ...(manifest.description && {
                     description: manifest.description,
-                    author:
-                        manifest.author &&
-                        formatPluginContributor(manifest.author),
+                }),
+                ...(manifest.author && {
+                    author: formatPluginContributor(manifest.author),
+                }),
+                ...(manifest.icon && { icon: manifest.icon }),
+                ...(defaultSource && {
                     contributors: manifest.contributors?.map(
                         formatPluginContributor,
                     ),
-                    icon: manifest.icon,
                 }),
                 ...(manifest.essential && { essential: true }),
                 ...((enabledByDefault === 'dev' ? dev : enabledByDefault) && {

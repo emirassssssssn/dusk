@@ -45,17 +45,26 @@ describe('getInternalPluginManifests', () => {
         })
     })
 
-    it('drops everything native does not read', async () => {
+    it('keeps the texts that Duskcord shows in Phoenix, and drops the rest', async () => {
         await plugin('start', 'settings', {
             id: 'duskcord.settings',
             name: 'Settings',
             description: 'Settings UI for Duskcord.',
-            author: 'Duskcord',
+            author: { name: 'Duskcord', id: '123456789012345678' },
+            contributors: ['John'],
             icon: 'SettingsIcon',
         })
 
         const plugins = await getInternalPluginManifests(root)
-        expect(plugins).toEqual([{ id: 'duskcord.settings' }])
+        expect(plugins).toEqual([
+            {
+                id: 'duskcord.settings',
+                name: 'Settings',
+                description: 'Settings UI for Duskcord.',
+                author: 'Duskcord <123456789012345678>',
+                icon: 'SettingsIcon',
+            },
+        ])
     })
 
     // Replaces the type checking lost when cross-plugin ID imports were removed.

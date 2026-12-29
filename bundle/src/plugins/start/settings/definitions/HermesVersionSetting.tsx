@@ -10,6 +10,8 @@ const HermesVersionSetting: SettingsItem = CopyableSetting(
         parent: Setting.Duskcord,
         IconComponent: () => <TableRowAssetIcon name="TranscriptOutlineIcon" />,
         useTitle: () => 'Hermes',
+        // Discord's Phoenix client has no Hermes
+        usePredicate: () => props['Bytecode Version'] !== undefined,
     },
     () => `${props['Bytecode Version']} (${props.Build})`,
 )

@@ -2,7 +2,7 @@
   "version": "5",
   "specifiers": {
     "npm:@biomejs/biome@^2.5.14": "2.5.14",
-    "npm:@gorhom/bottom-sheet@^5.2.14": "5.2.14_@types+react@19.3.0_react@19.2.3_react-native@0.86.0_react-native-gesture-handler@3.3.0_react-native-reanimated@4.6.0__react@19.2.3__react-native@0.86.0",
+    "npm:@gorhom/bottom-sheet@^5.2.14": "5.2.14_@types+react@19.3.0_react@19.2.3_react-native@0.86.0_react-native-gesture-handler@3.3.0_react-native-reanimated@4.6.0",
     "npm:@parcel/watcher@^2.6.0": "2.6.0",
     "npm:@react-native-clipboard/clipboard@^1.16.3": "1.16.3_react@19.2.3_react-native@0.87.1",
     "npm:@react-native-community/netinfo@^12.0.1": "12.0.1_react@19.2.3_react-native@0.86.0",
@@ -23,6 +23,7 @@
     "npm:react-native-reanimated@4.6.0": "4.6.0_react@19.2.3_react-native@0.86.0",
     "npm:react-native-safe-area-context@^5.10.0": "5.10.0_react@19.2.3_react-native@0.87.1",
     "npm:react-native@0.86.0": "0.86.0_@types+react@19.3.0_react@19.2.3",
+    "npm:react-reconciler@0.33.0": "0.33.0_react@19.2.3",
     "npm:react@19.2.3": "19.2.3",
     "npm:rolldown-plugin-dts@~0.28.6": "0.28.6_rolldown@1.2.11_typescript@7.0.2",
     "npm:rolldown@1.2.11": "1.2.11",
@@ -578,7 +579,7 @@
       "os": ["win32"],
       "cpu": ["x64"]
     },
-    "@gorhom/bottom-sheet@5.2.14_@types+react@19.3.0_react@19.2.3_react-native@0.86.0_react-native-gesture-handler@3.3.0_react-native-reanimated@4.6.0__react@19.2.3__react-native@0.86.0": {
+    "@gorhom/bottom-sheet@5.2.14_@types+react@19.3.0_react@19.2.3_react-native@0.86.0_react-native-gesture-handler@3.3.0_react-native-reanimated@4.6.0": {
       "integrity": "sha512-uLQFlDjp9z+jrOFcMSEldPqL5JdaXL3vXOh+juhwoNvXgTsEorJLjHTugXu+YccAG/0KJnShzKCrb71MHBsvJg==",
       "dependencies": [
         "@gorhom/portal",
@@ -1278,122 +1279,146 @@
     "@yuku-codegen/binding-android-arm64@0.10.2": {
       "integrity": "sha512-Oc2KInVkPfUjEB4PeV6X0NvIoyYTzDe/WmqFrTwBqKs6YKnz4A7XwWQvJTb7M0rLz9a6WgpUUiiS5QKaCi4O/g==",
       "os": ["android"],
-      "cpu": ["arm64"]
+      "cpu": ["arm64"],
+      "deprecated": true
     },
     "@yuku-codegen/binding-darwin-arm64@0.10.2": {
       "integrity": "sha512-3H7eNPIHJndUJXZ4QUGBPq1zC6RGcUZfm7bymJes+/N7wTVWUn1bxZ9JcozYHpkWQNm9f23G8YWbaHD9aYH72A==",
       "os": ["darwin"],
-      "cpu": ["arm64"]
+      "cpu": ["arm64"],
+      "deprecated": true
     },
     "@yuku-codegen/binding-darwin-x64@0.10.2": {
       "integrity": "sha512-AJOUpR2s3LF9AWiiub/Uyc/UoXNTWcq8hK3cVI6fUSXtwh34dG21J6hRuNlO6JVJFTo4o3ScVvZOrh/YFfUEAA==",
       "os": ["darwin"],
-      "cpu": ["x64"]
+      "cpu": ["x64"],
+      "deprecated": true
     },
     "@yuku-codegen/binding-freebsd-x64@0.10.2": {
       "integrity": "sha512-ms7DcZu87u5CiK/wMwvpKAvAmtaqKjCQIXNweMLypG6qbuiaOMQf1jpbB5+j46xBcgCovo8TQMcv0bCQLKIL9w==",
       "os": ["freebsd"],
-      "cpu": ["x64"]
+      "cpu": ["x64"],
+      "deprecated": true
     },
     "@yuku-codegen/binding-linux-arm-gnu@0.10.2": {
       "integrity": "sha512-xJDpYAsKV5+eaiBhTYl05fvT6sst4PsCeuIFMRu9b0/WCSrNQPfCDtAQ5/MS6xNpsdujdZEPR+gmfWk3ZG5i3A==",
       "os": ["linux"],
-      "cpu": ["arm"]
+      "cpu": ["arm"],
+      "deprecated": true
     },
     "@yuku-codegen/binding-linux-arm-musl@0.10.2": {
       "integrity": "sha512-qfTkgd7AEx61l4K9VtXWCGTxc/fmXJ4ZheDz3i+/AAJUtg4sa0bPrc0VBxPggB/rayR8Z3+JfrBItuyanBJJ9Q==",
       "os": ["linux"],
-      "cpu": ["arm"]
+      "cpu": ["arm"],
+      "deprecated": true
     },
     "@yuku-codegen/binding-linux-arm64-gnu@0.10.2": {
       "integrity": "sha512-4e6Mifm/4UdjtU3D8mATIrvgP+xEiH8xtQOjd0zpd72XKWT7ug3sdyhq2utkkZFP6BvYp7SgZrI+aR4VeIOHdw==",
       "os": ["linux"],
-      "cpu": ["arm64"]
+      "cpu": ["arm64"],
+      "deprecated": true
     },
     "@yuku-codegen/binding-linux-arm64-musl@0.10.2": {
       "integrity": "sha512-RdsJrUfDYFVV3JOmWFUWwSu31fa1APn12xDeIKxgl/YWxrabwtxsDBNjF2561c7tmcbiewdCUvngqRs8AyGVLA==",
       "os": ["linux"],
-      "cpu": ["arm64"]
+      "cpu": ["arm64"],
+      "deprecated": true
     },
     "@yuku-codegen/binding-linux-x64-gnu@0.10.2": {
       "integrity": "sha512-mVzWimEPPreaPyXIUvxsHoJzvO7ckZ5j0LgQFHz04zQIRwt9A9T2hA7K5/jYjJKkMxWG/U2VjhGNwVhtyU+uqg==",
       "os": ["linux"],
-      "cpu": ["x64"]
+      "cpu": ["x64"],
+      "deprecated": true
     },
     "@yuku-codegen/binding-linux-x64-musl@0.10.2": {
       "integrity": "sha512-Y77fyISurmr2mvO1yeq3u+x/WJbACgPR4w+lzEVx30ViCxZzIGrZPRN1yEdZ9xUNPNsIO5thBHIdRNG+UGUG+Q==",
       "os": ["linux"],
-      "cpu": ["x64"]
+      "cpu": ["x64"],
+      "deprecated": true
     },
     "@yuku-codegen/binding-win32-arm64@0.10.2": {
       "integrity": "sha512-1+tGLyG0u5YYy0lev4ck7/0sd8xJ9SZde0dLut7qLDPZV5WVTV8x6OxNXUne/PGuHZyO1vK+txPQzzHOyXHGSw==",
       "os": ["win32"],
-      "cpu": ["arm64"]
+      "cpu": ["arm64"],
+      "deprecated": true
     },
     "@yuku-codegen/binding-win32-x64@0.10.2": {
       "integrity": "sha512-8a2SExRohRbwC0MY4VpOF0/RSckrJ2ASZqAor5/RYSJJaeadR93n10gZzcKT6pY9ukiSOIZCRKVRD2tH73T0qA==",
       "os": ["win32"],
-      "cpu": ["x64"]
+      "cpu": ["x64"],
+      "deprecated": true
     },
     "@yuku-parser/binding-android-arm64@0.10.2": {
       "integrity": "sha512-2VPBU9fRGRAQ2xPAvghnec3oou5Nrxm2Bezhf+13UMspAxQSkF/32r+ySKXSwIPA5/RivumDJDxAxc301Sgicw==",
       "os": ["android"],
-      "cpu": ["arm64"]
+      "cpu": ["arm64"],
+      "deprecated": true
     },
     "@yuku-parser/binding-darwin-arm64@0.10.2": {
       "integrity": "sha512-LD+PMZE51tCYTOss5HBkm3/AE39MvcMDBfWJx7A4yDcjfNbAQDnHZKtzSOuqrswx+TQHY0ws5xn6+fWOwtmfBA==",
       "os": ["darwin"],
-      "cpu": ["arm64"]
+      "cpu": ["arm64"],
+      "deprecated": true
     },
     "@yuku-parser/binding-darwin-x64@0.10.2": {
       "integrity": "sha512-mmZ8cND+AoIIMRERyMinlg5ApHxP23B9jH2B5wT7T+dliPa9rubLxneB/SUjFwyUjGaFnB5G7t4YvpfbO5zbkQ==",
       "os": ["darwin"],
-      "cpu": ["x64"]
+      "cpu": ["x64"],
+      "deprecated": true
     },
     "@yuku-parser/binding-freebsd-x64@0.10.2": {
       "integrity": "sha512-gVIjaaIddbRfAhHlC8N809wQWml7mxfSVnzaLtzGXObTeFTPAg/YVnQXt1UOhPM1ah5eG/8Y0RUlNpB4GVe7eQ==",
       "os": ["freebsd"],
-      "cpu": ["x64"]
+      "cpu": ["x64"],
+      "deprecated": true
     },
     "@yuku-parser/binding-linux-arm-gnu@0.10.2": {
       "integrity": "sha512-q/XPPQQAPdlw05aPj30ygBhekmQryGOwxVraBgApjKK8yY1kNQgqq6XCYLF1WHSee+lhxclrTO7W0/bt7dR1GA==",
       "os": ["linux"],
-      "cpu": ["arm"]
+      "cpu": ["arm"],
+      "deprecated": true
     },
     "@yuku-parser/binding-linux-arm-musl@0.10.2": {
       "integrity": "sha512-A+Cb0I1hFF4wilTQpWs79k1aNnj4B2tkrHx3zsuUNF9BtVY2zPZ4yeQEM/zjXrS/qJlNMZVK9NrWJjwdpnTrfg==",
       "os": ["linux"],
-      "cpu": ["arm"]
+      "cpu": ["arm"],
+      "deprecated": true
     },
     "@yuku-parser/binding-linux-arm64-gnu@0.10.2": {
       "integrity": "sha512-aGNSzqIqqphFwAdIFwVvKIyXD1Iy3CxrEJVIZAT87Ecyi4vCmmDD2v2l9h+Gd3/wSy3JZlOI792LJbKAjyy9rQ==",
       "os": ["linux"],
-      "cpu": ["arm64"]
+      "cpu": ["arm64"],
+      "deprecated": true
     },
     "@yuku-parser/binding-linux-arm64-musl@0.10.2": {
       "integrity": "sha512-Ddl1sF0rtuCXyHGSOV6dcmdx+ETv1iD+IVFqQuOjzkJZWclxJxdBWX6ZJMRtTiGqGUTbqLEKiTXxpR/Bvqk+2A==",
       "os": ["linux"],
-      "cpu": ["arm64"]
+      "cpu": ["arm64"],
+      "deprecated": true
     },
     "@yuku-parser/binding-linux-x64-gnu@0.10.2": {
       "integrity": "sha512-/nlcpR6IF5U+0m5L9wvAIXeQa2DT+BXuvqKDsTcOTlcc0B4dHNyqE5hTXsS4hAyimpy2ZK8A1zMNF5hTrjg2cg==",
       "os": ["linux"],
-      "cpu": ["x64"]
+      "cpu": ["x64"],
+      "deprecated": true
     },
     "@yuku-parser/binding-linux-x64-musl@0.10.2": {
       "integrity": "sha512-GX80dxTQD/M/OryyuxJcFzFENzry3cDFPvCFTyWogNWQH3fSHfMrNfpwpl1YzMos1eV9NygK5GSDG7VArQlb4w==",
       "os": ["linux"],
-      "cpu": ["x64"]
+      "cpu": ["x64"],
+      "deprecated": true
     },
     "@yuku-parser/binding-win32-arm64@0.10.2": {
       "integrity": "sha512-agePQBV4VHewiGU0ACSjscZ/hJd283f9JfAF19Gf1rI5+wy5tTgx4GS36i0b3xim15AQ4RCpDRosEvhLZ4zAOw==",
       "os": ["win32"],
-      "cpu": ["arm64"]
+      "cpu": ["arm64"],
+      "deprecated": true
     },
     "@yuku-parser/binding-win32-x64@0.10.2": {
       "integrity": "sha512-s8//CMpgL5+y1lvDCdyh1rwGI5+ytDJywFJRe1vnhI7n0j+caxshNucurikYLLVeQ2SYFex6aPrzgQxkabBQRA==",
       "os": ["win32"],
-      "cpu": ["x64"]
+      "cpu": ["x64"],
+      "deprecated": true
     },
     "@yuku-toolchain/types@0.10.2": {
       "integrity": "sha512-sSeo4SSSToiS+sSD+bwn/s94EEcaLJ7tG5LCp8gFYC1G5VzxzX7fqB6m9RU1yMD8KTpu6zdU/I1NlQf8hVBJ9Q=="
@@ -1615,7 +1640,8 @@
       "integrity": "sha512-b8h94RVpETWkVV59x62NsY++79bM7Si6Dxq7a4iVxRcJU3ZJJ4vaiC7wUZwM8WDK0ySRL+i+T/1SMAzbJLejYA=="
     },
     "dts-resolver@3.0.0": {
-      "integrity": "sha512-1T1f+z+4tl9XD+m+0HBgWoL/nm0bOIffyWaUuUSBlFg/86IWvfx+wjNaO/ybU0AJzG9/Mi5hBUgGV6zCmWEN7Q=="
+      "integrity": "sha512-1T1f+z+4tl9XD+m+0HBgWoL/nm0bOIffyWaUuUSBlFg/86IWvfx+wjNaO/ybU0AJzG9/Mi5hBUgGV6zCmWEN7Q==",
+      "deprecated": true
     },
     "ee-first@1.1.1": {
       "integrity": "sha512-WMwm9LhRUo+WUaRN+vRuETqG89IgZphVSNkdFgeb6sS/E4OrDIN7t48CAewSHXc6C8lefD8KKfr5vY61brQlow=="
@@ -2441,6 +2467,13 @@
       ],
       "bin": true
     },
+    "react-reconciler@0.33.0_react@19.2.3": {
+      "integrity": "sha512-KetWRytFv1epdpJc3J4G75I4WrplZE5jOL7Yq0p34+OVOKF4Se7WrdIdVC45XsSSmUTlht2FM/fM1FZb1mfQeA==",
+      "dependencies": [
+        "react",
+        "scheduler"
+      ]
+    },
     "react-refresh@0.14.2": {
       "integrity": "sha512-jCvmsr+1IUSMUyzOkRcvnVbX3ZYC6g9TDrDbFuFmRDq7PD4yaGbLKNQL6k2jnArV8hjYxh7hVhAZB6s9HDGpZA=="
     },
@@ -2821,7 +2854,8 @@
       "integrity": "sha512-UnG9mA6giglCvSErft2/40TVFX750Sj1xgwddPLpG7J7rlr/P1wPADg9G2RK+d/1tNLtRVoLdMMOMVBB9561TQ==",
       "dependencies": [
         "@yuku-toolchain/types"
-      ]
+      ],
+      "deprecated": true
     },
     "yuku-codegen@0.10.2": {
       "integrity": "sha512-hentl2dtrF6cPjiAirtkfxfFZBA6Hdm61UqRJ7cA0qrlDNMk9PZGOjw5w1mx3E0hu/6pHcJF4dJW+D0SXHPZOA==",
@@ -2841,7 +2875,8 @@
         "@yuku-codegen/binding-linux-x64-musl",
         "@yuku-codegen/binding-win32-arm64",
         "@yuku-codegen/binding-win32-x64"
-      ]
+      ],
+      "deprecated": true
     },
     "yuku-parser@0.10.2": {
       "integrity": "sha512-CgaU0/PPjCAIEZ3WQroosOxTY3eeKldAN3h+vk8pMNz4+jl1CZzBR4pW+K/rRPF112VooCL5FdjJoiMNjDrL2A==",
@@ -2862,7 +2897,8 @@
         "@yuku-parser/binding-linux-x64-musl",
         "@yuku-parser/binding-win32-arm64",
         "@yuku-parser/binding-win32-x64"
-      ]
+      ],
+      "deprecated": true
     },
     "zustand@5.0.15_@types+react@19.3.0_react@19.2.3": {
       "integrity": "sha512-MpSEjRiBkA9crSYeOUH32rJC7SVqAbm0Fqcqge/bUi2PPoLcBWKOsG+C8mevmpr8TwXHBVkChbbJiyvkE+i/3A==",
@@ -2901,6 +2937,7 @@
         "npm:react-native-reanimated@4.6.0",
         "npm:react-native-safe-area-context@^5.10.0",
         "npm:react-native@0.86.0",
+        "npm:react-reconciler@0.33.0",
         "npm:react@19.2.3",
         "npm:rolldown-plugin-dts@~0.28.6",
         "npm:rolldown@1.2.11",

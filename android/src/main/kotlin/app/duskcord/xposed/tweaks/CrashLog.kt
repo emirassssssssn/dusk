@@ -129,7 +129,7 @@ val crashLog by tweak {
 }
 
 @RequiresApi(Build.VERSION_CODES.R)
-private fun readExits(ctx: Context, packageName: String, clearedAt: Long?): List<ExitRecord> =
+internal fun readExits(ctx: Context, packageName: String, clearedAt: Long?): List<ExitRecord> =
     ctx.getSystemService(ActivityManager::class.java)
         .getHistoricalProcessExitReasons(packageName, 0, 0)
         // Discord's ":phoenix" process only restarts the app

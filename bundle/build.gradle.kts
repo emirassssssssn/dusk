@@ -70,7 +70,7 @@ val offline = gradle.startParameter.isOffline
 val cachedOnly = if (offline) listOf("--cached-only") else emptyList()
 
 val bundleSources = files(
-    "src", "lib", "shims", "scripts", "types",
+    "src", "lib", "shims", "scripts", "types", "phoenix",
     "package.json", "deno.json", "deno.lock", "tsconfig.json", "build.env",
 ).asFileTree.matching { exclude("**/node_modules/**") }
 
@@ -90,7 +90,7 @@ val installDependencies = tasks.register<DenoTask>("installDependencies") {
 
 fun registerBundle(variant: String, dev: Boolean) = tasks.register<DenoTask>("assemble${variant.replaceFirstChar(Char::uppercase)}Bundle") {
     group = "build"
-    description = "Builds the $variant Hermes bundle and its manifest."
+    description = "Builds the $variant Hermes bundle, its manifest, and what runs it in Discord's Phoenix client."
     dependsOn(installDependencies)
     denoVersion = pinnedDenoVersion
     workDir = layout.projectDirectory

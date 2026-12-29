@@ -7,7 +7,8 @@ import app.duskcord.xposed.network.NetworkController
 import app.duskcord.xposed.network.SocketHooks
 import app.duskcord.xposed.tweak
 
-private const val SCREEN_LOG_ENTRIES = 60
+/** How many of the engine's newest log lines the network page shows, in both clients. */
+internal const val SCREEN_LOG_ENTRIES = 60
 
 /** Null until the app has a context, and if the engine couldn't be set up. */
 @Volatile

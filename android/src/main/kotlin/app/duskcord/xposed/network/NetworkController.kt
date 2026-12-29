@@ -120,6 +120,12 @@ internal class NetworkController(dataDir: String, context: Context, private val 
         handler.post(::startProxyLater)
     }
 
+    /**
+     * Discord starts its Phoenix client after the engine, so the first line of a run can't say which client it is. See
+     * `docs/phoenix.md`.
+     */
+    fun phoenixStarted() = engineLog.info("Discord's Phoenix client started")
+
     /** The proxy keeps running for connections that are still open, but doesn't change anything anymore. */
     fun turnOff() {
         awaitingResult = false

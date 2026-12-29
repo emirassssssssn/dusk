@@ -218,19 +218,25 @@ internal class StabilityTest : EngineTest() {
         // Others' servers don't count.
         engine.onAnswer("example.org", Strategy.RECORD_URGENT, setOf(Strategy.RECORD))
 
-        val methods = engine.report().methods.associateBy { it.id }
+        val report = engine.report()
+        val methods = report.methods.associateBy { it.id }
         assertEquals(Strategy.entries.filter(desync::supports).map { it.id }.toSet(), methods.keys)
         assertTrue(methods.getValue("record").score > 0)
-        assertTrue(methods.getValue("split").score < 0)
+        // On a busy computer, the checks also try "split" and others before "record" passes them. That changes
+        // their scores. A connection without an answer takes 2 off, and one with an answer adds 1.
+        val split = methods.getValue("split").score
+        val recordSplit = methods.getValue("record-split").score
+        assertTrue(split <= -2, "$split")
+        assertTrue(recordSplit >= 1, "$recordSplit")
         assertEquals(1, methods.getValue("record-split").answered)
         assertEquals(1, methods.getValue("split").unanswered)
         assertEquals(0, methods.getValue("record-urgent").answered)
         assertEquals(0, methods.getValue("record").unanswered)
 
-        val text = engine.report().toText()
+        val text = report.toText()
         assertTrue("Methods\n" in text.replace("\r\n", "\n"), text)
-        assertTrue("record-split: works (1), 1 answered, 0 not" in text, text)
-        assertTrue("split: fails (-2), 0 answered, 1 not" in text, text)
+        assertTrue("record-split: works ($recordSplit), 1 answered, 0 not" in text, text)
+        assertTrue("split: fails ($split), 0 answered, 1 not" in text, text)
         assertTrue("turned away by the proxy" in text, text)
     }
 

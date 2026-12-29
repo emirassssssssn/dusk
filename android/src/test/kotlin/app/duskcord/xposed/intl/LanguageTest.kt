@@ -109,6 +109,31 @@ class LanguageTest {
     }
 
     @Test
+    fun `keeps a choice as the bundle does`() {
+        save("""{"format":1,"chosen":null,"discord":"en-US"}""")
+        val languageFile = languageFile(phone = "en-US")
+
+        languageFile.choose(Language.TR)
+        assertEquals("""{"format":1,"chosen":"tr","discord":"en-US"}""", file.readText())
+        assertEquals(Language.TR, languageFile.chosen())
+        assertEquals(Language.TR, languageFile.read())
+
+        languageFile.choose(null)
+        assertEquals("""{"format":1,"chosen":null,"discord":"en-US"}""", file.readText())
+        assertNull(languageFile.chosen())
+        assertEquals(Language.EN, languageFile.read())
+        assertTrue(directory.walk().none { it.name.endsWith(".tmp") })
+    }
+
+    @Test
+    fun `keeps a choice before Discord has started once`() {
+        val languageFile = languageFile(phone = "tr-TR")
+        languageFile.choose(Language.EN)
+        assertEquals("""{"format":1,"chosen":"en","discord":null}""", file.readText())
+        assertEquals(Language.EN, languageFile.read())
+    }
+
+    @Test
     fun `every language has its own texts`() {
         assertEquals(EnglishTexts, Language.EN.texts)
         assertEquals(TurkishTexts, Language.TR.texts)

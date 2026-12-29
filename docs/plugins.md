@@ -359,6 +359,16 @@ This needs `"duskcord.api": { "version": ">=1.2 <2" }` in the manifest, as older
 
 A plugin can import its own files, `react`, `react-native`, and the public part of `@duskcord/*`. The build refuses everything else and lists what you can import. Type imports are always allowed.
 
+### Discord's Phoenix client
+
+Discord's newer client, Phoenix, has no React Native. Duskcord runs plugins there on an engine of its own, see [phoenix.md](phoenix.md). A plugin starts there as usual, and its settings page shows. Keep these differences in mind:
+
+- Nothing of Discord's code is there. A search for a module or a store of Discord finds nothing, and Discord's events never come. A patch of Discord's screens has nothing to patch.
+- `fetch`, timers, the plugin's storage, toasts, alerts and sheets work. Sheets and alerts only show while Duskcord's section or one of its pages is on screen.
+- The components of `react-native` and of Duskcord's design draw Phoenix's views. They take the usual props, and what Phoenix has no view for looks simpler.
+
+A plugin that needs Discord's code should check what it found before it uses it, as it should in the other client.
+
 ## Install a plugin
 
 On Android:

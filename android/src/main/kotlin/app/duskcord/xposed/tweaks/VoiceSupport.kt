@@ -26,7 +26,7 @@ val voiceSupport by tweak {
     val isWatching = runCatching {
         Service::class.java.method("onTaskRemoved", Intent::class.java).hook {
             before {
-                val instance = DuskcordBridgeRegistry.currentReactInstance
+                val instance = DuskcordBridgeRegistry.currentJS
                 if (instance == null || !gate.shouldTell(instance)) return@before
 
                 // An event and not a call: an app that closes may never answer, and a call
@@ -47,7 +47,7 @@ val voiceSupport by tweak {
         val argv = args.asDelegate()
         val enabled by argv.boolean()
 
-        gate.set(enabled && isWatching, DuskcordBridgeRegistry.currentReactInstance)
+        gate.set(enabled && isWatching, DuskcordBridgeRegistry.currentJS)
         isWatching
     }
 }

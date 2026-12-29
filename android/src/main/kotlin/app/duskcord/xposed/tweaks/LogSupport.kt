@@ -76,7 +76,7 @@ val logSupport by tweak {
 }
 
 /** Saves a copy of a log file as a text file in Downloads, where other apps and a computer can reach it. */
-private fun exportLog(ctx: Context, files: LogFiles, name: String): String {
+internal fun exportLog(ctx: Context, files: LogFiles, name: String): String {
     if (LogFiles.parseName(name) == null) throw IllegalArgumentException("Not a log file: $name")
     val displayName = name.removeSuffix(".log") + ".txt"
 

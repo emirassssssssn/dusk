@@ -1,0 +1,10 @@
+// The order of these imports is the order of the module numbers, which some searches of the bundle rely on.
+import './core'
+import './react'
+import './react-native'
+import './assets'
+import './flux'
+import './common'
+import './stores'
+import './discord'
+import './native'

@@ -1,0 +1,39 @@
+package app.duskcord.xposed.phoenix.js
+
+/**
+ * What Duskcord's screen in Phoenix tells the JS engine. Every call returns right away, as the callers run on Phoenix's
+ * own threads. JS does the work on its thread and answers with new views.
+ */
+internal interface JsLink {
+    /**
+     * Whether JS can't draw: its start failed, or one of its scripts had to be stopped. Duskcord's pages that are
+     * written in Kotlin show in its place then.
+     */
+    val failed: Boolean
+
+    /** Something the user did with a view that JS drew, such as a press. [payload] is JSON, or null without one. */
+    fun event(view: Int, name: String, payload: String?)
+
+    /**
+     * The user went back from the pages of these surfaces, the one on top first. JS closes them, up to one that keeps
+     * the press for itself, such as a page with an open sheet.
+     */
+    fun back(surfaces: List<Int>)
+
+    /** Phoenix can't show the pages of these surfaces, or stopped showing them. JS has to close them. */
+    fun gone(surfaces: List<Int>)
+
+    /** Phoenix changed between its dark and its light theme. */
+    fun theme(light: Boolean)
+
+    /**
+     * The app can't show what JS drew, for [reason]. JS stops drawing, see [failed].
+     */
+    fun broke(reason: String)
+
+    /**
+     * The address of a file that holds the picture of [dataUri], an address that carries the picture itself. Null if the
+     * picture can't be saved.
+     */
+    fun image(dataUri: String): String?
+}

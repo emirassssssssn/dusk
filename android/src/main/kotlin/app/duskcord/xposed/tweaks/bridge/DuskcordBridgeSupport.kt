@@ -17,6 +17,15 @@ import java.util.concurrent.ConcurrentHashMap
 typealias MethodCallback = (args: List<Any?>) -> Any?
 typealias AsyncMethodCallback = suspend (args: List<Any?>) -> Any?
 
+/**
+ * JS that runs without React Native: the engine that Duskcord brings to Discord's Phoenix client, which has no JS of
+ * its own. Values go to it and come from it as plain Kotlin values, see `docs/phoenix.md`.
+ */
+internal interface PlainJS {
+    /** Calls a function that the bundle registered under [module]. Returns right away, before JS ran it. */
+    fun call(module: String, method: String, args: List<Any?>)
+}
+
 object DuskcordBridgeRegistry : DuskcordBridge {
     internal val log: Logger = logger("duskcordBridge")
 
@@ -37,6 +46,13 @@ object DuskcordBridgeRegistry : DuskcordBridge {
     @Volatile
     private var reactInstanceCallFunctionOnModule: Method? = null
 
+    /** Duskcord's own engine in Phoenix, while it runs. */
+    @Volatile
+    private var plainJS: PlainJS? = null
+
+    /** True on a thread that works on a call of [plainJS], so its values stay plain. */
+    private val plainCall = ThreadLocal<Boolean>()
+
     @Volatile
     private var argumentsMakeNativeObject: Method? = null
 
@@ -56,11 +72,19 @@ object DuskcordBridgeRegistry : DuskcordBridge {
     internal const val NATIVE_METHOD_ARGS_KEY = "args"
 
     override val isReady: Boolean
-        get() = reactInstanceCallFunctionOnModule != null && reactInstance?.get() != null
+        get() = (reactInstanceCallFunctionOnModule != null && reactInstance?.get() != null) || plainJS != null
 
-    /** The React instance that runs JS now, to tell it from one that ran before. */
-    internal val currentReactInstance: Any?
-        get() = reactInstance?.get()
+    /** What runs JS now, to tell it from what ran before: React's instance, or Duskcord's own engine in Phoenix. */
+    internal val currentJS: Any?
+        get() = reactInstance?.get() ?: plainJS
+
+    /** Duskcord's own engine started, or it stopped with null. Then nothing answers the calls that wait for it. */
+    internal fun attachPlainJS(js: PlainJS?) {
+        plainJS = js
+        if (js != null) return
+        val waiting = synchronized(jsCallableLock) { jsCallableReturnQueue.toList().also { jsCallableReturnQueue.clear() } }
+        for (reply in waiting) reply.completeExceptionally(Error("Duskcord's JS engine stopped"))
+    }
 
     override fun registerMethod(name: String, handler: MethodCallback) {
         if (methods.containsKey(name) || asyncMethods.containsKey(name))
@@ -75,6 +99,9 @@ object DuskcordBridgeRegistry : DuskcordBridge {
     }
 
     override suspend fun callJSMethod(name: String, args: List<Any?>): Any? {
+        val plain = plainJS
+        if (plain != null && reactInstance?.get() == null) return callPlainJSMethod(plain, name, args)
+
         val callFn = reactInstanceCallFunctionOnModule
             ?: error("Bridge not ready; no captured method ReactInstance.callFunctionOnModule")
         val instance = reactInstance?.get()
@@ -99,6 +126,21 @@ object DuskcordBridgeRegistry : DuskcordBridge {
         return deferred.await()
     }
 
+    /** [callJSMethod] for [PlainJS]. The answer comes the same way, through `duskcord.__callableReturn`. */
+    private suspend fun callPlainJSMethod(plain: PlainJS, name: String, args: List<Any?>): Any? {
+        val deferred = CompletableDeferred<Any?>()
+        synchronized(jsCallableLock) {
+            jsCallableReturnQueue.addLast(deferred)
+            try {
+                plain.call(JS_CALLABLE_MODULE_NAME, name, args)
+            } catch (e: Throwable) {
+                jsCallableReturnQueue.remove(deferred)
+                throw e
+            }
+        }
+        return deferred.await()
+    }
+
     /**
      * Sends a React Native device event to the JS of [instance]. Listeners get no arguments.
      *
@@ -108,6 +150,10 @@ object DuskcordBridgeRegistry : DuskcordBridge {
      * @return Whether the event went out.
      */
     internal fun emitDeviceEvent(instance: Any, name: String): Boolean {
+        if (instance is PlainJS) {
+            instance.call(DEVICE_EVENT_MODULE_NAME, "emit", listOf(name))
+            return true
+        }
         val callFn = reactInstanceCallFunctionOnModule ?: return false
         callFn.invoke(instance, DEVICE_EVENT_MODULE_NAME, "emit", listOf(name).toNativeObject())
         return true
@@ -203,6 +249,52 @@ object DuskcordBridgeRegistry : DuskcordBridge {
     }
 
     /**
+     * A call from [PlainJS] that waits for its answer. Returns the `{result | error}` payload, as plain values.
+     *
+     * [args] hold what React Native gives the handlers: maps, lists, texts, booleans, and a Double for every number.
+     */
+    internal fun dispatchPlain(name: String, args: List<Any?>): Map<String, Any?> {
+        val before = plainCall.get()
+        plainCall.set(true)
+        return try {
+            val handler = methods[name] ?: throw Error(
+                if (name in asyncMethods) "Native bridge method is async-only: $name"
+                else "Native bridge method not registered: $name"
+            )
+            mapOf("result" to handler(args).takeUnless { it == Unit })
+        } catch (e: Throwable) {
+            mapOf("error" to e.stackTraceToString())
+        } finally {
+            plainCall.set(before)
+        }
+    }
+
+    /**
+     * A call from [PlainJS] that doesn't wait. [complete] gets the `{result | error}` payload: right away for
+     * [registerMethod] handlers, or later from [dispatchScope] for [registerAsyncMethod] handlers.
+     */
+    internal fun dispatchPlainAsync(name: String, args: List<Any?>, complete: (Map<String, Any?>) -> Unit) {
+        val asyncHandler = asyncMethods[name]
+        if (asyncHandler == null) {
+            complete(dispatchPlain(name, args))
+            return
+        }
+
+        dispatchScope.launch(plainCall.asContextElement(true)) {
+            val response = try {
+                mapOf("result" to asyncHandler(args).takeUnless { it == Unit })
+            } catch (e: Throwable) {
+                mapOf("error" to e.stackTraceToString())
+            }
+            try {
+                complete(response)
+            } catch (e: Throwable) {
+                log.e("Failed to deliver async bridge result for $name", e)
+            }
+        }
+    }
+
+    /**
      * Completes the next pending [CompletableDeferred] in the JS-callable return queue.
      * Used by the built-in `duskcord.__callableReturn` bridge method registered in [duskcordBridgeSupport].
      */
@@ -217,9 +309,13 @@ object DuskcordBridgeRegistry : DuskcordBridge {
      *
      * Without the host bridge there is nothing to convert to, so the value passes through. That only
      * happens off-device, since a bridge call cannot arrive before [setReflectiveMethods].
+     *
+     * A value for [PlainJS] passes through as well: React Native's objects need its native library, which Phoenix
+     * doesn't load.
      */
     internal fun Any?.toNativeObject(): Any? {
         val value = if (this == Unit) null else this
+        if (plainCall.get() == true || (plainJS != null && reactInstance?.get() == null)) return value
         val makeNativeObject = argumentsMakeNativeObject ?: return value
         return makeNativeObject.invoke(argumentsInstance, value)
     }

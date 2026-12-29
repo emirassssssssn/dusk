@@ -23,6 +23,7 @@ import {
     getInternalPluginManifests,
     PluginsDir,
 } from './manifest'
+import buildPhoenix from './phoenix'
 import asRequire from './plugins/as-require'
 import hermesSwcPlugin from './plugins/hermes-swc'
 import hermesCPlugin from './plugins/hermesc'
@@ -204,6 +205,11 @@ export default async function build(dev = Dev, log = true) {
 
     if (log)
         console.info(chalk.cyanBright('\u{1F5BB} Internal manifests emitted'))
+
+    // The layer that the bundle runs on in Discord's Phoenix client, next to the bundle
+    await buildPhoenix(dev, OutDir)
+
+    if (log) console.info(chalk.cyanBright('\u{1F5BB} Phoenix layer emitted'))
 }
 
 function getCommit() {

@@ -2,6 +2,7 @@ package app.duskcord.xposed
 
 import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XposedBridge
+import java.lang.reflect.Constructor
 import java.lang.reflect.Method
 
 fun ClassLoader.loadClassOrNull(name: String): Class<*>? = try {
@@ -15,6 +16,8 @@ fun Class<*>.method(name: String, vararg params: Class<*>?): Method =
 
 fun Method.hook(hook: XC_MethodHook): XC_MethodHook.Unhook = XposedBridge.hookMethod(this, hook)
 fun Method.hook(block: MethodHookBuilder.() -> Unit) = hook(methodHook(block).build())
+fun Constructor<*>.hook(block: MethodHookBuilder.() -> Unit): XC_MethodHook.Unhook =
+    XposedBridge.hookMethod(this, methodHook(block).build())
 
 fun methodHook(block: MethodHookBuilder.() -> Unit) = MethodHookBuilder().apply(block)
 

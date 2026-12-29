@@ -63,7 +63,7 @@ val updateSupport by tweak {
     }
 }
 
-private suspend fun fetchUpdateFile(url: String): UpdateFileResult {
+internal suspend fun fetchUpdateFile(url: String): UpdateFileResult {
     if (!isUpdateFileUrl(url)) return UpdateFileResult.Failed(UpdateFileResult.REFUSED)
 
     return try {
@@ -92,7 +92,8 @@ private suspend fun fetchUpdateFile(url: String): UpdateFileResult {
     }
 }
 
-private fun openLauncher(ctx: Context): Boolean {
+/** Opens the launcher like a tap on its icon does. False if it is not on this phone. */
+internal fun openLauncher(ctx: Context): Boolean {
     for (launcher in LAUNCHER_PACKAGES) {
         // What a home screen sends, so a launcher that is already open comes to the front as it is
         val intent = Intent(Intent.ACTION_MAIN)

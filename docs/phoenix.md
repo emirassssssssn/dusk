@@ -1,0 +1,200 @@
+# Discord's Phoenix client
+
+Discord's Android app holds two clients. The usual one is built with React Native. The newer one, Phoenix, has a core in compiled Rust and draws Android views itself. Some accounts can switch between the two in Discord's settings, and Phoenix's settings have a "Switch Back" button.
+
+This document says what Duskcord does when Phoenix runs, how it notices that, how it runs its plugins there, and how its section in Phoenix's settings works. It is for people who maintain the Android loader.
+
+## What Duskcord does in Phoenix
+
+Duskcord's bundle and its plugins are JavaScript, and in the other client React Native runs them. Phoenix has no React Native and no JavaScript engine. So Duskcord brings an engine of its own to Phoenix and runs the same bundle and the same plugins on it, see [The JavaScript engine](#the-javascript-engine). The bundle draws Duskcord's section in Phoenix's settings and its pages, with the code that draws them in the other client. See [Duskcord in Phoenix's settings](#duskcord-in-phoenixs-settings).
+
+What a script can do in Phoenix has limits, as Phoenix's own screens are not JavaScript:
+
+- A plugin starts and stops, keeps its settings and shows its settings page. It can send requests with `fetch`, read and write its files, and show toasts, sheets and alerts.
+- A plugin can't change Phoenix's own screens, such as the chat or a profile. Phoenix draws them from its core, and none of Discord's JavaScript modules exist there. A plugin that looks for one finds nothing, so a plugin that only changes Discord's screens runs without doing anything.
+- Discord's stores are empty and Discord's events never come, as Phoenix keeps its data in its core. Discord's module for requests to its own API doesn't exist, and nothing gives a script the token of the account.
+- Slash commands, badges, styles and the inspector work on Discord's JavaScript screens, so they do nothing in Phoenix. Their pages open and say so where the other client's pages do.
+- A sheet, an alert or the setup guide needs a view of Duskcord to show on: its section in the settings or one of its pages. So nothing of Duskcord shows above the chat, and the setup guide opens from its row and not by itself.
+
+These parts don't need the engine. They run in Phoenix as in the other client:
+
+- The [network engine](network-engine.md). It starts before Phoenix connects. Its log says "Discord's Phoenix client started" when Phoenix starts in a run.
+- The crash log. It records Java errors and the reasons the app closed. Its page is in both clients.
+- The update check. While "Look for updates by itself" is on, Duskcord asks for its newest release when Phoenix starts, at most once a day. The Updates row then says when a new version is out.
+- The crash counter of recovery mode. A start of Phoenix that lasts 8 seconds counts as one without a crash, so starts of Phoenix can't send the other client into recovery mode. Phoenix itself never shows the recovery dialog.
+
+Themes show nothing in Phoenix. Phoenix sets its colors in its core, so a theme would only reach a few parts of it. The Themes page still chooses, adds and removes themes, and the other client shows the chosen one.
+
+## How Duskcord notices Phoenix
+
+Phoenix runs in the app's usual process, with the app's own application. So Duskcord's parts get their context there as in the other client, from the hook of `attachBaseContext`. Discord 360.9 and 361.7 were checked for this:
+
+- Discord's launcher activity, `com.discord.main.MainActivity`, decides which client starts. For Phoenix, it starts Phoenix's host and then Phoenix's main activity, `com.discord.nativeapp.MainActivity`.
+- If React Native already started in the process, Discord restarts the app for Phoenix, or leaves the process to React Native. So the two clients never run in one process.
+- A start for a notification starts Phoenix's host too, without any activity.
+- Discord's component factory, `com.discord.phoenix_launch.FatClientComponentFactory`, creates a plain `android.app.Application` only in the app's `:heapdump` process. Duskcord runs only in the app's main process.
+
+Duskcord takes each of these as a sign that Phoenix runs (`PhoenixSupport.kt` and `PhoenixStartup.kt` of the loader):
+
+1. Discord calls `start(Application, boolean)` of Phoenix's host, `com.discord.nativeapp.FatClient`. Discord calls it by its name, so the name stays the same in every build. This sign comes first, while the launcher activity is created.
+2. Phoenix's main activity or its share activity is created. Duskcord gives the main activity to its parts that need an activity.
+3. Phoenix makes the bridge to its core, `com.discord.nativeapp.leyline.bridge.GuestHost`.
+
+With the first sign, Duskcord opens Phoenix's log file, tells the network engine, prepares its section in Phoenix's settings and starts its JavaScript engine. In the other client, none of these signs show, and nothing changes.
+
+Parts that start with the context start before Phoenix does. So the parts that have to stay out of Phoenix check again later. The hooks of the theme colors check each time.
+
+## Connections of Phoenix
+
+Discord 360.9 was checked for this:
+
+- Phoenix's core makes no TCP connections itself. Its library imports no `connect`. Its connections go out through Java.
+- The gateway runs over the WebSocket of OkHttp 4.12, on `java.net.Socket`.
+- Requests go through the same OkHttp, which hands them to Cronet when Google Play services has it. That Cronet is Chromium's network stack, as in the other client.
+
+The engine reaches both the way [network-engine.md](network-engine.md) describes: the proxy settings in the app's process, which OkHttp and Chromium read, and the socket hooks.
+
+## The JavaScript engine
+
+The engine is QuickJS, through the library [quickjs-kt](https://github.com/dokar3/quickjs-kt). It is part of the loader, which carries the engine's native library (`JsEngine.kt` and the other files of the loader's `phoenix/js` folder). The loader's `assets/phoenix` folder holds two scripts:
+
+- `duskcord.js` is Duskcord's bundle as plain JavaScript. It is the same code as `duskcord.bundle`, which Hermes runs in the other client.
+- `phoenix.js` is the layer that the bundle runs on. The folder `bundle/phoenix` holds its source.
+
+The layer stands in for what the bundle expects around it:
+
+- Metro's modules. The bundle finds what it needs from Discord by searching Discord's modules. The layer defines modules of its own with the names, exports and dependencies that these searches look for, so the bundle starts as it does in the other client.
+- React Native. `View`, `Text`, `ScrollView`, `Pressable`, `TextInput`, `Animated` and the other components draw views of Phoenix. The layer has a React renderer for them. `StyleSheet`, `Platform`, `Linking`, `AppState` and the other APIs are there too, and ask the app for what only the phone knows.
+- Discord's design system, its settings lists, its navigation, its sheets, alerts, toasts and modals. They have the names of Discord's parts and the look of Phoenix's own settings.
+- Timers, `fetch`, `console`, `URL`, `AbortController`, text encoding and the date and number formats of `Intl`, which QuickJS lacks.
+
+The layer is not Discord. It has no chat, no stores with data, no gateway events and no module for Discord's API.
+
+When Phoenix starts, the app makes the engine on a thread of its own, loads the layer, then the bundle, and starts the bundle. From then on the engine only works when the app wakes it, such as for a timer that is due, for the answer to a call, or for something the user did with a view of Duskcord. The engine has limits, so a script that goes wrong can't take Phoenix with it:
+
+- 384 MB of memory and 4 MB of stack.
+- A script that loads may run for 90 seconds, and a turn after that for 20 seconds. A script that takes longer is stopped. The engine then stops for good in this run, as nobody knows what the script left behind.
+- A script that fails doesn't stop the engine. Its error goes to the log.
+
+Scripts reach the app through Duskcord's bridge methods, the same ones as in the other client: the plugin states, the files, the network engine, the crash log, the updates and the others. So both clients keep one set of plugins and settings, in the same files of `files/duskcord`. What React Native's own modules do in the other client, the methods under `duskcord.phoenix.` do here (`PhoenixMethods.kt`): toasts, the clipboard, links, sharing, vibration, the size of the screen, and dates and numbers in the phone's language. None of them reads anything of the user's account.
+
+A request of a script goes through a client of Duskcord's own (`JsFetch.kt`), not through Discord's:
+
+- It carries only what the script gave it. It has no cookies and nothing of the account.
+- It takes `http` and `https` addresses only, and `http` only where Android lets the app send without encryption.
+- Certificates are checked as usual.
+- It follows up to 20 redirects. A redirect to another server goes without the `Authorization` and `Cookie` headers of the script.
+- An answer may have 24 MB. A request may take 2 minutes.
+- It takes the proxy that the app's own connections take. So with the [network engine](network-engine.md) on, an `https` request of a script goes through the engine like Discord's connections, still encrypted from end to end.
+- An error tells the script the server at most, never the rest of the address or what was sent.
+
+If Phoenix closes by a crash while the scripts start, or while Phoenix shows views that scripts drew, the engine stays off from the next start on (`EngineGuard.kt`). Duskcord says so once. Its section then shows the pages that the loader draws itself, see [Without the engine](#without-the-engine), with a row that turns the engine on again. The next version of Duskcord also turns it on again. The same pages show when the engine stops for good in a run.
+
+The loader's tests run the built bundle on the engine, against a stand-in for Phoenix that knows the prop names of Discord 361.7 (`EnginePagesTest.kt` and the other tests of the loader's `phoenix/js` folder). They open the section, the pages and the settings page of every plugin of the repository that has one. Gradle gives them the development bundle. With `-Pduskcord.testBundle=release` they get the bundle of the release build, as the build workflow does in a step of its own. No test runs on a phone.
+
+## Duskcord in Phoenix's settings
+
+Duskcord adds a section named Duskcord at the top of Phoenix's settings, below their search field if they have one. Its rows are the rows of Duskcord's section in the other client: Duskcord, Plugins, Themes, Styles, Network and Language. They look like Phoenix's own rows and pages and follow its light or dark theme.
+
+The bundle draws the section and every page behind it, so they are the pages of the other client: the plugins with their switches, filters and settings pages, the plugin and theme stores, the updates, the network engine, the crash log, the log files, the console, the setup guide and the others. A page that a plugin registers for its settings opens the same way. Some parts look different, as Phoenix has other views than React Native:
+
+- A sheet and an alert are both Phoenix's sheet, which comes up from the bottom.
+- A modal, such as the setup guide, is one more page, with Phoenix's arrow back.
+- A slider has a minus and a plus button and a bar of steps to tap.
+- The rows about React Native and Hermes are left out, as Phoenix has neither.
+
+### Without the engine
+
+While the engine is off, the loader draws the section and its pages itself (`Pages.kt` and the other files of the loader's `phoenix/settings` folder). These pages have the groups, rows, texts and icons of the other client, in English and Turkish.
+
+Both clients keep Duskcord's settings in the same files of `files/duskcord`, in the formats of the bundle. So a change in one client shows in the other. These pages work as in the other client:
+
+- **Duskcord** has the card, the versions, the links, the license and the switches of Duskcord's features. Its actions reload the app and enter recovery mode.
+- **Updates** checks for Duskcord's newest release, shows what changed in it and opens the Duskcord launcher. It asks the repository that the build names, as the other client does. It also lists the changes of this version, and an earlier version opens a window with what changed in it.
+- **Network** shows the network engine with its checks, methods and log. It turns the engine and secure DNS on and off, checks the network again and copies the diagnostics.
+- **Language** picks the language of Duskcord's texts: automatic, English or Türkçe.
+- **Crash log** lists why the app closed, with the plugin that likely caused a JavaScript error. It copies the report in English and clears the log.
+- **Log files** lists the log files of both clients, and copies, saves and deletes them.
+- **Console** shows Duskcord's lines about Phoenix, see [Phoenix's log file and console](#phoenixs-log-file-and-console).
+- **Developer mode** turns the plugin with Duskcord's internal APIs on and off.
+
+The crash log, the log files and the network page write dates in the phone's language, as the other client does. A copy of the crash log is in English, with the dates of the phone.
+
+Plugins, themes and styles need a JavaScript engine to run and show. So without it, their pages change what the other client uses, as the other client allows in recovery mode:
+
+- **Plugins** lists the installed plugins, with the filters and the order of the other client. A plugin turns on and off with the plugins that it needs or that need it, after the same dialogs. Its options clear its data, uninstall it, pause its updates and list its dependencies. The changes go to the plugin states that the next start of the other client uses, and the page says how many wait.
+- **Themes** chooses a theme of Duskcord or Discord's own colors. It copies the theme in use, also a theme of Duskcord, and removes a theme that the user added. The settings of a theme need the other client.
+- **Styles** shows the rules, or an example while there are none. It turns the styles off, copies the rules and clears them. In recovery mode it says that styles are off. It doesn't count the rules or show their problems, as that needs the style engine of the other client.
+
+Rows that need the engine stay in their places, turned off, with a line that says so. Among them are the stores of plugins and themes, the setup guide, the inspector, the modules and the computer link.
+
+The license, the changelog, and Duskcord's icon and logo come with the loader, in its `assets/phoenix` folder.
+
+## How the settings section works
+
+Phoenix's core and its Java side talk through `GuestHost`. Discord 360.9 and 361.7 were checked for this:
+
+- The core sends its screens to `applyOps(byte[], int)` as batches of UI ops. The int is the length of the batch. An op creates a view, changes its props, sets its children or deletes views. The Java side reads the batch on the core's thread, `wasm-guest`, and draws it on the main thread.
+- Most batches come through `invoke(byte[])`, with 4 zero bytes in front of them. `invoke` drops those bytes and passes the batch to `applyOps`, so a hook of `applyOps` sees every batch.
+- Presses and other view events go the other way, through a static method of `GuestHost` that queues them for the core. Given no bytes, the method only runs its callback.
+- A prop's key is its place in Phoenix's table of prop names. The table is a static array in a class with an obfuscated name. Discord only adds names at the end of it.
+
+Duskcord hooks both methods (`PhoenixBridge.kt` and the `phoenix` folder of the loader):
+
+1. When Phoenix starts, Duskcord finds the prop table with DexKit, away from the main thread. The table has to hold every name that the pages need, or the section stays out.
+2. Duskcord reads the batches that draw the settings. The settings list is 3 views above the row with the accessibility id `settings.row.logout`. Until the settings show, a batch with neither that id nor a navigator passes unread.
+3. Duskcord adds its section to the children of the list. Its views have ids from `0x50000000` up, far above the core's. Phoenix's own ops keep their bytes.
+4. No event on Duskcord's views reaches the core, which doesn't know them. Duskcord answers a press with a batch of its own. It sends the batch through the original `applyOps` on the core's thread, so it comes in order with the core's batches.
+5. A page goes onto the navigator of the settings, above the core's pages. The navigator's back gesture and the page's back button close it.
+6. When the core deletes the list or the navigator, Duskcord deletes its own views with them, as the Java side deletes only the views it is told about.
+7. Duskcord tells Phoenix's theme from the colors of its texts, and draws its views again when the theme changes.
+8. While its views show, Duskcord draws its section and the open pages again once a second where what they show changed, such as the state of the network engine. Work that takes longer, like reading the plugins or checking for updates, runs on a thread of its own, and the pages show its result this way. A page of something that is gone, like a log file that the user deleted, closes with the pages above it.
+
+The views that scripts draw go the same way (`JsViews.kt`, `JsProps.kt` and `SettingsScreen.kt`):
+
+- A script names the kind of a view and its props. The loader turns the names into Phoenix's keys and gives each value the type that Phoenix's core sends for that prop. A prop that this Phoenix lacks is left out.
+- A script counts its views itself. Phoenix never sees these numbers. The loader gives a view an id from `0x60000000` up each time it hands it to Phoenix.
+- The loader keeps what the scripts drew. So the section comes back whenever Phoenix's settings open, and a page of a script goes onto the navigator like a page of the loader.
+- Only an event on a view that a script drew goes to the scripts, and only if the view listens for it. Nothing of Phoenix's own screens goes to them: no event, no view and no text.
+- When the user goes back from a page, the scripts are asked first. An open sheet closes and the page stays. Otherwise the page closes.
+- A picture that a script carries inside its address goes to a file in the app's cache, as Phoenix reads pictures from files. Duskcord deletes these files after 30 days.
+
+A batch that Duskcord can't read passes as it came. After 3 failures, Duskcord leaves Phoenix's settings alone until the next start. The log names views only by their kinds, ids and accessibility ids, and never holds the texts of a batch.
+
+Phoenix's Switch Back button is in its settings. So if Phoenix closes by a crash or stops responding while Duskcord's views are in its settings, Duskcord keeps them out until its next version (`PagesGuard.kt`). It says so once when Phoenix starts. Phoenix's settings then work as without Duskcord. Android tells how the app closed from Android 11 on. On older versions, Duskcord only knows of Java crashes, from its crash log.
+
+## Phoenix's log file and console
+
+With the engine, the Console page is the console of the other client. It shows what the scripts wrote, and "Save logs to a file" writes those lines to the console's files, with tokens, passwords, keys and e-mail addresses hidden as in the other client.
+
+Besides that, Duskcord keeps its own lines about Phoenix (`PhoenixLog.kt`), the newest 500 of them. Without the engine, the Console page of Duskcord's section shows these lines. It works like the console of the other client:
+
+- It shows the newest lines first, at most 200 of them, and filters them by level.
+- Pause keeps the lines as they are and counts the new ones. Resume shows them.
+- A tap on a line shows it whole, with a button that copies it.
+- It copies the lines that show, opens the log files and clears the console.
+- When writing the log file fails, it says why.
+
+It has no search field.
+
+The lines also go to a log file while "Save logs to a file" is on, as for the console's files. The file is one of those on the Log files page of both clients, with the same name and the same lines as the console's files. Its first line says "in Discord's Phoenix client".
+
+For the file, the lines wait in memory from the start of the process, until Phoenix starts and Duskcord reads the switch. In the other client they wait until the process ends, at most 300 of them. With the switch off, the waiting lines are dropped. When the user turns the switch on in Phoenix, the file starts with the lines from then on. The lines tell:
+
+- Whether Duskcord hooked Phoenix's bridge and found its prop table, and what went wrong if not.
+- When the first batch of the core came.
+- The accessibility ids that start with `settings.` in a batch, at most 30 per batch. Runs of 4 digits or more become `#`.
+- The kinds and ids of the views above the logout row, the settings list and its navigator.
+- When Duskcord's section goes into the list, the presses on Duskcord's views and why a page can't open.
+- The errors on batches, with the place where reading stopped.
+- How long the engine's scripts took to load, and how much memory the engine uses once it runs.
+- An error that stopped a script or the engine, at most 4000 characters of it. What a script writes to its console doesn't go here. It goes to Android's log and to the console of the bundle.
+- A link, a dialog or a request that failed for a script, with the kind of the error only.
+
+They never hold a text that the user wrote or sees.
+
+## Credit
+
+The format of the batches and events, the way Duskcord finds the settings and adds pages to them, and the layouts of the rows and pages come from [Sunbird](https://github.com/sunbird-tools/sunbird), a mod for Phoenix. Its contributors license it under the EUPL-1.2. The compatibility clause of the EUPL-1.2 lets Duskcord distribute this code under the GPL-3.0, like the rest of Duskcord. The files with code ported from Sunbird say so at the top.
+
+The JavaScript engine is [QuickJS](https://bellard.org/quickjs/), which the loader uses through [quickjs-kt](https://github.com/dokar3/quickjs-kt). quickjs-kt has the Apache License 2.0.

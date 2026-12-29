@@ -10,6 +10,7 @@ coroutines = "1.11.0"
 dexkit = "2.3.0"
 ktor = "3.5.1"
 okio = "3.18.2"
+quickjs = "1.1.4"
 # The same as in android/patches/settings.gradle.kts and settings.gradle.kts
 reseam = "1.1.0"
 serialization = "1.11.0"
@@ -33,6 +34,8 @@ ktor-client-cio = { module = "io.ktor:ktor-client-cio", version.ref = "ktor" }
 ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
 okio = { module = "com.squareup.okio:okio", version.ref = "okio" }
 okio-fakefilesystem = { module = "com.squareup.okio:okio-fakefilesystem", version.ref = "okio" }
+quickjs-kt = { module = "io.github.dokar3:quickjs-kt", version.ref = "quickjs" }
+quickjs-kt-jvm = { module = "io.github.dokar3:quickjs-kt-jvm", version.ref = "quickjs" }
 reseam-sdk = { module = "app.reseam:reseam-sdk", version.ref = "reseam" }
 reseam-sdk-jvm = { module = "app.reseam:reseam-sdk-jvm", version.ref = "reseam" }
 xposed-api = { module = "de.robv.android.xposed:api", version.ref = "xposed" }

@@ -23,7 +23,7 @@ data class BundleManifest(
         val dependencies: Map<String, Dependency> = emptyMap(),
         /** Overrides the bundle version. Stubs ([defaultSource]) only. */
         val version: String? = null,
-        // Metadata for stubs only.
+        // Texts of the plugin. A restored stub shows them before JS runs, and Duskcord's pages in Phoenix always do.
         val name: String? = null,
         val description: String? = null,
         val author: String? = null,

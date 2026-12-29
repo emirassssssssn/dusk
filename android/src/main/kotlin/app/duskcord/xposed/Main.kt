@@ -33,6 +33,7 @@ class Main : IXposedHookLoadPackage, IXposedHookZygoteInit {
     private val tweaks: List<TweakSpec> = listOf(
         // Framework
         lifecycleSupport,
+        phoenixSupport,
         duskcordBridgeSupport,
         networkSupport,
         scriptLoader,

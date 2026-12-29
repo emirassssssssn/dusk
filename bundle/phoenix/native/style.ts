@@ -1,0 +1,328 @@
+import { parseColor } from './color'
+import type { Props, PropValue } from '../render/nodes'
+
+/**
+ * Styles of React Native, turned into the props of Phoenix's views.
+ *
+ * Phoenix lays its views out much like React Native does: a view puts its children in a row or a column, aligns them
+ * across, spreads them along, and a child can take the space that is left. The names differ, and some things have no
+ * counterpart. Those are left out.
+ */
+
+export type StyleObject = Record<string, unknown>
+export type StyleInput =
+    | StyleObject
+    | StyleInput[]
+    | null
+    | undefined
+    | false
+    | 0
+    | ''
+
+export type Direction = 'row' | 'column'
+
+/** Merges nested style lists into one object. Later entries win. */
+export function flattenStyle(style: StyleInput): StyleObject {
+    if (!style) return {}
+    if (!Array.isArray(style)) return style
+
+    const flat: StyleObject = {}
+    for (const entry of style) Object.assign(flat, flattenStyle(entry))
+    return flat
+}
+
+const number = (value: unknown): number | undefined =>
+    typeof value === 'number' && Number.isFinite(value) ? value : undefined
+
+function first(...values: unknown[]): number | undefined {
+    for (const value of values) {
+        const found = number(value)
+        if (found !== undefined) return found
+    }
+}
+
+/** Left, top, right and bottom of `padding` or `margin`, or nothing when the style sets none. */
+function edges(
+    style: StyleObject,
+    name: 'padding' | 'margin',
+): [number, number, number, number] | undefined {
+    const all = style[name]
+    const horizontal = style[`${name}Horizontal`] ?? style[`${name}Inline`]
+    const vertical = style[`${name}Vertical`] ?? style[`${name}Block`]
+
+    const left = first(
+        style[`${name}Left`],
+        style[`${name}Start`],
+        horizontal,
+        all,
+    )
+    const top = first(style[`${name}Top`], vertical, all)
+    const right = first(
+        style[`${name}Right`],
+        style[`${name}End`],
+        horizontal,
+        all,
+    )
+    const bottom = first(style[`${name}Bottom`], vertical, all)
+
+    if (
+        left === undefined &&
+        top === undefined &&
+        right === undefined &&
+        bottom === undefined
+    )
+        return
+    return [left ?? 0, top ?? 0, right ?? 0, bottom ?? 0]
+}
+
+const Align: Record<string, string> = {
+    'flex-start': 'start',
+    start: 'start',
+    center: 'center',
+    'flex-end': 'end',
+    end: 'end',
+    stretch: 'stretch',
+    baseline: 'baseline',
+}
+
+const Justify: Record<string, string> = {
+    center: 'center',
+    'flex-end': 'end',
+    end: 'end',
+    'space-between': 'between',
+    // Phoenix has no counterpart. The children stay in the middle, as with one child.
+    'space-around': 'center',
+    'space-evenly': 'center',
+}
+
+function size(props: Props, name: string, value: unknown) {
+    const fixed = number(value)
+    if (fixed !== undefined) props[name] = fixed
+    else if (value === '100%') props[name] = 'fill'
+}
+
+function color(props: Props, name: string, value: unknown) {
+    const parsed = parseColor(value)
+    if (parsed !== undefined) props[name] = parsed
+}
+
+/** What every kind of view takes: its size, its place in the parent, and how it looks. */
+function boxProps(style: StyleObject, parent: Direction, props: Props) {
+    size(props, 'width', style.width)
+    size(props, 'height', style.height)
+
+    for (const name of ['minWidth', 'maxWidth', 'minHeight', 'maxHeight']) {
+        const value = number(style[name])
+        if (value !== undefined) props[name] = value
+    }
+
+    const flex = first(style.flex, style.flexGrow)
+    if (flex !== undefined && flex > 0) props.flex = flex
+    else if ((number(style.flexShrink) ?? 0) > 0) props.shrink = true
+
+    const padding = edges(style, 'padding')
+    if (padding) props.padding = padding
+
+    let margin = edges(style, 'margin')
+
+    if (style.position === 'absolute') {
+        // Phoenix places such a view by a corner of its parent and takes the distances from the margin
+        const { top, bottom } = style
+        const left = style.left ?? style.start
+        const right = style.right ?? style.end
+
+        props.absolute = true
+        props.paddingBox = true
+        props.gravity = `${top === undefined && bottom !== undefined ? 'bottom' : 'top'}|${
+            left === undefined && right !== undefined ? 'end' : 'start'
+        }`
+
+        margin = [
+            (margin?.[0] ?? 0) + (number(left) ?? 0),
+            (margin?.[1] ?? 0) + (number(top) ?? 0),
+            (margin?.[2] ?? 0) + (number(right) ?? 0),
+            (margin?.[3] ?? 0) + (number(bottom) ?? 0),
+        ]
+
+        if (
+            left !== undefined &&
+            right !== undefined &&
+            style.width === undefined
+        )
+            props.width = 'fill'
+        if (
+            top !== undefined &&
+            bottom !== undefined &&
+            style.height === undefined
+        )
+            props.height = 'fill'
+    } else {
+        // Across the parent's direction
+        switch (style.alignSelf) {
+            case 'stretch':
+                props[parent === 'row' ? 'height' : 'width'] ??= 'fill'
+                break
+            case 'center':
+                props.gravity = 'center'
+                break
+            case 'flex-start':
+                props.gravity = parent === 'row' ? 'top' : 'start'
+                break
+            case 'flex-end':
+                props.gravity = parent === 'row' ? 'bottom' : 'end'
+                break
+        }
+    }
+
+    if (margin) props.margin = margin
+
+    color(props, 'background', style.backgroundColor)
+    color(props, 'borderColor', style.borderColor)
+
+    const border = number(style.borderWidth)
+    if (border !== undefined) props.borderWidth = border
+
+    const radius = number(style.borderRadius)
+    if (radius !== undefined) props.radius = radius
+    for (const [from, to] of [
+        ['borderTopLeftRadius', 'radiusTopLeft'],
+        ['borderTopRightRadius', 'radiusTopRight'],
+        ['borderBottomLeftRadius', 'radiusBottomLeft'],
+        ['borderBottomRightRadius', 'radiusBottomRight'],
+    ] as const) {
+        const corner = number(style[from])
+        if (corner !== undefined) props[to] = corner
+    }
+
+    const opacity = number(style.opacity)
+    if (opacity !== undefined) props.opacity = opacity
+
+    if (style.overflow === 'hidden') props.clip = true
+    if (style.display === 'none') props.hidden = true
+
+    const elevation = number(style.elevation)
+    if (elevation !== undefined) props.elevation = elevation
+
+    if (Array.isArray(style.transform))
+        for (const step of style.transform as Array<Record<string, unknown>>) {
+            if (number(step.translateX) !== undefined)
+                props.translateX = step.translateX as number
+            if (number(step.translateY) !== undefined)
+                props.translateY = step.translateY as number
+            if (number(step.scale) !== undefined)
+                props.scaleX = props.scaleY = step.scale as number
+            if (number(step.scaleX) !== undefined)
+                props.scaleX = step.scaleX as number
+            if (number(step.scaleY) !== undefined)
+                props.scaleY = step.scaleY as number
+            if (typeof step.rotate === 'string') {
+                const angle = Number.parseFloat(step.rotate)
+                if (Number.isFinite(angle))
+                    props.rotation = step.rotate.endsWith('rad')
+                        ? (angle * 180) / Math.PI
+                        : angle
+            }
+        }
+}
+
+/** The direction a view with this style puts its children in. */
+export function directionOf(style: StyleObject): Direction {
+    return style.flexDirection === 'row' ||
+        style.flexDirection === 'row-reverse'
+        ? 'row'
+        : 'column'
+}
+
+/** Props of a view that holds other views. */
+export function viewProps(style: StyleObject, parent: Direction): Props {
+    const props: Props = {
+        direction: directionOf(style),
+        // React Native stretches children across unless told otherwise
+        align: Align[style.alignItems as string] ?? 'stretch',
+    }
+
+    const justify = Justify[style.justifyContent as string]
+    if (justify) props.justify = justify
+
+    const gap = number(style.gap)
+    const gapX = number(style.columnGap) ?? gap
+    const gapY = number(style.rowGap) ?? gap
+    if (gapX !== undefined && gapX === gapY) props.gap = gapX
+    else {
+        // Only the gap along the direction matters for a single row or column
+        const along = props.direction === 'row' ? gapX : gapY
+        if (along !== undefined) props.gap = along
+    }
+
+    boxProps(style, parent, props)
+    return props
+}
+
+/** Props of a view that holds no other views, such as an image. */
+export function leafProps(style: StyleObject, parent: Direction): Props {
+    const props: Props = {}
+    boxProps(style, parent, props)
+    return props
+}
+
+const Weights: Record<string, number> = { normal: 400, bold: 700 }
+
+/** Props of a text. Styles of the texts around it come first, as they do in React Native. */
+export function textProps(style: StyleObject, parent: Direction): Props {
+    const props: Props = {}
+    boxProps(style, parent, props)
+
+    color(props, 'color', style.color)
+
+    const fontSize = number(style.fontSize)
+    if (fontSize !== undefined) props.fontSize = fontSize
+
+    const { fontWeight } = style
+    const weight =
+        typeof fontWeight === 'number'
+            ? fontWeight
+            : (Weights[fontWeight as string] ?? Number(fontWeight))
+    if (Number.isFinite(weight) && weight > 0) props.fontWeight = weight
+
+    const lineHeight = number(style.lineHeight)
+    if (lineHeight !== undefined) {
+        props.lineHeight = lineHeight
+        props.lineHeightExact = true
+    }
+
+    if (typeof style.textAlign === 'string' && style.textAlign !== 'auto')
+        props.textAlign = style.textAlign
+    if (
+        typeof style.fontFamily === 'string' &&
+        /mono|courier|code/i.test(style.fontFamily)
+    )
+        props.fontFamily = 'monospace'
+    if (style.fontStyle === 'italic') props.italic = true
+    if (typeof style.textDecorationLine === 'string') {
+        if (style.textDecorationLine.includes('underline'))
+            props.underline = true
+        if (style.textDecorationLine.includes('line-through'))
+            props.strike = true
+    }
+
+    const spacing = number(style.letterSpacing)
+    if (spacing !== undefined) props.letterSpacing = spacing
+
+    return props
+}
+
+/** Changes the letters the way `textTransform` asks. */
+export function transformText(text: string, style: StyleObject): string {
+    switch (style.textTransform) {
+        case 'uppercase':
+            return text.toUpperCase()
+        case 'lowercase':
+            return text.toLowerCase()
+        case 'capitalize':
+            return text.replace(/(^|\s)\S/g, letter => letter.toUpperCase())
+        default:
+            return text
+    }
+}
+
+export type { Props, PropValue }

@@ -83,6 +83,15 @@ jobs:
           :android:api:publishToMavenLocal
           :android-patches:bundle
 
+      # The tests above start the development bundle in the engine for Phoenix. The APK of a release holds the
+      # release bundle, which is smaller and has other names inside.
+      - name: Test the release bundle in the engine for Phoenix
+        run: >-
+          ./gradlew
+          :android:testDebugUnitTest
+          --tests "app.duskcord.xposed.phoenix.js.*"
+          -Pduskcord.testBundle=release
+
       - name: Name the failed tests
         if: failure()
         shell: python

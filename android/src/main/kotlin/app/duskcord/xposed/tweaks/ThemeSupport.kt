@@ -10,6 +10,7 @@ import app.duskcord.xposed.DuskcordConstants
 import app.duskcord.xposed.api.registerNativeMethod
 import app.duskcord.xposed.hook
 import app.duskcord.xposed.method
+import app.duskcord.xposed.phoenix.Phoenix
 import app.duskcord.xposed.themes.ColorTable
 import app.duskcord.xposed.themes.ThemeColors
 import app.duskcord.xposed.themes.ThemeColorsFile
@@ -84,15 +85,21 @@ private fun ThemeColors.toColorTable(context: Context) =
 private fun Context.getColorId(name: String) =
     resources.getIdentifier(name, "color", DuskcordConstants.TARGET_PACKAGE)
 
+/**
+ * Phoenix draws its own colors, so a theme would only reach a few parts of it. Discord starts Phoenix after the app has
+ * its context, so the hooks ask each time whether Phoenix runs.
+ */
 private fun hookResourceColors() {
     Resources::class.java.method("getColor", Int::class.java, Resources.Theme::class.java).hook {
         before {
+            if (Phoenix.active) return@before
             colorTable.find(args[0] as Int) { result = it }
         }
     }
 
     Resources::class.java.method("getColorStateList", Int::class.java, Resources.Theme::class.java).hook {
         before {
+            if (Phoenix.active) return@before
             colorTable.find(args[0] as Int) { result = ColorStateList.valueOf(it) }
         }
     }
@@ -100,6 +107,7 @@ private fun hookResourceColors() {
     // Colors in layouts and styles
     TypedArray::class.java.method("getColor", Int::class.java, Int::class.java).hook {
         before {
+            if (Phoenix.active) return@before
             val id = (thisObject as TypedArray).getResourceId(args[0] as Int, 0)
             colorTable.find(id) { result = it }
         }

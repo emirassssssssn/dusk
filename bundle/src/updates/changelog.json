@@ -2,6 +2,34 @@
   "format": 1,
   "releases": [
     {
+      "version": "1.17.8",
+      "date": "2026-12-29",
+      "changes": {
+        "en": {
+          "new": [
+            "Plugins now run in Discord's Phoenix client. Duskcord brings a JavaScript engine of its own there and runs the same bundle and plugins as in the other client.",
+            "The same code as in the other client now draws Duskcord's section in Phoenix's settings: the plugins with their switches, filters and settings pages, the pages that browse plugins and themes, the setup guide, the developer tools and the other pages.",
+            "While the network engine is on, requests of plugins in Phoenix go through it, like Discord's own connections.",
+            "Phoenix draws its own screens without JavaScript. So plugins can't change the chat or other screens of Phoenix, and themes, styles, slash commands and badges still show in the other client only."
+          ],
+          "improved": [
+            "If Phoenix closes by a crash while the plugins run, Duskcord turns them off in Phoenix and shows its simpler pages there. A row in its section turns them on again."
+          ]
+        },
+        "tr": {
+          "new": [
+            "Eklentiler artık Discord'un Phoenix istemcisinde çalışır. Duskcord oraya kendi JavaScript motorunu getirir ve diğer istemcidekiyle aynı paketi ve eklentileri çalıştırır.",
+            "Phoenix ayarlarındaki Duskcord bölümünü artık diğer istemcideki kodun aynısı çizer: anahtarları, filtreleri ve ayar sayfalarıyla eklentiler, eklentilere ve temalara göz atma sayfaları, kurulum rehberi, geliştirici araçları ve diğer sayfalar.",
+            "Ağ motoru açıkken eklentilerin Phoenix'teki istekleri de Discord'un kendi bağlantıları gibi ağ motorundan geçer.",
+            "Phoenix kendi ekranlarını JavaScript olmadan çizer. Bu yüzden eklentiler sohbeti ve Phoenix'in diğer ekranlarını değiştiremez. Temalar, stiller, eğik çizgi komutları ve rozetler de hâlâ yalnızca diğer istemcide görünür."
+          ],
+          "improved": [
+            "Eklentiler çalışırken Phoenix çökerek kapanırsa Duskcord onları Phoenix'te kapatır ve orada daha sade sayfalarını gösterir. Bölümündeki bir satır onları yeniden açar."
+          ]
+        }
+      }
+    },
+    {
       "version": "1.17.7",
       "date": "2026-12-29",
       "changes": {
@@ -15,6 +43,112 @@
           "fixed": [
             "Güncellemeler ile eklenti ve tema deposu yeniden çalışıyor. Duskcord, GitHub'da yeni bir adrese taşındı: github.com/emirassssssssn/dusk. Eski adres artık yanıt vermiyor.",
             "Launcher 2.4.1, güncellemelere ve test sürümlerine yeni adreste bakar. Önceki launcher'lar yeni adresi bulamaz, bu yüzden yeni launcher'ı bir kez elle kur."
+          ]
+        }
+      }
+    },
+    {
+      "version": "1.17.5",
+      "date": "2026-12-29",
+      "changes": {
+        "en": {
+          "new": [
+            "Duskcord's section in Phoenix's settings now has the same rows and pages as in the other client: Duskcord, Plugins, Themes, Styles, Network and Language.",
+            "In Phoenix you can check for updates and see what changed, read the crash log and the log files, use the console, change Duskcord's settings, reload the app and enter recovery mode.",
+            "Plugins, themes and styles still need the other client to run. Their pages in Phoenix change what that client uses."
+          ],
+          "improved": [
+            "While \"Look for updates by itself\" is on, Duskcord also looks for updates in Phoenix, at most once a day."
+          ]
+        },
+        "tr": {
+          "new": [
+            "Phoenix ayarlarındaki Duskcord bölümünde artık diğer istemcideki satırlar ve sayfalar var: Duskcord, Eklentiler, Temalar, Stiller, Ağ ve Dil.",
+            "Phoenix'te güncellemeleri denetleyip nelerin değiştiğini görebilir, çökme kaydını ve günlük dosyalarını okuyabilir, konsolu kullanabilir, Duskcord ayarlarını değiştirebilir, uygulamayı yeniden yükleyebilir ve kurtarma moduna girebilirsin.",
+            "Eklentiler, temalar ve stiller çalışmak için hâlâ diğer istemciye ihtiyaç duyar. Phoenix'teki sayfaları, o istemcinin kullandıklarını değiştirir."
+          ],
+          "improved": [
+            "\"Güncellemelere kendiliğinden bak\" açıkken Duskcord, Phoenix'te de günde en fazla bir kez güncellemelere bakar."
+          ]
+        }
+      }
+    },
+    {
+      "version": "1.17.4",
+      "date": "2026-12-28",
+      "changes": {
+        "en": {
+          "improved": [
+            "The log of the network engine says when Phoenix starts."
+          ],
+          "fixed": [
+            "Duskcord didn't notice when Discord's Phoenix client started, so its section in Phoenix's settings and Phoenix's log file never showed up. Duskcord now notices Phoenix when Discord starts it.",
+            "Themes changed a few colors in Phoenix. They stay off there now, as Phoenix sets its colors in its core."
+          ]
+        },
+        "tr": {
+          "improved": [
+            "Ağ motorunun kaydı, Phoenix'in ne zaman açıldığını da gösterir."
+          ],
+          "fixed": [
+            "Duskcord, Discord'un Phoenix istemcisinin açıldığını fark etmiyordu. Bu yüzden Phoenix'in ayarlarındaki Duskcord bölümü ve Phoenix'in günlük dosyası hiç görünmüyordu. Duskcord artık Phoenix'i, Discord onu başlatırken fark eder.",
+            "Temalar Phoenix'te birkaç rengi değiştiriyordu. Phoenix renklerini kendi çekirdeğinde belirlediği için temalar orada artık kapalı kalır."
+          ]
+        }
+      }
+    },
+    {
+      "version": "1.17.3",
+      "date": "2026-12-28",
+      "changes": {
+        "en": {
+          "new": [
+            "In Phoenix, Duskcord writes its own lines to a log file while \"Save logs to a file\" is on. You can read and copy the file in the other client, in Settings > Duskcord > Log files."
+          ]
+        },
+        "tr": {
+          "new": [
+            "Phoenix'te, \"Günlükleri dosyaya kaydet\" açıkken Duskcord kendi satırlarını bir günlük dosyasına yazar. Dosyayı diğer istemcide, Ayarlar > Duskcord > Günlük dosyaları'nda okuyup kopyalayabilirsin."
+          ]
+        }
+      }
+    },
+    {
+      "version": "1.17.2",
+      "date": "2026-12-28",
+      "changes": {
+        "en": {
+          "new": [
+            "Duskcord's section in Phoenix's settings, with the network engine, the language, updates, what works in Phoenix and the support server.",
+            "If Phoenix closes while Duskcord's section is in its settings, the section stays out until the next update, so Switch Back stays in reach."
+          ]
+        },
+        "tr": {
+          "new": [
+            "Phoenix'in ayarlarında Duskcord bölümü: ağ motoru, dil, güncellemeler, Phoenix'te nelerin çalıştığı ve destek sunucusu.",
+            "Bölüm ayarlardayken Phoenix kapanırsa, bölüm bir sonraki güncellemeye kadar gösterilmez. Böylece Switch Back her zaman kullanılabilir."
+          ]
+        }
+      }
+    },
+    {
+      "version": "1.17.1",
+      "date": "2026-12-27",
+      "changes": {
+        "en": {
+          "new": [
+            "Discord's Phoenix client: Duskcord notices when Phoenix starts, and the network engine works there too. Plugins, themes and Duskcord's pages still need the other client."
+          ],
+          "fixed": [
+            "Starts of the Phoenix client counted as crashes, so the other client could start once in recovery mode, with plugins off."
+          ]
+        },
+        "tr": {
+          "new": [
+            "Discord'un Phoenix istemcisi: Duskcord Phoenix'in açıldığını fark eder ve ağ motoru orada da çalışır. Eklentiler, temalar ve Duskcord'un sayfaları için hâlâ diğer istemci gerekir."
+          ],
+          "fixed": [
+            "Phoenix istemcisinin açılışları çökme sayılıyordu, bu yüzden diğer istemci bir kez eklentiler kapalı olarak kurtarma modunda açılabiliyordu."
           ]
         }
       }

@@ -20,6 +20,7 @@ import app.duskcord.xposed.api.registerNativeMethod
 import app.duskcord.xposed.intl.LoaderTexts
 import app.duskcord.xposed.tweaks.DevLoader
 import app.duskcord.xposed.network.NetworkDialogs
+import app.duskcord.xposed.phoenix.Phoenix
 import app.duskcord.xposed.tweaks.base.withAppActivity
 import app.duskcord.xposed.tweaks.crashRecoveryTriggered
 import app.duskcord.xposed.tweaks.networkController
@@ -124,6 +125,14 @@ fun recoveryHook() {
     val handler = Handler(Looper.getMainLooper())
 
     withAppActivity {
+        // Recovery mode turns plugins off, and Discord's Phoenix client runs none, so there's nothing to offer. A start
+        // that lasts still counts as one without a crash, like below.
+        if (Phoenix.active) {
+            handler.postDelayed({ resetCrashCount() }, 8000)
+            hookIntentionalExit()
+            return@withAppActivity
+        }
+
         if (crashRecoveryTriggered) {
             val texts = LoaderTexts.current
 
@@ -176,12 +185,16 @@ fun recoveryHook() {
             }, 5000)
         }, 3000)
 
-        // Intentional exit, so we clear the crash count
-        Activity::class.java.method("onDestroy").hook {
-            before {
-                val activity = param.thisObject as Activity
-                if (activity.isFinishing) resetCrashCount()
-            }
+        hookIntentionalExit()
+    }
+}
+
+/** Intentional exit, so we clear the crash count */
+private fun hookIntentionalExit() {
+    Activity::class.java.method("onDestroy").hook {
+        before {
+            val activity = param.thisObject as Activity
+            if (activity.isFinishing) resetCrashCount()
         }
     }
 }

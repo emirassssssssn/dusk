@@ -1,0 +1,350 @@
+package app.duskcord.xposed.phoenix
+
+import android.os.Handler
+import android.os.Looper
+import app.duskcord.xposed.HookScope
+import app.duskcord.xposed.hook
+import app.duskcord.xposed.phoenix.js.JsBatch
+import app.duskcord.xposed.phoenix.js.JsLink
+import app.duskcord.xposed.phoenix.js.JsViews
+import app.duskcord.xposed.phoenix.settings.EventAction
+import app.duskcord.xposed.phoenix.settings.PageHost
+import app.duskcord.xposed.phoenix.settings.PagesGuard
+import app.duskcord.xposed.phoenix.settings.SettingsScreen
+import app.duskcord.xposed.phoenix.settings.Shows
+import app.duskcord.xposed.phoenix.ui.NodeIds
+import app.duskcord.xposed.phoenix.ui.PropTable
+import app.duskcord.xposed.phoenix.ui.UiOp
+import app.duskcord.xposed.phoenix.ui.UiOps
+import app.duskcord.xposed.phoenix.wire.ViewEvent
+import app.duskcord.xposed.phoenix.wire.WireException
+import de.robv.android.xposed.XposedBridge
+import java.lang.ref.WeakReference
+import java.lang.reflect.Method
+import java.lang.reflect.Modifier
+
+/** After this many failures, Duskcord leaves Phoenix's screens alone until the next start. */
+private const val MAX_FAILURES = 3
+
+private const val TICK_MS = 1000L
+
+/** The thread of Phoenix's core, see `GuestHost`'s constructor. */
+private const val CORE_THREAD = "wasm-guest"
+
+/**
+ * Duskcord's link to `GuestHost`, the bridge between Phoenix's core and its Java side. See `docs/phoenix.md`.
+ *
+ * - The core sends its UI batches to `applyOps(byte[], int)`, with the length of the batch in the int. Duskcord adds its
+ *   views to them there.
+ * - Presses and other view events leave through a static method that queues them for the core. Duskcord takes the
+ *   ones on its own views there, by giving the method no bytes, which then only runs the callback.
+ * - Duskcord sends its own batches through the original `applyOps`, on the core's thread, so they come in order with
+ *   the core's.
+ *
+ * Duskcord's JS engine draws on a thread of its own. What it draws waits here until the core's thread takes it, see
+ * [jsBatch].
+ *
+ * Nothing changes before [start], as Duskcord needs Phoenix's prop table to read and write props.
+ */
+internal class PhoenixBridge(private val guestHostClass: Class<*>, private val log: PhoenixLogger) {
+    private val applyOps: Method =
+        guestHostClass.getDeclaredMethod("applyOps", ByteArray::class.java, Int::class.javaPrimitiveType).apply { isAccessible = true }
+
+    /** Phoenix's prop table, read from the app when Phoenix starts. */
+    @Volatile
+    private var table: PropTable? = null
+
+    @Volatile
+    private var pages: PageHost? = null
+
+    @Volatile
+    private var guard: PagesGuard? = null
+
+    /** The JS engine that draws Duskcord's views, if it runs. */
+    @Volatile
+    private var js: JsLink? = null
+
+    /** Told when Phoenix gets views that JS drew, and when it has them no more. */
+    @Volatile
+    private var jsShowing: (Boolean) -> Unit = {}
+
+    /** What JS drew. It outlives the screens, as JS goes on when Phoenix's core starts again. */
+    private val jsViews = JsViews()
+
+    /** What JS drew since the core's thread last looked. Guarded by itself. */
+    private val jsBatches = ArrayDeque<JsBatch>()
+
+    /** What of Duskcord is in Phoenix's settings, as last told to the guards. Only the core's thread uses it. */
+    private var showing = Shows.NOTHING
+
+    @Volatile
+    private var guestHost = WeakReference<Any>(null)
+
+    @Volatile
+    private var screen: SettingsScreen? = null
+
+    @Volatile
+    private var coreHandler: Handler? = null
+
+    @Volatile
+    private var broken = false
+    private var failures = 0
+    private var ticking = false
+    private var toldMissing = false
+
+    /** Batches of the core that came to `applyOps`, for the log file. */
+    private var batches = 0
+
+    private val tick = Runnable {
+        synchronized(this) { ticking = false }
+        guarded("Failed to draw Duskcord's page again") { screen?.let { send(it.tick()) } }
+        scheduleTicks()
+    }
+
+    /**
+     * Lets Duskcord add its pages to Phoenix's settings from the next batch on. With [js], the JS engine draws them, and
+     * [pages] only show if it fails. [jsShowing] hears when Phoenix gets views of JS, and when it has them no more.
+     */
+    fun start(
+        table: PropTable,
+        pages: PageHost,
+        guard: PagesGuard,
+        js: JsLink? = null,
+        jsShowing: (Boolean) -> Unit = {},
+    ) {
+        this.guard = guard
+        this.pages = pages
+        this.js = js
+        this.jsShowing = jsShowing
+        this.table = table
+    }
+
+    /** Whether Phoenix shows its light theme, as far as Duskcord could tell. */
+    val light: Boolean
+        get() = screen?.light == true
+
+    /** The padding and the height of the bar on top of Phoenix's own pages, once its settings were open. */
+    val headerMeasures: Pair<List<Float>, Double>?
+        get() = screen?.headerMeasures
+
+    /** Views that JS drew or changed. Comes from the engine's thread, and the core's thread shows them. */
+    fun jsBatch(batch: JsBatch) {
+        if (broken) return
+        synchronized(jsBatches) { jsBatches.addLast(batch) }
+        onCoreThread("Failed to show what Duskcord's JS drew") { screen?.let(::showJs) }
+    }
+
+    /** JS answered [JsLink.back] by keeping a page, so Phoenix has to show it again. */
+    fun jsSettled() = onCoreThread("Failed to show Duskcord's page again") {
+        val screen = screen ?: return@onCoreThread
+        showJs(screen)
+        send(screen.jsSettled())
+    }
+
+    /** JS can't draw anymore, see [JsLink.failed]. Its views leave Phoenix. */
+    fun jsFailed() {
+        synchronized(jsBatches) { jsBatches.clear() }
+        onCoreThread("Failed to take the views of Duskcord's JS away") { screen?.let { send(it.jsFailed()) } }
+    }
+
+    /**
+     * Shows what waits in [jsBatches]. Runs on the core's thread. If that fails, the views of JS can't be trusted
+     * anymore, so JS stops drawing and Duskcord's other pages take over.
+     */
+    private fun showJs(screen: SettingsScreen) {
+        try {
+            while (true) {
+                val batch = synchronized(jsBatches) { jsBatches.removeFirstOrNull() } ?: return
+                send(screen.jsBatch(batch))
+            }
+        } catch (e: Throwable) {
+            log.e("Failed to show what Duskcord's JS drew", e)
+            js?.broke("Phoenix couldn't show what it drew")
+        }
+    }
+
+    fun install() {
+        applyOps.hook { before { guarded("Failed to add Duskcord to Phoenix's settings") { onBatch(this) } } }
+
+        val enqueue = viewEventQueue()
+        if (enqueue == null) {
+            log.w("Phoenix has no view event queue that Duskcord knows, so Duskcord can't add its pages there")
+            return
+        }
+        enqueue.isAccessible = true
+        enqueue.hook {
+            before {
+                if (broken) keepFromCore(this) else guarded("Failed to read a press in Phoenix") { onViewEvent(this) }
+            }
+        }
+        log.i("Hooked Phoenix's bridge: applyOps, and ${enqueue.name} for view events")
+    }
+
+    /**
+     * The static method that queues a view event: `(GuestHost, byte[], Function0, ?, int)`, with Kotlin's mask of
+     * default arguments last. Kotlin's classes come from Discord's class loader, so they are compared by name.
+     */
+    private fun viewEventQueue(): Method? = guestHostClass.declaredMethods.singleOrNull { method ->
+        val params = method.parameterTypes
+        Modifier.isStatic(method.modifiers) &&
+            method.returnType == Void.TYPE &&
+            params.size == 5 &&
+            params[0] == guestHostClass &&
+            params[1] == ByteArray::class.java &&
+            params[2].name == "kotlin.jvm.functions.Function0" &&
+            params[4] == Int::class.javaPrimitiveType
+    }
+
+    private fun onBatch(scope: HookScope) {
+        batches++
+        if (batches == 1) {
+            val ready = if (table == null) "before Duskcord's pages were ready" else "with Duskcord's pages ready"
+            log.i("The first UI batch of Phoenix's core came to applyOps, $ready")
+        }
+        val table = table ?: return
+        val pages = pages ?: return
+        val guest = scope.thisObject ?: return
+        val bytes = scope.args[0] as? ByteArray ?: return
+        val length = (scope.args[1] as? Int)?.takeIf { it in 0..bytes.size } ?: return
+
+        val screen = screenFor(guest, table, pages)
+        // First what JS drew before this batch, so the batch finds it when it brings the settings
+        showJs(screen)
+        val out = screen.rewrite(bytes, length)
+        // Before Phoenix's Java side gets the batch, so that a crash on it counts
+        noteShowing(screen)
+        if (out == null) return
+        scope.args[0] = out
+        scope.args[1] = out.size
+        tellMissingProps()
+    }
+
+    private fun onViewEvent(scope: HookScope) {
+        val screen = screen ?: return
+        if (scope.args[0] !== guestHost.get()) return
+        val body = scope.args[1] as? ByteArray ?: return
+        val event = ViewEvent.decode(body) ?: return
+
+        when (val action = screen.take(event)) {
+            EventAction.Pass -> Unit
+            EventAction.Swallow -> scope.args[1] = null
+            else -> {
+                scope.args[1] = null
+                onCoreThread("Failed to answer a press in Phoenix") { send(screen.perform(action)) }
+            }
+        }
+    }
+
+    /**
+     * After Duskcord gave up, its views can still be on screen. The core doesn't know them, so an event on one of
+     * them still may not reach it.
+     */
+    private fun keepFromCore(scope: HookScope) {
+        try {
+            val body = scope.args[1] as? ByteArray ?: return
+            val event = ViewEvent.decode(body) ?: return
+            if (NodeIds.isOurs(event.node)) scope.args[1] = null
+        } catch (e: Throwable) {
+            // An event that Duskcord can't read is none of its own
+        }
+    }
+
+    /** A new `GuestHost` means a new core, whose views start from nothing. */
+    @Synchronized
+    private fun screenFor(guest: Any, table: PropTable, pages: PageHost): SettingsScreen {
+        screen?.let { if (guestHost.get() === guest) return it }
+        // The views of the old core went with it.
+        tellShowing(Shows.NOTHING)
+        guestHost = WeakReference(guest)
+        coreHandler = coreHandlerOf(guest)
+        if (coreHandler == null) log.w("Phoenix's core thread wasn't found, so Duskcord's rows can't be pressed")
+        log.i("Duskcord reads the batches of a new core from batch $batches on")
+        return SettingsScreen(table, pages, log::i, js, jsViews).also { screen = it }
+    }
+
+    /** The handler of the core's thread, a field of `GuestHost` with an obfuscated name. */
+    private fun coreHandlerOf(guest: Any): Handler? {
+        val handlers = guest.javaClass.declaredFields
+            .filter { Handler::class.java.isAssignableFrom(it.type) && !Modifier.isStatic(it.modifiers) }
+            .mapNotNull { field -> runCatching { field.isAccessible = true; field.get(guest) as? Handler }.getOrNull() }
+        return handlers.firstOrNull { it.looper.thread.name == CORE_THREAD }
+            ?: handlers.singleOrNull { it.looper != Looper.getMainLooper() }
+    }
+
+    /** Runs on the core's thread, where Phoenix's own batches go to `applyOps`. */
+    private fun send(ops: List<UiOp>) {
+        if (ops.isEmpty()) return
+        val guest = guestHost.get() ?: return
+        val bytes = UiOps.encode(ops)
+        screen?.let(::noteShowing)
+        XposedBridge.invokeOriginalMethod(applyOps, guest, arrayOf(bytes, bytes.size))
+        tellMissingProps()
+        scheduleTicks()
+    }
+
+    /** Tells the guards when Duskcord's views come into Phoenix's settings and when they leave. */
+    private fun noteShowing(screen: SettingsScreen) = tellShowing(screen.shows)
+
+    /**
+     * A crash of Phoenix counts against the one whose views it had: [guard] for the pages that are written in Kotlin,
+     * and the JS engine for its own.
+     */
+    private fun tellShowing(now: Shows) {
+        val before = showing
+        if (now == before) return
+        showing = now
+        when (before) {
+            Shows.OWN -> guard?.hidden()
+            Shows.JS -> jsShowing(false)
+            Shows.NOTHING -> Unit
+        }
+        when (now) {
+            Shows.OWN -> guard?.shown()
+            Shows.JS -> jsShowing(true)
+            Shows.NOTHING -> Unit
+        }
+    }
+
+    private fun scheduleTicks() {
+        val screen = screen ?: return
+        val handler = coreHandler ?: return
+        synchronized(this) {
+            if (ticking || !screen.wantsTicks) return
+            ticking = true
+        }
+        handler.postDelayed(tick, TICK_MS)
+    }
+
+    private fun onCoreThread(failure: String, block: () -> Unit) {
+        val handler = coreHandler ?: return
+        handler.post { guarded(failure, block) }
+    }
+
+    private fun tellMissingProps() {
+        val missing = screen?.missingProps?.takeIf { it.isNotEmpty() } ?: return
+        if (toldMissing) return
+        toldMissing = true
+        log.w("Phoenix lacks these props, so Duskcord's views go without them: ${missing.joinToString()}")
+    }
+
+    /** Runs [block], and stops changing Phoenix's screens after [MAX_FAILURES] failures. Phoenix's own work goes on. */
+    private inline fun guarded(failure: String, block: () -> Unit) {
+        if (broken) return
+        try {
+            block()
+        } catch (e: Throwable) {
+            // A batch Duskcord can't read says only where it stopped, so the message holds nothing of the user.
+            log.e(if (e is WireException) "$failure: ${e.message}" else failure, if (e is WireException) null else e)
+            val gaveUp = synchronized(this) {
+                failures++
+                (failures >= MAX_FAILURES && !broken).also { if (it) broken = true }
+            }
+            if (gaveUp) {
+                log.w("Duskcord leaves Phoenix's settings alone until the next start")
+                // Nothing shows what JS draws from here on
+                synchronized(jsBatches) { jsBatches.clear() }
+                js?.broke("Duskcord left Phoenix's settings alone")
+            }
+        }
+    }
+}
