@@ -2,7 +2,7 @@
 
 Discord's Android app holds two clients. The usual one is built with React Native. The newer one, Phoenix, has a core in compiled Rust and draws Android views itself. Some accounts can switch between the two in Discord's settings, and Phoenix's settings have a "Switch Back" button.
 
-This document says what Duskcord does when Phoenix runs, how it notices that, how it runs its plugins there, and how its section in Phoenix's settings works. It is for people who maintain the Android loader.
+This document says what Duskcord does when Phoenix runs, how it notices that, how it runs its plugins there, how its section in Phoenix's settings works, and how its themes show on Phoenix's screens. It is for people who maintain the Android loader.
 
 ## What Duskcord does in Phoenix
 
@@ -23,7 +23,7 @@ These parts don't need the engine. They run in Phoenix as in the other client:
 - The update check. While "Look for updates by itself" is on, Duskcord asks for its newest release when Phoenix starts, at most once a day. The Updates row then says when a new version is out.
 - The crash counter of recovery mode. A start of Phoenix that lasts 8 seconds counts as one without a crash, so starts of Phoenix can't send the other client into recovery mode. Phoenix itself never shows the recovery dialog.
 
-Themes show nothing in Phoenix. Phoenix sets its colors in its core, so a theme would only reach a few parts of it. The Themes page still chooses, adds and removes themes, and the other client shows the chosen one.
+The colors of a theme show in Phoenix too, on the screens that Phoenix draws itself and on Duskcord's own. Phoenix sets its colors in its core, so the loader changes them on their way to the screen. See [Themes on Phoenix's screens](#themes-on-phoenixs-screens).
 
 ## How Duskcord notices Phoenix
 
@@ -94,14 +94,16 @@ The loader's tests run the built bundle on the engine, against a stand-in for Ph
 
 ## Duskcord in Phoenix's settings
 
-Duskcord adds a section named Duskcord at the top of Phoenix's settings, below their search field if they have one. Its rows are the rows of Duskcord's section in the other client: Duskcord, Plugins, Themes, Styles, Network and Language. They look like Phoenix's own rows and pages and follow its light or dark theme.
+Duskcord adds a section named Duskcord at the top of Phoenix's settings, below their search field if they have one. Its rows are the rows of Duskcord's section in the other client: Duskcord, Plugins, Themes, Styles, Network and Language. They look like Phoenix's own rows and pages. They follow the theme of Discord that Phoenix shows, and have the colors of Duskcord's theme.
 
 The bundle draws the section and every page behind it, so they are the pages of the other client: the plugins with their switches, filters and settings pages, the plugin and theme stores, the updates, the network engine, the crash log, the log files, the console, the setup guide and the others. A page that a plugin registers for its settings opens the same way. Some parts look different, as Phoenix has other views than React Native:
 
 - A sheet and an alert are both Phoenix's sheet, which comes up from the bottom.
 - A modal, such as the setup guide, is one more page, with Phoenix's arrow back.
-- A slider has a minus and a plus button and a bar of steps to tap.
-- The rows about React Native and Hermes are left out, as Phoenix has neither.
+- A row that spreads its parts apart and wraps, such as the themes of the setup guide, has no space between the parts of one row.
+- The rows about React Native and Hermes say that Phoenix has neither.
+
+Phoenix has views of its own for some parts, and the pages use them: a slider is Phoenix's slider, and a row whose parts don't fit goes on in a next row. A width in percent is a share of the view around it, and a part that is off takes no touches.
 
 ### Without the engine
 
@@ -123,7 +125,7 @@ The crash log, the log files and the network page write dates in the phone's lan
 Plugins, themes and styles need a JavaScript engine to run and show. So without it, their pages change what the other client uses, as the other client allows in recovery mode:
 
 - **Plugins** lists the installed plugins, with the filters and the order of the other client. A plugin turns on and off with the plugins that it needs or that need it, after the same dialogs. Its options clear its data, uninstall it, pause its updates and list its dependencies. The changes go to the plugin states that the next start of the other client uses, and the page says how many wait.
-- **Themes** chooses a theme of Duskcord or Discord's own colors. It copies the theme in use, also a theme of Duskcord, and removes a theme that the user added. The settings of a theme need the other client.
+- **Themes** chooses a theme of Duskcord or Discord's own colors. It copies the theme in use, also a theme of Duskcord, and removes a theme that the user added. The settings of a theme need the other client. Only the scripts can make the colors of a theme. So Phoenix's screens show a theme that was chosen here after the other client started once with it, and Discord's own colors until then.
 - **Styles** shows the rules, or an example while there are none. It turns the styles off, copies the rules and clears them. In recovery mode it says that styles are off. It doesn't count the rules or show their problems, as that needs the style engine of the other client.
 
 Rows that need the engine stay in their places, turned off, with a line that says so. Among them are the stores of plugins and themes, the setup guide, the inspector, the modules and the computer link.
@@ -163,6 +165,38 @@ A batch that Duskcord can't read passes as it came. After 3 failures, Duskcord l
 
 Phoenix's Switch Back button is in its settings. So if Phoenix closes by a crash or stops responding while Duskcord's views are in its settings, Duskcord keeps them out until its next version (`PagesGuard.kt`). It says so once when Phoenix starts. Phoenix's settings then work as without Duskcord. Android tells how the app closed from Android 11 on. On older versions, Duskcord only knows of Java crashes, from its crash log.
 
+## Themes on Phoenix's screens
+
+Phoenix's core takes its colors from tables inside its own code. It has one set of colors for each of Discord's four themes: Light, Ash, Dark and Onyx. Duskcord doesn't change these tables. But every color comes past Duskcord on its way to the screen, as a number in a UI batch. So the loader replaces each color that the theme changes, by its value (`PhoenixPainter.kt` and the other files of the loader's `phoenix/theme` folder).
+
+The bundle says what a theme makes of Discord's colors (`bundle/src/themes/phoenix.ts`):
+
+- In the other client, a theme makes Discord show the theme of Discord that it starts from. Phoenix shows the theme that the user chose in Discord's settings, and Duskcord can't change that choice. So each color of all four themes of Discord becomes what the theme makes of the same color in its own. The look is the one of the theme, whichever theme of Discord shows in Phoenix.
+- A color is known by its value alone. Two colors of Discord with the same value can become different colors in a theme. Then the use of the color decides: text, icon, border or background. Where the use doesn't decide either, the color that most of them become wins.
+- A see-through tone of a color that the theme changes follows it, and keeps how much shows through it.
+- The bundle sends the colors with `duskcord.themes.setPhoenixColors`, in both clients. The loader keeps them in `files/duskcord/phoenix-colors.txt`. So Phoenix starts in the theme, also before the scripts ran and while the engine is off.
+
+The loader does the rest:
+
+- It reads every batch on its way to Phoenix's Java side, the core's and Duskcord's own. A color that changes keeps its kind of number and its place. So a batch keeps its length, and nothing else in it changes.
+- It knows 34 props of Phoenix that hold colors: plain colors, gradients, shadows, blurs and the pieces of a text. The prop tells the use of a color.
+- It tells which of Discord's themes Phoenix shows, from colors that only one of them has. It tells the scripts, which draw Duskcord's own views for that theme.
+- A view keeps its colors until the core sends new ones. So the loader keeps the colors of the views on screen as they came, up to 12 MB of them. When Duskcord's theme or Discord's theme changes, it sends these colors again in the new ones, and the screens change without a restart. With more views than fit, it lets the kept colors go and starts again. Then a change can miss the views from before, until the core sends their colors again.
+- The views that scripts draw already have the colors of the theme. The layer has color tables with Phoenix's names and values, and the bundle changes them as it changes Discord's tables in the other client. The loader leaves these views as they are.
+- The pages that the loader draws itself use the colors of Discord's Dark or Light theme, and get the theme like Phoenix's own views.
+- A batch that the loader can't read stops this until the next start. The views that it knows get Discord's colors back first.
+- If Phoenix closes by a crash while a theme is new on its screens, themes stay off Phoenix's screens until the next version of Duskcord (`PaintGuard.kt`). Duskcord says so once. A theme is new until it showed for 30 seconds and over 40 batches without a crash, once for each version.
+- Recovery mode shows Discord's own colors.
+
+A theme doesn't reach these parts of Phoenix:
+
+- The window behind the screens and the icons of the status bar. They follow Discord's own theme. So a dark theme of Duskcord fits best while Discord shows one of its dark themes, and a light one while Discord shows its light theme.
+- Colors that the core mixes itself, colors inside pictures, and colors of moving parts, which the core sends as lists of numbers.
+- Two colors of Discord with the same value and the same use. They always become the same color.
+- The styles of a theme. Styles work on Discord's JavaScript screens.
+
+The layer's color tables come from Phoenix's own list of colors in Discord 361.7 (`bundle/phoenix/discord/colors.ts`): 481 colors with a value for each of Discord's four themes. The tests of the bundle and of the loader check the colors of a theme for Phoenix (`tests/phoenix.test.ts`, `PhoenixPainterTest.kt` and the other tests of the loader's `phoenix/theme` folder, and `EngineThemesTest.kt` with the built bundle on the engine). No test runs on a phone.
+
 ## Phoenix's log file and console
 
 With the engine, the Console page is the console of the other client. It shows what the scripts wrote, and "Save logs to a file" writes those lines to the console's files, with tokens, passwords, keys and e-mail addresses hidden as in the other client.
@@ -188,6 +222,7 @@ For the file, the lines wait in memory from the start of the process, until Phoe
 - When Duskcord's section goes into the list, the presses on Duskcord's views and why a page can't open.
 - The errors on batches, with the place where reading stopped.
 - How long the engine's scripts took to load, and how much memory the engine uses once it runs.
+- Which of Discord's themes Phoenix shows, how many views hold colors when a theme comes or goes, and why themes stay off Phoenix's screens. Never the name of a theme of Duskcord, and never a color.
 - An error that stopped a script or the engine, at most 4000 characters of it. What a script writes to its console doesn't go here. It goes to Android's log and to the console of the bundle.
 - A link, a dialog or a request that failed for a script, with the kind of the error only.
 
@@ -195,6 +230,6 @@ They never hold a text that the user wrote or sees.
 
 ## Credit
 
-The format of the batches and events, the way Duskcord finds the settings and adds pages to them, and the layouts of the rows and pages come from [Sunbird](https://github.com/sunbird-tools/sunbird), a mod for Phoenix. Its contributors license it under the EUPL-1.2. The compatibility clause of the EUPL-1.2 lets Duskcord distribute this code under the GPL-3.0, like the rest of Duskcord. The files with code ported from Sunbird say so at the top.
+The format of the batches and events, the way Duskcord finds the settings and adds pages to them, the layouts of the rows and pages, the props that hold colors, and the names and values of Phoenix's colors come from [Sunbird](https://github.com/sunbird-tools/sunbird), a mod for Phoenix. Its contributors license it under the EUPL-1.2. The compatibility clause of the EUPL-1.2 lets Duskcord distribute this code under the GPL-3.0, like the rest of Duskcord. The files with code ported from Sunbird say so at the top.
 
 The JavaScript engine is [QuickJS](https://bellard.org/quickjs/), which the loader uses through [quickjs-kt](https://github.com/dokar3/quickjs-kt). quickjs-kt has the Apache License 2.0.

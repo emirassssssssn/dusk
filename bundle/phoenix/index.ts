@@ -23,7 +23,7 @@ import {
     setAppState,
 } from './native/apis'
 import { receiveAppAnswer } from './native/app'
-import { setLightTheme } from './native/theme'
+import { setLightTheme, setThemeBase } from './native/theme'
 import { dispatchViewEvent } from './render/reconciler'
 
 /** What the app sends in. Each message is a list that starts with its kind. */
@@ -36,6 +36,7 @@ type Message =
     | ['event', view: number, name: string, payload: string | null]
     /** Discord changed between its dark and its light theme. */
     | ['theme', light: boolean]
+    | ['base', name: string]
     /** The user went back from a page in Phoenix's own way, which closed it on screen. */
     | ['back', surface: number]
     /** Phoenix stopped showing a page, as when its settings close. Nothing is asked, the page closes. */
@@ -90,6 +91,8 @@ function receive(message: Message) {
             return
         case 'theme':
             return setLightTheme(message[1])
+        case 'base':
+            return setThemeBase(message[1])
         case 'back':
             wentBack(message[1])
             return

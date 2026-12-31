@@ -45,8 +45,8 @@ android {
         applicationId = "app.duskcord.xposed"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 11708
-        versionName = "1.17.8"
+        versionCode = 11709
+        versionName = "1.17.9"
         buildConfigField("String", "SUPPORT_SERVER_URL", "\"$supportServerUrl\"")
         buildConfigField("String", "SOURCE_REPOSITORY_URL", "\"$sourceRepositoryUrl\"")
         buildConfigField("String", "BUNDLE_COMMIT", "\"$bundleCommit\"")

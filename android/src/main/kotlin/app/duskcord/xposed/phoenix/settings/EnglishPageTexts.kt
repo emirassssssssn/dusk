@@ -452,8 +452,8 @@ internal object EnglishPageTexts : PageTexts {
     // region Themes
 
     override val themesInPhoenix =
-        "Phoenix keeps Discord's own colors for now. A theme of Duskcord that you choose here shows in the other " +
-            "client."
+        "Duskcord's scripts make the colors of a theme, and they are off here. A theme that you choose now shows in " +
+            "Phoenix after the other client started once with it."
     override val addedThemeInPhoenix =
         "A theme that you added can only be chosen in the other client, where you can keep it or go back."
     override val discordColors = "Discord's own colors"
@@ -537,6 +537,9 @@ internal object EnglishPageTexts : PageTexts {
 
     override val pagesOff =
         "Phoenix closed while Duskcord's section was in its settings. The section stays out until the next Duskcord " +
+            "update."
+    override val themesOff =
+        "Phoenix closed while Duskcord showed a theme on its screens. Themes stay off there until the next Duskcord " +
             "update."
     override val engineOff =
         "Phoenix closed while Duskcord ran its plugins, so plugins are off in Phoenix now. You can turn them on again " +

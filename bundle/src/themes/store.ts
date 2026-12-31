@@ -81,6 +81,17 @@ export const themesStore = createStore<ThemesState>(() => ({
 }))
 
 let engine: ThemeEngine | undefined
+
+/**
+ * A theme of Discord that the app shows whatever Duskcord's theme starts from, as in Discord's Phoenix client. There
+ * the look of a theme is given to the colors of the theme of Discord that shows, and follows it when it changes.
+ */
+export interface FixedTheme {
+    get(): DiscordTheme
+    subscribe(listener: () => void): () => void
+}
+
+let fixed: FixedTheme | undefined
 /** Off in recovery mode, where Discord keeps its own colors. */
 let showing = false
 
@@ -122,11 +133,35 @@ export function loadThemes() {
     }
 }
 
-/** @param show Whether to show the chosen theme from now on. */
-export function startThemes(newEngine: ThemeEngine, show: boolean) {
+/**
+ * @param show Whether to show the chosen theme from now on.
+ * @param fixedTheme Given by an app that doesn't let Duskcord choose the theme of Discord.
+ */
+export function startThemes(
+    newEngine: ThemeEngine,
+    show: boolean,
+    fixedTheme?: FixedTheme,
+) {
     engine = newEngine
     showing = show
+    fixed = fixedTheme
     if (themesStore.getState().active) showActive()
+    if (!fixed) return
+
+    fixed.subscribe(() => {
+        try {
+            showActive()
+        } catch (e) {
+            console.error(
+                'Failed to show the theme for a new theme of Discord',
+                e,
+            )
+        }
+    })
+    // The app paints its own screens with these, so they can't wait
+    sendNativeColors().catch(e =>
+        console.error('Failed to send the colors to the app', e),
+    )
 }
 
 export const areThemesShown = () => showing
@@ -135,10 +170,10 @@ export const areThemesShown = () => showing
 export const getShownTheme = () =>
     showing ? themesStore.getState().active : null
 
-/** The theme of Discord that the shown theme starts from. */
+/** The theme of Discord that the shown theme starts from. None where the app keeps its own, see {@link FixedTheme}. */
 export function getShownBase(): DiscordTheme | undefined {
     const theme = getShownTheme()
-    return theme ? DiscordThemes[theme.base] : undefined
+    return theme && !fixed ? DiscordThemes[theme.base] : undefined
 }
 
 /** Whether the theme is one that comes with Duskcord, as it is. Those can't hide anything. */
@@ -440,26 +475,38 @@ export async function sendNativeColors() {
 
     const state = themesStore.getState()
     const { active, values } = state
+    const theme = active && resolveTheme(active, values[active.id])
+    const isKept = !hasUnkeptTheme(state)
+
+    // Discord's Phoenix client draws without JavaScript, so the app replaces its colors there. Without a theme it
+    // still needs Discord's own colors, which tell it the theme of Discord that shows.
+    const phoenix = callNativeMethod('duskcord.themes.setPhoenixColors', [
+        JSON.stringify(engine.getPhoenixColors(showing ? theme : null)),
+        isKept,
+    ]).catch(e => console.error('Failed to send the colors for Phoenix', e))
+
     await callNativeMethod('duskcord.themes.setColors', [
-        active
+        active && theme
             ? JSON.stringify({
                   plugin: 'duskcord',
                   group: 'themes',
                   theme: active.id,
-                  values: engine.getNativeColors(
-                      resolveTheme(active, values[active.id]),
-                  ),
+                  values: engine.getNativeColors(theme),
               })
             : null,
-        !hasUnkeptTheme(state),
+        isKept,
     ])
+    await phoenix
 }
 
 function showActive() {
     if (!engine || !showing) return
 
     const { active, values } = themesStore.getState()
-    engine.apply(active && resolveTheme(active, values[active.id]))
+    engine.apply(
+        active && resolveTheme(active, values[active.id]),
+        fixed?.get(),
+    )
     themesStore.setState(({ revision }) => ({ revision: revision + 1 }))
 }
 
@@ -572,6 +619,10 @@ declare module '@duskcord/modules/native' {
     interface NativeMethods {
         'duskcord.themes.setColors': [
             [selection: string | null, isKept: boolean],
+            null,
+        ]
+        'duskcord.themes.setPhoenixColors': [
+            [selection: string, isKept: boolean],
             null,
         ]
     }

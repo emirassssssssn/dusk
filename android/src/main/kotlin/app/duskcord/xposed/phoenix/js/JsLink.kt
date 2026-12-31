@@ -26,6 +26,9 @@ internal interface JsLink {
     /** Phoenix changed between its dark and its light theme. */
     fun theme(light: Boolean)
 
+    /** Phoenix shows this one of Discord's themes, by Discord's own name of it, such as `darker`. */
+    fun base(name: String) = Unit
+
     /**
      * The app can't show what JS drew, for [reason]. JS stops drawing, see [failed].
      */

@@ -1,6 +1,8 @@
-import { getThemeColors } from './palette'
+import { getThemeColors, resolveColor as resolve } from './palette'
+import { getPhoenixSelection, getThemeLook } from './phoenix'
 import { DiscordThemes } from './types'
-import type { ColorTables, SemanticColor, ThemeColors } from './palette'
+import type { ColorTables, ThemeColors } from './palette'
+import type { PhoenixSelection } from './phoenix'
 import type { DiscordTheme, HexColor, Theme } from './types'
 
 /**
@@ -20,12 +22,19 @@ export interface NativeColors {
 const RawPrefix = 'DUSKCORD_'
 
 export interface ThemeEngine {
-    /** Shows a theme, or Discord's own colors with `null`. */
-    apply(theme: Theme | null): void
+    /**
+     * Shows a theme, or Discord's own colors with `null`.
+     *
+     * @param shownOn The theme of Discord that shows, where Duskcord can't make Discord show the one the theme starts
+     * from, as in Discord's Phoenix client. Its colors become the ones of the theme's look.
+     */
+    apply(theme: Theme | null, shownOn?: DiscordTheme): void
     /** Everything that a theme changes. */
     getNativeColors(theme: Theme): NativeColors
     /** Colors of a theme that doesn't have to be shown. */
     preview(theme: Theme, names: readonly string[]): (HexColor | undefined)[]
+    /** What a theme makes of each color of Discord, for Discord's Phoenix client. `null` is Discord's own colors. */
+    getPhoenixColors(theme: Theme | null): PhoenixSelection
 }
 
 export function createThemeEngine(tables: ColorTables): ThemeEngine {
@@ -62,27 +71,45 @@ export function createThemeEngine(tables: ColorTables): ThemeEngine {
         semantic: original.semantic,
     })
 
-    function apply(theme: Theme | null) {
+    function setSemantic(name: string, base: DiscordTheme, hex: HexColor) {
+        const raw = RawPrefix + name
+        changedRaw.add(raw)
+        tables.raw[raw] = hex
+
+        changedSemantic.set(name, base)
+        tables.semantic[name]![base] = { raw, opacity: getOpacity(hex) }
+    }
+
+    function apply(theme: Theme | null, shownOn?: DiscordTheme) {
         // Before anything changes, so a theme that fails leaves the last one
         const colors = theme && getThemeColors(theme, original)
+        const base = theme && DiscordThemes[theme.base]
+        const look =
+            theme && shownOn && shownOn !== base
+                ? getThemeLook(theme, original)
+                : undefined
 
         restore()
-        if (!theme || !colors) return
+        if (!theme || !colors || !base) return
 
         for (const [name, hex] of Object.entries(colors.raw)) {
             changedRaw.add(name)
             tables.raw[name] = hex
         }
 
-        const base = DiscordThemes[theme.base]
-        for (const [name, hex] of Object.entries(colors.semantic)) {
-            const raw = RawPrefix + name
-            changedRaw.add(raw)
-            tables.raw[raw] = hex
-
-            changedSemantic.set(name, base)
-            tables.semantic[name]![base] = { raw, opacity: getOpacity(hex) }
+        // Another theme of Discord shows than the one the theme starts from. Each of its colors takes the look
+        // that the theme gives that color in its own.
+        if (look && shownOn) {
+            for (const name of Object.keys(original.semantic)) {
+                if (!original.semantic[name]![shownOn]) continue
+                const hex = look(name)
+                if (hex) setSemantic(name, shownOn, hex)
+            }
+            return
         }
+
+        for (const [name, hex] of Object.entries(colors.semantic))
+            setSemantic(name, base, hex)
     }
 
     return {
@@ -126,24 +153,9 @@ export function createThemeEngine(tables: ColorTables): ThemeEngine {
                     resolve(themed, name, DiscordThemes[theme.base]),
             )
         },
+
+        getPhoenixColors: theme => getPhoenixSelection(theme, original),
     }
-}
-
-/** The same as Discord does for a color, without its accessibility settings. */
-function resolve(
-    tables: ColorTables,
-    name: string,
-    base: DiscordTheme,
-): HexColor | undefined {
-    const reference: { raw: string; opacity: number } | undefined = (
-        tables.semantic[name] as SemanticColor | undefined
-    )?.[base]
-    const hex = reference && tables.raw[reference.raw]
-    if (!hex) return
-    if (reference.opacity >= 1) return hex
-
-    const alpha = Math.round(reference.opacity * 255)
-    return hex.slice(0, 7) + alpha.toString(16).padStart(2, '0')
 }
 
 const getOpacity = (hex: HexColor) =>

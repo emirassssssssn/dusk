@@ -12,6 +12,8 @@ import app.duskcord.xposed.phoenix.settings.PageHost
 import app.duskcord.xposed.phoenix.settings.PagesGuard
 import app.duskcord.xposed.phoenix.settings.SettingsScreen
 import app.duskcord.xposed.phoenix.settings.Shows
+import app.duskcord.xposed.phoenix.theme.PhoenixColors
+import app.duskcord.xposed.phoenix.theme.PhoenixPainter
 import app.duskcord.xposed.phoenix.ui.NodeIds
 import app.duskcord.xposed.phoenix.ui.PropTable
 import app.duskcord.xposed.phoenix.ui.UiOp
@@ -44,11 +46,27 @@ private const val CORE_THREAD = "wasm-guest"
  * Duskcord's JS engine draws on a thread of its own. What it draws waits here until the core's thread takes it, see
  * [jsBatch].
  *
+ * Every batch on its way to Phoenix's Java side, the core's and Duskcord's own, goes through [painter], which gives it
+ * the colors of Duskcord's theme. The painter works apart from Duskcord's pages, so a theme also shows without them.
+ *
  * Nothing changes before [start], as Duskcord needs Phoenix's prop table to read and write props.
  */
 internal class PhoenixBridge(private val guestHostClass: Class<*>, private val log: PhoenixLogger) {
     private val applyOps: Method =
         guestHostClass.getDeclaredMethod("applyOps", ByteArray::class.java, Int::class.javaPrimitiveType).apply { isAccessible = true }
+
+    /** Shows Duskcord's theme on Phoenix's screens. It keeps the batches that come before it is started or stopped. */
+    val painter = PhoenixPainter({ log.i(it) }, { log.w(it) })
+
+    /** The core whose batches the painter reads, and the handler of its thread. */
+    @Volatile
+    private var paintedGuest = WeakReference<Any>(null)
+
+    @Volatile
+    private var paintHandler: Handler? = null
+
+    @Volatile
+    private var paintBroken = false
 
     /** Phoenix's prop table, read from the app when Phoenix starts. */
     @Volatile
@@ -123,6 +141,11 @@ internal class PhoenixBridge(private val guestHostClass: Class<*>, private val l
     val light: Boolean
         get() = screen?.light == true
 
+    /** Phoenix shows this one of Discord's themes, as the colors of its screens told. JS draws for it from now on. */
+    fun tellBase(name: String) {
+        js?.base(name)
+    }
+
     /** The padding and the height of the bar on top of Phoenix's own pages, once its settings were open. */
     val headerMeasures: Pair<List<Float>, Double>?
         get() = screen?.headerMeasures
@@ -164,7 +187,13 @@ internal class PhoenixBridge(private val guestHostClass: Class<*>, private val l
     }
 
     fun install() {
-        applyOps.hook { before { guarded("Failed to add Duskcord to Phoenix's settings") { onBatch(this) } } }
+        applyOps.hook {
+            before {
+                guarded("Failed to add Duskcord to Phoenix's settings") { onBatch(this) }
+                // After Duskcord's views came into the batch, so they get the colors too
+                paintBatch(this)
+            }
+        }
 
         val enqueue = viewEventQueue()
         if (enqueue == null) {
@@ -277,10 +306,83 @@ internal class PhoenixBridge(private val guestHostClass: Class<*>, private val l
         val guest = guestHost.get() ?: return
         val bytes = UiOps.encode(ops)
         screen?.let(::noteShowing)
-        XposedBridge.invokeOriginalMethod(applyOps, guest, arrayOf(bytes, bytes.size))
+        giveOwn(guest, bytes)
         tellMissingProps()
         scheduleTicks()
     }
+
+    // region Themes
+
+    /**
+     * The colors of a theme, or Discord's own ones, show on Phoenix's screens from now on. Comes from any thread. The
+     * views that are on screen get them on the core's thread.
+     */
+    fun showColors(colors: PhoenixColors) {
+        painter.colors = colors
+        val handler = paintHandler ?: return
+        handler.post {
+            painting {
+                val guest = paintedGuest.get() ?: return@painting
+                painter.lightPages = light
+                for (batch in painter.flush()) giveOriginal(guest, batch)
+            }
+        }
+    }
+
+    /** Gives the batch of Phoenix's core the colors of the theme. Runs on the core's thread. */
+    private fun paintBatch(scope: HookScope) = painting {
+        val guest = scope.thisObject ?: return@painting
+        val bytes = scope.args[0] as? ByteArray ?: return@painting
+        val length = (scope.args[1] as? Int)?.takeIf { it in 0..bytes.size } ?: return@painting
+
+        if (paintedGuest.get() !== guest) {
+            // A new core, whose views start from nothing
+            painter.coreChanged()
+            paintedGuest = WeakReference(guest)
+            paintHandler = Looper.myLooper()?.let(::Handler)
+        }
+        painter.lightPages = light
+        val painted = painter.paint(bytes, length) ?: return@painting
+        // The views from before this batch change first, as the batch may take some of them away
+        for (batch in painted.before) giveOriginal(guest, batch)
+        painted.batch?.let {
+            scope.args[0] = it
+            scope.args[1] = it.size
+        }
+    }
+
+    /** Gives a batch of Duskcord's own views to Phoenix's Java side, in the colors of the theme. */
+    private fun giveOwn(guest: Any, bytes: ByteArray) {
+        var out = bytes
+        if (guest === paintedGuest.get()) {
+            painting {
+                painter.lightPages = light
+                val painted = painter.paint(bytes, bytes.size) ?: return@painting
+                for (batch in painted.before) giveOriginal(guest, batch)
+                painted.batch?.let { out = it }
+            }
+        }
+        giveOriginal(guest, out)
+    }
+
+    private fun giveOriginal(guest: Any, bytes: ByteArray) {
+        XposedBridge.invokeOriginalMethod(applyOps, guest, arrayOf(bytes, bytes.size))
+    }
+
+    /** Runs [block], and keeps themes off Phoenix's screens after it failed once. Phoenix's own work goes on. */
+    private inline fun painting(block: () -> Unit) {
+        if (paintBroken) return
+        try {
+            block()
+        } catch (e: Throwable) {
+            paintBroken = true
+            painter.stop()
+            // The error says what went wrong in Duskcord's code. It holds nothing of a batch.
+            log.e("Failed to show the theme on Phoenix's screens, so they keep the colors they have until the next start", e)
+        }
+    }
+
+    // endregion
 
     /** Tells the guards when Duskcord's views come into Phoenix's settings and when they leave. */
     private fun noteShowing(screen: SettingsScreen) = tellShowing(screen.shows)

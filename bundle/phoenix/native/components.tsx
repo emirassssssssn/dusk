@@ -14,8 +14,10 @@ import {
     flattenStyle,
     leafProps,
     textProps,
+    touching,
     transformText,
     viewProps,
+    wraps,
 } from './style'
 import { useLightTheme } from './theme'
 import type { Direction, Props, StyleInput, StyleObject } from './style'
@@ -54,6 +56,12 @@ function accessibility(props: AnyProps): Props {
     return out
 }
 
+/** React Native takes `pointerEvents` as a style and as a prop of a view. This is the prop. */
+function touches(props: AnyProps): Props {
+    const value = touching(props.pointerEvents)
+    return value ? { pointerEvents: value } : {}
+}
+
 /** Calls made on a view from outside. Phoenix can't answer them, so they do nothing or report no size. */
 const viewMethods = {
     measure(callback: (...numbers: number[]) => void) {
@@ -76,11 +84,14 @@ export const View = forwardRef(function View(props: AnyProps, ref) {
 
     useImperativeHandle(ref, () => viewMethods, [])
 
+    // A row whose children go on to a next row is another kind of view in Phoenix
+    const Kind = wraps(style) ? 'flow' : 'view'
+
     return (
         <ParentDirection.Provider value={view.direction as Direction}>
-            <view {...view} {...accessibility(props)}>
+            <Kind {...view} {...touches(props)} {...accessibility(props)}>
                 {props.children}
-            </view>
+            </Kind>
         </ParentDirection.Provider>
     )
 })
@@ -338,6 +349,7 @@ function useTouchable(
         <ParentDirection.Provider value={view.direction as Direction}>
             <view
                 {...view}
+                {...touches(props)}
                 {...(props.disabled ? {} : feedback)}
                 {...accessibility(props)}
                 {...pressing(props)}

@@ -95,10 +95,16 @@ const Justify: Record<string, string> = {
     'space-evenly': 'center',
 }
 
+/** A share of the parent, such as `48.5%`. */
+const Share = /^\d+(\.\d+)?%$/
+
 function size(props: Props, name: string, value: unknown) {
     const fixed = number(value)
     if (fixed !== undefined) props[name] = fixed
     else if (value === '100%') props[name] = 'fill'
+    // Phoenix takes a width as a share of the parent in the same words. It takes no height like that.
+    else if (name === 'width' && typeof value === 'string' && Share.test(value))
+        props[name] = value
 }
 
 function color(props: Props, name: string, value: unknown) {
@@ -200,6 +206,9 @@ function boxProps(style: StyleObject, parent: Direction, props: Props) {
     if (style.overflow === 'hidden') props.clip = true
     if (style.display === 'none') props.hidden = true
 
+    const touches = touching(style.pointerEvents)
+    if (touches) props.pointerEvents = touches
+
     const elevation = number(style.elevation)
     if (elevation !== undefined) props.elevation = elevation
 
@@ -225,12 +234,31 @@ function boxProps(style: StyleObject, parent: Direction, props: Props) {
         }
 }
 
+/**
+ * Whether a view and the views in it take touches, as React Native's `pointerEvents` says. Phoenix has the same
+ * prop, and of its values it knows `none` and `box-only`.
+ */
+export function touching(value: unknown): string | undefined {
+    return value === 'none' || value === 'box-only' ? value : undefined
+}
+
 /** The direction a view with this style puts its children in. */
 export function directionOf(style: StyleObject): Direction {
     return style.flexDirection === 'row' ||
         style.flexDirection === 'row-reverse'
         ? 'row'
         : 'column'
+}
+
+/**
+ * Whether a view with this style puts the children that don't fit on a next row. Phoenix has a kind of view for
+ * that, `flow`, which takes the props of a plain view.
+ */
+export function wraps(style: StyleObject): boolean {
+    return (
+        (style.flexWrap === 'wrap' || style.flexWrap === 'wrap-reverse') &&
+        directionOf(style) === 'row'
+    )
 }
 
 /** Props of a view that holds other views. */
@@ -248,7 +276,11 @@ export function viewProps(style: StyleObject, parent: Direction): Props {
     const gapX = number(style.columnGap) ?? gap
     const gapY = number(style.rowGap) ?? gap
     if (gapX !== undefined && gapX === gapY) props.gap = gapX
-    else {
+    else if (wraps(style)) {
+        // Both count where the children go on to a next row
+        if (gapX !== undefined) props.gapX = gapX
+        if (gapY !== undefined) props.gapY = gapY
+    } else {
         // Only the gap along the direction matters for a single row or column
         const along = props.direction === 'row' ? gapX : gapY
         if (along !== undefined) props.gap = along

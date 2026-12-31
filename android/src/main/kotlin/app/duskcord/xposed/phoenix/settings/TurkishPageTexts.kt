@@ -463,8 +463,8 @@ internal object TurkishPageTexts : PageTexts {
     // region Themes
 
     override val themesInPhoenix =
-        "Phoenix şimdilik Discord'un kendi renklerini kullanıyor. Burada seçtiğin bir Duskcord teması diğer " +
-            "istemcide görünür."
+        "Bir temanın renklerini Duskcord'un betikleri hazırlar ve onlar burada kapalı. Şimdi seçtiğin tema, diğer " +
+            "istemci onunla bir kez açıldıktan sonra Phoenix'te görünür."
     override val addedThemeInPhoenix =
         "Eklediğin bir tema yalnızca diğer istemcide seçilebilir, orada onu kaydedebilir ya da geri dönebilirsin."
     override val discordColors = "Discord'un kendi renkleri"
@@ -551,6 +551,9 @@ internal object TurkishPageTexts : PageTexts {
     override val pagesOff =
         "Duskcord bölümü ayarlardayken Phoenix kapandı. Bölüm, Duskcord'un bir sonraki güncellemesine kadar " +
             "gösterilmeyecek."
+    override val themesOff =
+        "Duskcord ekranlarda bir tema gösterirken Phoenix kapandı. Temalar, Duskcord'un bir sonraki güncellemesine " +
+            "kadar Phoenix'in ekranlarında gösterilmeyecek."
     override val engineOff =
         "Duskcord eklentileri çalıştırırken Phoenix kapandı, bu yüzden eklentiler Phoenix'te şimdi kapalı. " +
             "Ayarlar > Duskcord bölümünden yeniden açabilirsin."

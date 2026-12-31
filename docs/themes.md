@@ -228,6 +228,7 @@ The `index.json` of a repository can have `themes`, by ID:
 - **Discord's color themes (Nitro)** mix with a theme. Turn one of them off.
 - **Profiles with their own colors** keep them.
 - **Recovery Mode** always shows Discord's colors.
+- **Discord's Phoenix client** shows the colors of a theme, but not its styles. It keeps the theme of Discord that you chose in its settings, and the theme changes the colors of that one. [phoenix.md](phoenix.md#themes-on-phoenixs-screens) says what a theme doesn't reach there.
 
 ## How it works
 
@@ -255,6 +256,8 @@ Start
 
 **The chat is not JavaScript.** It takes its colors from the resources of the Android app. The bundle sends the new colors to the loader (`duskcord.themes.setColors`), and `ThemeSupport.kt` answers when Android is asked for one of them. It hooks only methods of Android, and only once a theme is on. The loader keeps the colors of the kept theme in `files/duskcord/theme-colors.txt`, as it needs them before the bundle runs. Colors that still wait for **Keep** only show.
 
+**Discord's Phoenix client draws without JavaScript.** Its colors are part of its core. So the bundle tells the loader what the theme makes of each of Discord's colors (`phoenix.ts`, with `duskcord.themes.setPhoenixColors`), and the loader replaces the colors on their way to the screen. The loader keeps them in `files/duskcord/phoenix-colors.txt`. See [phoenix.md](phoenix.md#themes-on-phoenixs-screens).
+
 **Themes of repositories come from the loader.** It reads `themes` from each `index.json` with the plugins, and keeps only what fits the rules above (`RepoIndex.kt`). The bundle asks for them with `duskcord.plugins.repos.listThemes`, and checks each with `parse.ts`, like a theme from the clipboard.
 
 The chosen theme, the added ones, where each came from, and their settings are in `files/duskcord/themes.json`. The versions that a notice already named are in `files/duskcord/theme-updates.json`.
@@ -265,6 +268,7 @@ The chosen theme, the added ones, where each came from, and their settings are i
 | `bundle/src/themes/settings.ts` | The values of settings, and the theme with them. |
 | `bundle/src/themes/palette.ts` | Makes all colors from a palette. |
 | `bundle/src/themes/engine.ts` | Writes colors into Discord's tables, and restores them. |
+| `bundle/src/themes/phoenix.ts` | What a theme makes of Discord's colors, for Discord's Phoenix client. |
 | `bundle/src/themes/store.ts` | The chosen theme, the added ones, keeping, and saving. |
 | `bundle/src/themes/styles.ts` | The styles of the theme in the style engine. |
 | `bundle/src/themes/catalog.ts` | The themes of the repositories, and their updates. |
@@ -275,6 +279,7 @@ The chosen theme, the added ones, where each came from, and their settings are i
 | `bundle/scripts/external-plugins/themes.ts` | The themes of Duskcord's repository. |
 | `core/src/commonMain/kotlin/app/duskcord/plugins/repos/RepoIndex.kt` | Reads the themes of a repository. |
 | `android/src/main/kotlin/app/duskcord/xposed/tweaks/ThemeSupport.kt` | The colors of the chat on Android. |
+| `android/src/main/kotlin/app/duskcord/xposed/phoenix/theme` | The colors of a theme on the screens of Discord's Phoenix client. |
 
 ### Tests
 

@@ -1,7 +1,12 @@
 import { namedStore } from '../discord/flux'
 import { define, esModule } from '../metro/table'
 import { appWindow } from '../native/app'
-import { isLightTheme, onThemeChange } from '../native/theme'
+import {
+    isLightTheme,
+    onThemeChange,
+    repaintTheme,
+    themeBase,
+} from '../native/theme'
 import { ImportTrackerId } from './core'
 import { DispatcherId } from './flux'
 import type { Store } from '../discord/flux'
@@ -76,8 +81,9 @@ function defineStore(store: Store) {
 }
 
 const ThemeStore = namedStore('ThemeStore', {
+    /** Discord's own name of the theme, where `dark` is the one it shows as Ash. */
     get theme(): string {
-        return isLightTheme() ? 'light' : 'dark'
+        return themeBase()
     },
     get systemTheme(): string {
         return isLightTheme() ? 'light' : 'dark'
@@ -89,11 +95,26 @@ const ThemeStore = namedStore('ThemeStore', {
         return true
     },
     getState() {
-        return { theme: isLightTheme() ? 'light' : 'dark' }
+        return { theme: themeBase() }
     },
 })
 
-onThemeChange(() => ThemeStore.emitChange())
+// Duskcord's themes tell this store when the colors change, see `src/themes/discord.ts`. Then everything that
+// shows colors has to be drawn again, as it is when Phoenix changes its theme.
+const tellThemeStore = ThemeStore.emitChange.bind(ThemeStore)
+let themeChanged = false
+ThemeStore.emitChange = () => {
+    if (themeChanged) tellThemeStore()
+    else repaintTheme()
+}
+onThemeChange(() => {
+    themeChanged = true
+    try {
+        tellThemeStore()
+    } finally {
+        themeChanged = false
+    }
+})
 
 const LocaleStore = namedStore('LocaleStore', {
     get locale(): string {

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import {
     TextInput as NativeInput,
     Pressable,
@@ -149,102 +149,133 @@ export function TextArea(props: AnyProps) {
 }
 
 /**
- * A slider that steps. A press on an end moves the value one step, and a press on the bar jumps to that place.
- * Phoenix has a slider of its own, which this layer doesn't draw with yet.
+ * Discord's slider, drawn with Phoenix's own one.
+ *
+ * Phoenix's slider counts whole steps from 0. It tells `move` with the step while a finger drags its thumb, and
+ * `change` when the finger lets go, or when a step comes without a finger. Under a finger it moves by itself and
+ * takes no value from here. So, like React Native's slider, it gets a value only when the value from outside
+ * changes.
+ *
+ * Discord 360 names what its slider takes `minValue`, `maxValue` and `onChange`. Older ones name it `minimumValue`,
+ * `maximumValue` and `onValueChange`. This one reads both.
  */
 export function Slider(props: AnyProps) {
     useLightTheme()
-    const {
-        value = 0,
-        minimumValue = 0,
-        maximumValue = 1,
-        step = 0,
-        onValueChange,
-        onSlidingStart,
-        onSlidingComplete,
-    } = props
-    const { startIcon, endIcon } = props
+    const { step = 0, startIcon, endIcon } = props
+    const minimum: number = props.minimumValue ?? props.minValue ?? 0
+    const maximum: number = props.maximumValue ?? props.maxValue ?? 1
 
-    const range = maximumValue - minimumValue
-    const stride = step > 0 ? step : range / 20
-    const steps = Math.max(1, Math.min(40, Math.round(range / stride)))
-    const filled =
-        range > 0 ? Math.round(((value - minimumValue) / range) * steps) : 0
+    const range = maximum - minimum
+    // Without a step, a hundredth of the range is as fine as a finger gets
+    const stride = step > 0 ? step : range / 100
+    const steps = range > 0 ? Math.max(1, Math.round(range / stride)) : 1
+    const value = Number(props.value)
+    const at =
+        range > 0 && Number.isFinite(value)
+            ? Math.min(
+                  steps,
+                  Math.max(0, Math.round((value - minimum) / stride)),
+              )
+            : 0
 
-    const move = (next: number) => {
-        const snapped =
-            step > 0
-                ? Math.round((next - minimumValue) / step) * step + minimumValue
-                : next
-        const clamped = Math.min(
-            maximumValue,
-            Math.max(minimumValue, Number(snapped.toFixed(6))),
-        )
-        if (clamped === value) return
+    /** Where the thumb of Phoenix's slider is. A finger moves it without a word from here. */
+    const thumb = useRef(at)
 
-        onSlidingStart?.()
-        onValueChange?.(clamped)
-        onSlidingComplete?.(clamped)
+    /**
+     * The step that the value from outside asked for last, the step that Phoenix got last, and how many sliders
+     * came before this one.
+     */
+    const [shown, setShown] = useState({ asked: at, sent: at, sliders: 0 })
+    if (at !== shown.asked) {
+        // A value that only follows the thumb changes nothing in Phoenix
+        const moves = at !== thumb.current
+        setShown({
+            asked: at,
+            sent: moves ? at : shown.sent,
+            // Phoenix got this step before, and the thumb moved away since. Only a new slider goes back there.
+            sliders: shown.sliders + (moves && at === shown.sent ? 1 : 0),
+        })
     }
 
-    const brand = semanticColor('CONTROL_PRIMARY_BACKGROUND_DEFAULT').resolve()
-    const rest = semanticColor('BACKGROUND_MOD_STRONG').resolve()
+    // The slider that Phoenix shows now has its thumb at the step it got
+    // biome-ignore lint/correctness/useExhaustiveDependencies: a new slider starts there too
+    useLayoutEffect(() => {
+        thumb.current = shown.sent
+    }, [shown.sent, shown.sliders])
 
-    const end = (sign: number, text: string) => (
-        <Pressable
-            accessibilityRole="button"
-            hitSlop={8}
-            onPress={() => move(value + sign * stride)}
-            style={{
-                width: 32,
-                height: 32,
-                borderRadius: 16,
-                alignItems: 'center',
-                justifyContent: 'center',
-                backgroundColor: semanticColor('BACKGROUND_MOD_NORMAL'),
-            }}
-        >
-            <Text color="text-default" variant="text-md/bold">
-                {text}
-            </Text>
-        </Pressable>
-    )
+    const latest = useRef(props)
+    latest.current = props
+    const sliding = useRef(false)
+
+    /** The step that Phoenix tells, and the value there. */
+    const read = (payload: unknown): [number, number] | undefined => {
+        const told =
+            typeof payload === 'number'
+                ? payload
+                : (payload as { value?: unknown } | null)?.value
+        if (typeof told !== 'number' || !Number.isFinite(told)) return
+
+        const index = Math.min(steps, Math.max(0, Math.round(told)))
+        // Steps like 0.1 don't add up to round numbers
+        const there = Number((minimum + index * stride).toFixed(6))
+        return [index, Math.min(maximum, Math.max(minimum, there))]
+    }
+
+    const tell = (index: number, next: number) => {
+        if (index === thumb.current) return
+        thumb.current = index
+        const { onValueChange, onChange } = latest.current
+        ;(onValueChange ?? onChange)?.(next)
+    }
+
+    const moved = (payload: unknown) => {
+        const now = read(payload)
+        if (!now) return
+
+        if (!sliding.current) latest.current.onSlidingStart?.(now[1])
+        sliding.current = true
+        tell(...now)
+    }
+
+    const rested = (payload: unknown) => {
+        const now = read(payload)
+        if (!now) return
+
+        if (!sliding.current) latest.current.onSlidingStart?.(now[1])
+        sliding.current = false
+        tell(...now)
+        latest.current.onSlidingComplete?.(now[1])
+    }
 
     return (
-        // biome-ignore lint/a11y/useValidAriaRole: A role of Android, which Phoenix's views take
         <view
             direction="row"
             width="fill"
             gap={8}
             align="center"
-            role="adjustable"
+            opacity={props.disabled ? 0.5 : undefined}
+            pointerEvents={props.disabled ? 'none' : undefined}
         >
             {startIcon}
-            {end(-1, '−')}
-            <view direction="row" flex={1} height={32} gap={1} align="center">
-                {Array.from({ length: steps }, (_, index) => (
-                    <view
-                        // biome-ignore lint/suspicious/noArrayIndexKey: A step is its place on the bar
-                        key={index}
-                        flex={1}
-                        height={32}
-                        direction="row"
-                        align="center"
-                        pressFeedback="none"
-                        onPress={() =>
-                            move(minimumValue + ((index + 1) / steps) * range)
-                        }
-                    >
-                        <view
-                            width="fill"
-                            height={6}
-                            radius={3}
-                            background={index < filled ? brand : rest}
-                        />
-                    </view>
-                ))}
-            </view>
-            {end(1, '+')}
+            <slider
+                key={shown.sliders}
+                flex={1}
+                height={40}
+                value={shown.sent}
+                steps={steps}
+                minTrackTint={semanticColor(
+                    'CONTROL_PRIMARY_BACKGROUND_DEFAULT',
+                ).resolve()}
+                maxTrackTint={semanticColor('BACKGROUND_MOD_STRONG').resolve()}
+                thumbTint={0xffffffff}
+                accessibilityLabel={
+                    typeof props.accessibilityLabel === 'string'
+                        ? props.accessibilityLabel
+                        : undefined
+                }
+                onMove={moved}
+                onChange={rested}
+            />
             {endIcon}
         </view>
     )

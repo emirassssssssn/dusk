@@ -13,6 +13,8 @@ internal class FakeApp(
     private val bundle: File = builtBundle(),
     /** Whether the plugins that `:bundle` builds are installed and on, as from a repository. */
     private val withPlugins: Boolean = false,
+    /** Plugins of a test, each with its manifest and its script. They are installed and on like the built ones. */
+    private val ownPlugins: List<Pair<Map<*, *>, String>> = emptyList(),
 ) : BridgeCalls, EngineRunner, EngineOwner, ViewSink {
     val logs = ArrayList<Pair<Int, String>>()
 
@@ -42,6 +44,15 @@ internal class FakeApp(
 
     /** The themes that the engine was told, true for the light one. */
     val themes = ArrayList<Boolean>()
+
+    /** The themes of Discord that the engine was told, by Discord's names for them. */
+    val bases = ArrayList<String>()
+
+    /** What `duskcord.phoenix.base` answers: the theme of Discord of last time, or null if the app never could tell. */
+    var base: String? = null
+
+    /** The colors for Phoenix's screens that JS sent, as they came, and whether each was to be kept. */
+    val phoenixColors = ArrayList<Pair<String, Boolean>>()
 
     /** What the stand-in for Phoenix refused of the views of JS, see [FakePhoenix]. */
     val faults = ArrayList<String>()
@@ -93,7 +104,7 @@ internal class FakeApp(
             plugins += plugin(item, version, essential = item["essential"] == true, enabledByDefault = item["enabledByDefault"] == true)
         }
         val scripts = ArrayList<String>()
-        if (withPlugins) for ((installed, script) in builtPlugins()) {
+        for ((installed, script) in (if (withPlugins) builtPlugins() else emptyList()) + ownPlugins) {
             plugins += plugin(installed, version, internal = false, script = script)
             states[installed["id"] as String] =
                 mapOf("enabled" to true, "requiredByUser" to false, "pendingReload" to false, "startedLate" to false)
@@ -159,6 +170,10 @@ internal class FakeApp(
 
     override fun theme(light: Boolean) {
         themes += light
+    }
+
+    override fun base(name: String) {
+        bases += name
     }
 
     override fun image(dataUri: String): String? = "file:///pictures/${dataUri.hashCode()}"
@@ -272,6 +287,8 @@ internal class FakeApp(
         )
 
         "duskcord.phoenix.theme" -> result("dark")
+        "duskcord.phoenix.base" -> result(base)
+        "duskcord.themes.setPhoenixColors" -> result(null).also { phoenixColors += (args[0] as String) to (args[1] == true) }
         "duskcord.phoenix.network" -> result(mapOf("connected" to true, "metered" to false, "kind" to "wifi"))
         "duskcord.phoenix.toast" -> result(null).also { toasts += args[0].toString() }
         "duskcord.phoenix.clipboard.get" -> result(files[":clipboard"].orEmpty())

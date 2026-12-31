@@ -47,6 +47,9 @@ internal interface EngineOwner {
     /** Phoenix shows its light or its dark theme. */
     fun theme(light: Boolean)
 
+    /** Phoenix shows this one of Discord's themes. */
+    fun base(name: String) = Unit
+
     /** The address of a file with the picture that [dataUri] carries, or null. */
     fun image(dataUri: String): String?
 }
@@ -176,6 +179,11 @@ internal class EngineSession(
         // Kept for the next start too, which comes before Phoenix shows its colors
         owner.theme(light)
         send("theme", light)
+    }
+
+    override fun base(name: String) {
+        owner.base(name)
+        send("base", name)
     }
 
     override fun broke(reason: String) = fail(reason)

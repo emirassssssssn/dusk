@@ -61,6 +61,7 @@ internal class PhoenixMethods(
         method("window") { window() }
         method("drawables") { drawables() }
         method("theme") { if (theme.light) "light" else "dark" }
+        method("base") { theme.base }
         method("header") {
             bridge.headerMeasures?.let { (padding, height) -> mapOf("padding" to padding, "height" to height) }
         }

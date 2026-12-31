@@ -11,6 +11,8 @@ import app.duskcord.xposed.api.registerNativeMethod
 import app.duskcord.xposed.hook
 import app.duskcord.xposed.method
 import app.duskcord.xposed.phoenix.Phoenix
+import app.duskcord.xposed.phoenix.theme.PhoenixColors
+import app.duskcord.xposed.phoenix.theme.PhoenixColorsFile
 import app.duskcord.xposed.themes.ColorTable
 import app.duskcord.xposed.themes.ThemeColors
 import app.duskcord.xposed.themes.ThemeColorsFile
@@ -55,6 +57,10 @@ val themeSupport by tweak {
         show(current)
 
         registerNativeMethod("duskcord.themes.setColors") { args ->
+            // The bundle that runs in Phoenix sends the colors of Phoenix's tables, which are not the ones of this
+            // client. Its themes go to Phoenix's screens through `setPhoenixColors`, so the file stays as it is.
+            if (Phoenix.active) return@registerNativeMethod null
+
             val argv = args.asDelegate()
             val selection by argv.stringOrNull()
             // Colors of a theme that waits for the user's answer only show. Older bundles don't say, and keep all.
@@ -72,6 +78,33 @@ val themeSupport by tweak {
             if (isKept && colors != saved) {
                 file.write(colors)
                 saved = colors
+            }
+            null
+        }
+
+        // The colors for Discord's Phoenix client, which draws without JavaScript. See `docs/phoenix.md`.
+        val phoenixFile = PhoenixColorsFile(File(appInfo.dataDir, "${DuskcordConstants.FILES_DIR}/${PhoenixColors.FILE_NAME}"))
+        registerNativeMethod("duskcord.themes.setPhoenixColors") { args ->
+            val argv = args.asDelegate()
+            val selection by argv.stringOrNull()
+            val isKept by argv.boolean(default = true)
+
+            val colors = try {
+                selection?.let(PhoenixColors::parse) ?: PhoenixColors.NONE
+            } catch (e: Exception) {
+                // What it says could hold a part of a theme, so only its kind goes to the log
+                log.w("The colors for Phoenix can't be read (${e.javaClass.simpleName})")
+                return@registerNativeMethod null
+            }
+
+            // Phoenix's screens that are open get the colors at once. The other client only keeps them for Phoenix.
+            if (Phoenix.active) Phoenix.bridge?.showColors(if (recovery) colors.withoutTheme() else colors)
+            if (isKept) {
+                try {
+                    phoenixFile.write(colors)
+                } catch (e: Exception) {
+                    log.w("The colors for Phoenix can't be kept (${e.javaClass.simpleName})")
+                }
             }
             null
         }

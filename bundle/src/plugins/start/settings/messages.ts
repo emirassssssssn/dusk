@@ -42,6 +42,7 @@ export const en = {
 
     // Shared
     copied: 'Copied to clipboard',
+    notInPhoenix: 'Not part of Phoenix',
     close: 'Close',
     cancel: 'Cancel',
     copy: 'Copy',

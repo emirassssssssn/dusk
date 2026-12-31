@@ -39,6 +39,7 @@ const tr: Translation<typeof en> = {
         'Telefonundaki Discord için eklentiler ve daha fazlası. emirassn tarafından, Valenced temel alınarak yapıldı.',
 
     copied: 'Panoya kopyalandı',
+    notInPhoenix: "Phoenix'te yok",
     close: 'Kapat',
     cancel: 'İptal',
     copy: 'Kopyala',

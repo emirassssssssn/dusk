@@ -21,15 +21,35 @@ internal object RegistryCalls : BridgeCalls {
 }
 
 /**
- * Whether Phoenix shows its light theme, kept in a file. Phoenix only tells its theme with the colors of the first
- * screen that Duskcord reads, which is long after JS started. So JS starts with the theme of last time.
+ * Which theme Phoenix shows, kept in files. Phoenix only tells its theme with the colors of the first screen that
+ * Duskcord reads, which is long after JS started. So JS starts with the theme of last time.
+ *
+ * [light] is what the colors of a settings screen tell. [base] is the one of Discord's four themes, which only the
+ * colors of a theme's file can tell, see `PhoenixPainter`.
  */
 internal class ThemeMemory(private val file: File) {
     @Volatile
     private var known: Boolean? = null
 
+    @Volatile
+    private var knownBase: String? = null
+
+    @Volatile
+    private var readBase = false
+    private val baseFile get() = File(file.path + "-base")
+
     val light: Boolean
         get() = known ?: (runCatching { file.readText().trim() == LIGHT }.getOrDefault(false)).also { known = it }
+
+    /** Discord's own name of the theme, such as `darker`, or null if Duskcord never could tell it. */
+    val base: String?
+        get() {
+            if (!readBase) {
+                knownBase = runCatching { baseFile.readText().trim() }.getOrNull()?.takeIf { it in BASES }
+                readBase = true
+            }
+            return knownBase
+        }
 
     fun set(light: Boolean) {
         if (this.light == light) return
@@ -38,11 +58,30 @@ internal class ThemeMemory(private val file: File) {
             file.parentFile?.mkdirs()
             file.writeText(if (light) LIGHT else DARK)
         }
+        // The base of last time is another theme then
+        val base = base
+        if (base != null && (base == LIGHT) != light) forgetBase()
+    }
+
+    fun setBase(name: String) {
+        if (name !in BASES || base == name) return
+        knownBase = name
+        runCatching {
+            file.parentFile?.mkdirs()
+            baseFile.writeText(name)
+        }
+        set(name == LIGHT)
+    }
+
+    private fun forgetBase() {
+        knownBase = null
+        runCatching { baseFile.delete() }
     }
 
     private companion object {
         const val LIGHT = "light"
         const val DARK = "dark"
+        val BASES = listOf("light", "dark", "darker", "midnight")
     }
 }
 
@@ -171,6 +210,8 @@ internal class PhoenixEngine(
     }
 
     override fun theme(light: Boolean) = theme.set(light)
+
+    override fun base(name: String) = theme.setBase(name)
 
     /**
      * Saves the picture that [dataUri] carries where Phoenix can read it. The name of the file comes from what the

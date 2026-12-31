@@ -2,6 +2,42 @@
   "format": 1,
   "releases": [
     {
+      "version": "1.17.9",
+      "date": "2026-12-31",
+      "changes": {
+        "en": {
+          "new": [
+            "The colors of a theme now show in Discord's Phoenix client: on Phoenix's own screens, such as the chat, the server list and the settings, and on Duskcord's pages. A change of the theme shows right away.",
+            "A theme keeps its own look in Phoenix, whichever theme of Discord is chosen there.",
+            "In Phoenix, the window behind the screens and the icons of the status bar still follow Discord's own theme, and the styles of a theme show in the other client only. Plugins still can't change Phoenix's own screens."
+          ],
+          "improved": [
+            "The Duskcord page in Phoenix has the same rows as in the other client. The rows about React Native and Hermes say that Phoenix has neither.",
+            "In Phoenix, a slider on Duskcord's pages and in the settings of plugins is now Phoenix's own slider, which follows the finger.",
+            "In Phoenix, a row whose parts don't fit now goes on in a next row, such as the themes of the setup guide. Parts with a width in percent, such as the bars in the preview of a theme, have their width, and a setting that is off no longer takes touches."
+          ],
+          "fixed": [
+            "After Phoenix ran, the other client started with Discord's own colors in the chat for a few seconds, also with a theme on."
+          ]
+        },
+        "tr": {
+          "new": [
+            "Bir temanın renkleri artık Discord'un Phoenix istemcisinde de görünür: Phoenix'in sohbet, sunucu listesi ve ayarlar gibi kendi ekranlarında ve Duskcord'un sayfalarında. Temayı değiştirdiğinde renkler hemen değişir.",
+            "Bir tema, Phoenix'te Discord'un hangi teması seçili olursa olsun kendi görünümünü korur.",
+            "Phoenix'te ekranların arkasındaki pencere ve durum çubuğunun simgeleri hâlâ Discord'un kendi temasını izler, bir temanın stilleri de yalnızca diğer istemcide görünür. Eklentiler Phoenix'in kendi ekranlarını hâlâ değiştiremez."
+          ],
+          "improved": [
+            "Phoenix'teki Duskcord sayfasında diğer istemcidekiyle aynı satırlar var. React Native ve Hermes satırları, Phoenix'te ikisinin de olmadığını söyler.",
+            "Phoenix'te Duskcord sayfalarındaki ve eklenti ayarlarındaki kaydırıcı artık Phoenix'in kendi kaydırıcısı ve parmağını izler.",
+            "Phoenix'te parçaları sığmayan bir satır artık alt satıra geçer, örneğin kurulum rehberindeki temalar. Bir tema önizlemesindeki çubuklar gibi yüzdeyle genişlik alan parçalar genişliğini alır, kapalı bir ayar da artık dokunuşlara tepki vermez."
+          ],
+          "fixed": [
+            "Phoenix çalıştıktan sonra diğer istemci, bir tema açıkken bile sohbette birkaç saniye Discord'un kendi renkleriyle açılıyordu."
+          ]
+        }
+      }
+    },
+    {
       "version": "1.17.8",
       "date": "2026-12-29",
       "changes": {

@@ -2,7 +2,7 @@ import { getContrast, toHex, toOklab } from './oklab'
 import { isHexColor } from './parse'
 import { DiscordThemes } from './types'
 import type { Oklab } from './oklab'
-import type { HexColor, Theme } from './types'
+import type { DiscordTheme, HexColor, Theme } from './types'
 
 /**
  * Makes all colors of a theme from its palette.
@@ -107,6 +107,23 @@ export function getThemeColors(theme: Theme, tables: ColorTables): ThemeColors {
             colors.semantic[name] = color
 
     return colors
+}
+
+/** The same as Discord does for a color, without its accessibility settings. */
+export function resolveColor(
+    tables: ColorTables,
+    name: string,
+    base: DiscordTheme,
+): HexColor | undefined {
+    const reference: { raw: string; opacity: number } | undefined = (
+        tables.semantic[name] as SemanticColor | undefined
+    )?.[base]
+    const hex = reference && tables.raw[reference.raw]
+    if (!hex) return
+    if (reference.opacity >= 1) return hex
+
+    const alpha = Math.round(reference.opacity * 255)
+    return hex.slice(0, 7) + alpha.toString(16).padStart(2, '0')
 }
 
 function moveScale(

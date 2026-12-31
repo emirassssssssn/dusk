@@ -106,6 +106,8 @@ internal class AndroidPageHost(
     /** Whether a crash turned Duskcord's JS engine off, and what lets it start again. */
     override val engineOff: Boolean = false,
     private val allowEngine: () -> Unit = {},
+    /** Hears the theme that is on after the user chose or removed one here, by its id. Null is Discord's own colors. */
+    private val themeChosen: (String?) -> Unit = {},
 ) : PageHost {
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor { task ->
@@ -328,6 +330,7 @@ internal class AndroidPageHost(
             is PageAction.ChooseTheme -> background("Failed to choose a theme", FailureToast.MESSAGE) {
                 themesFile.choose(action.id)
                 loadThemes()
+                themeChosen(themesFile.read().active)
             }
 
             is PageAction.CopyTheme -> background("Failed to copy a theme", FailureToast.MESSAGE) {
@@ -896,6 +899,7 @@ internal class AndroidPageHost(
             background("Failed to remove a theme", FailureToast.MESSAGE) {
                 themesFile.remove(id)
                 loadThemes()
+                themeChosen(themesFile.read().active)
             }
         }
     }

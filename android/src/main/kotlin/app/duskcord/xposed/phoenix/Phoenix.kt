@@ -15,4 +15,8 @@ object Phoenix {
 
     /** Duskcord's lines about Phoenix, for a log file. They wait from the start of the process. */
     internal val log = PhoenixLog()
+
+    /** Duskcord's link to Phoenix's screens, once it is hooked. A new theme goes to its painter. */
+    @Volatile
+    internal var bridge: PhoenixBridge? = null
 }

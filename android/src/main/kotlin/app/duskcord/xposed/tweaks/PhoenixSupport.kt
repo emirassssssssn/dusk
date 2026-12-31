@@ -13,6 +13,7 @@ import android.os.SystemClock
 import android.widget.Toast
 import app.duskcord.xposed.DexFinder
 import app.duskcord.xposed.DuskcordConstants
+import app.duskcord.plugins.PluginStatesStore
 import app.duskcord.xposed.Tweak
 import app.duskcord.xposed.crashes.CrashStore
 import app.duskcord.xposed.hook
@@ -36,12 +37,16 @@ import app.duskcord.xposed.phoenix.settings.PageTexts
 import app.duskcord.xposed.phoenix.settings.PagesGuard
 import app.duskcord.xposed.phoenix.settings.pageTexts
 import app.duskcord.xposed.phoenix.settings.processCrashed
+import app.duskcord.xposed.phoenix.theme.PaintGuard
+import app.duskcord.xposed.phoenix.theme.PhoenixColors
+import app.duskcord.xposed.phoenix.theme.PhoenixColorsFile
 import app.duskcord.xposed.phoenix.ui.Layouts
 import app.duskcord.xposed.phoenix.ui.PropTable
 import app.duskcord.xposed.tweak
 import app.duskcord.xposed.tweaks.base.receiveActivity
 import app.duskcord.xposed.tweaks.base.receiveContext
 import app.duskcord.xposed.tweaks.bridge.DuskcordBridgeRegistry
+import app.duskcord.xposed.tweaks.plugins.pluginPaths
 import org.luckypray.dexkit.query.FindClass
 import java.io.File
 import java.lang.ref.WeakReference
@@ -93,7 +98,10 @@ val phoenixSupport by tweak {
 
     val bridge = guestHost?.let { cls ->
         try {
-            PhoenixBridge(cls, plog).also { it.install() }
+            PhoenixBridge(cls, plog).also {
+                it.install()
+                Phoenix.bridge = it
+            }
         } catch (e: Throwable) {
             plog.e("Failed to hook Phoenix's bridge for Duskcord's pages", e)
             null
@@ -136,9 +144,10 @@ val phoenixSupport by tweak {
 }
 
 /**
- * Opens Phoenix's log file, reads Phoenix's prop table away from the main thread, then lets the bridge add Duskcord's
- * pages and starts the JS engine that draws them. Leaves the pages out after Phoenix closed by a crash with them, see
- * [PagesGuard], and the engine after a crash with it, see [EngineGuard].
+ * Opens Phoenix's log file, reads Phoenix's prop table away from the main thread, then lets the bridge show Duskcord's
+ * theme on Phoenix's screens, add Duskcord's pages and start the JS engine that draws them. Leaves the pages out after
+ * Phoenix closed by a crash with them, see [PagesGuard], the engine after a crash with it, see [EngineGuard], and
+ * the theme after a crash while themes were new, see [PaintGuard].
  */
 private fun Tweak.startPages(bridge: PhoenixBridge?, context: Context, plog: PhoenixLogger) {
     val app = context.applicationContext ?: context
@@ -153,6 +162,11 @@ private fun Tweak.startPages(bridge: PhoenixBridge?, context: Context, plog: Pho
             }
 
             val crashes = CrashStore(File(files, "crashes"))
+            val theme = ThemeMemory(File(File(files, "phoenix"), "theme"))
+            // Before the pages, as a theme shows without them too
+            val table = readPropTable(plog)
+            startThemes(bridge, app, files, crashes, table, theme, plog)
+
             val guard = PagesGuard(File(files, "phoenix"), DuskcordConstants.LOADER_VERSION, Process.myPid()) { pid ->
                 processCrashed(app, pid, crashes)
             }
@@ -170,7 +184,6 @@ private fun Tweak.startPages(bridge: PhoenixBridge?, context: Context, plog: Pho
                 }
             }
 
-            val table = readPropTable(plog)
             if (table == null) {
                 plog.w("Phoenix's prop table wasn't found, so Duskcord's pages stay out of its settings")
                 return@Thread
@@ -184,7 +197,7 @@ private fun Tweak.startPages(bridge: PhoenixBridge?, context: Context, plog: Pho
             val engineGuard = EngineGuard(File(files, "phoenix"), DuskcordConstants.LOADER_VERSION, Process.myPid()) { pid ->
                 processCrashed(app, pid, crashes)
             }
-            val engine = makeEngine(bridge, app, files, assets, engineGuard, plog)
+            val engine = makeEngine(bridge, app, files, assets, engineGuard, theme, plog)
             val host = AndroidPageHost(
                 context = app,
                 log = log,
@@ -195,6 +208,7 @@ private fun Tweak.startPages(bridge: PhoenixBridge?, context: Context, plog: Pho
                 asset = assets,
                 engineOff = engine == null && engineGuard.off,
                 allowEngine = engineGuard::allow,
+                themeChosen = { id -> showChosenTheme(bridge, files, id, plog) },
             )
             bridge.start(table, host, guard, engine?.session) { on -> engine?.showing(on) }
             val drawnBy = if (engine == null) "Duskcord draws them itself" else "its JS engine draws them"
@@ -207,6 +221,86 @@ private fun Tweak.startPages(bridge: PhoenixBridge?, context: Context, plog: Pho
             plog.e("Failed to prepare Duskcord's pages for Phoenix", e)
         }
     }, "Duskcord Phoenix").apply { isDaemon = true }.start()
+}
+
+/**
+ * Lets Duskcord's theme show on the screens that Phoenix draws itself, with the colors that the bundle left for
+ * Phoenix, see `duskcord.themes.setPhoenixColors`. The bundle that runs in Phoenix sends them again once it started.
+ */
+private fun Tweak.startThemes(
+    bridge: PhoenixBridge,
+    context: Context,
+    files: File,
+    crashes: CrashStore,
+    table: PropTable?,
+    theme: ThemeMemory,
+    plog: PhoenixLogger,
+) {
+    val painter = bridge.painter
+    if (table == null) {
+        painter.stop()
+        plog.w("Phoenix's prop table wasn't found, so themes don't show on Phoenix's screens")
+        return
+    }
+
+    val guard = PaintGuard(File(files, "phoenix"), DuskcordConstants.LOADER_VERSION, Process.myPid()) { pid ->
+        processCrashed(context, pid, crashes)
+    }
+    when (guard.start()) {
+        PaintGuard.Start.ALLOWED -> Unit
+        PaintGuard.Start.TURNED_OFF -> {
+            painter.stop()
+            plog.w("Phoenix closed by a crash while a theme was new on its screens, so themes stay off them now")
+            tell(context, files) { it.themesOff }
+            return
+        }
+
+        PaintGuard.Start.OFF -> {
+            painter.stop()
+            plog.w("Themes stay off Phoenix's screens until the next version, after a crash")
+            return
+        }
+    }
+
+    PluginStatesStore.ensureLoaded(pluginPaths(appInfo.dataDir))
+    val kept = PhoenixColorsFile(File(files, PhoenixColors.FILE_NAME)).read()
+    // Recovery mode has to look like Discord, whatever the theme is
+    val colors = if (PluginStatesStore.isDefaultsBoot) kept.withoutTheme() else kept
+
+    theme.base?.let { painter.guess = it }
+    painter.onBase = { name ->
+        theme.setBase(name)
+        bridge.tellBase(name)
+    }
+    painter.colors = colors
+    painter.start(table, guard)
+
+    val what = when {
+        colors.paints -> "a theme"
+        colors.isEmpty -> "no colors yet, as no bundle of this Duskcord left any"
+        else -> "Discord's own colors"
+    }
+    plog.i("Phoenix's screens start with $what")
+}
+
+/**
+ * The user chose a theme on a page that the loader draws, so without Duskcord's scripts. Only the scripts can make the
+ * colors of a theme. So Phoenix's screens keep the colors that are kept if they are the ones of this theme, and get
+ * Discord's own colors otherwise, until a bundle made the colors of the theme.
+ */
+private fun showChosenTheme(bridge: PhoenixBridge, files: File, id: String?, plog: PhoenixLogger) {
+    try {
+        val file = PhoenixColorsFile(File(files, PhoenixColors.FILE_NAME))
+        val kept = file.read()
+        if (kept.theme == id) return
+
+        val plain = kept.withoutTheme()
+        file.write(plain)
+        bridge.showColors(plain)
+        plog.i("The theme changed without Duskcord's scripts, so Phoenix's screens show Discord's own colors for now")
+    } catch (e: Exception) {
+        plog.w("The colors for Phoenix couldn't follow the new theme (${e.javaClass.simpleName})")
+    }
 }
 
 /**
@@ -234,6 +328,7 @@ private fun makeEngine(
     files: File,
     assets: (String) -> ByteArray?,
     guard: EngineGuard,
+    theme: ThemeMemory,
     plog: PhoenixLogger,
 ): PhoenixEngine? {
     when (guard.start()) {
@@ -258,7 +353,6 @@ private fun makeEngine(
         return null
     }
 
-    val theme = ThemeMemory(File(File(files, "phoenix"), "theme"))
     PhoenixMethods(context, { resumedActivity.get() }, bridge, theme, plog).register(DuskcordBridgeRegistry)
     return PhoenixEngine(
         bridge = bridge,

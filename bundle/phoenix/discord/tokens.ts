@@ -1,16 +1,20 @@
 import { cssColor, parseColor } from '../native/color'
-import { isLightTheme } from '../native/theme'
+import { onThemeBaseChange, themeBase } from '../native/theme'
+import { PhoenixRawColors, PhoenixSemanticColors } from './colors'
 import type { ThemedColor } from '../native/color'
+import type { ThemeBaseName } from '../native/theme'
 
 /**
  * Discord's design tokens: colors by what they are for, such as the color of plain text.
  *
  * In the other client Duskcord and its plugins take them from Discord's code. Phoenix keeps its colors in its Rust
- * core, so the ones that Duskcord's pages and plugins use are written down here, for the dark and the light theme.
- * They are the colors that Phoenix's own settings screen shows.
+ * core, so they are written down in `colors.ts`, in the two tables that Discord's own code has: the raw colors, and
+ * for each purpose the raw color that each of Discord's four themes takes. Duskcord's themes change these tables as
+ * they change Discord's in the other client, so everything that Duskcord draws here follows the theme.
  *
- * A name that is not listed gets the color of plain text, or of a faint surface for a background, so a plugin that
- * asks for a rare token still shows something readable.
+ * Older names that Discord's pages and plugins still use are listed below, for the dark and the light theme. A name
+ * that is nowhere gets the color of plain text, or of a faint surface for a background, so a plugin that asks for a
+ * rare token still shows something readable.
  */
 
 type Pair = readonly [dark: number, light: number]
@@ -167,7 +171,81 @@ const Raw: Record<string, string> = {
     PLUM_23: '#242429',
 }
 
-const themed = new Map<string, ThemedColor>()
+/** Where a color points to in one of Discord's themes: a raw color, and how much of it shows. */
+interface ColorReference {
+    raw: string
+    opacity: number
+}
+
+type SemanticEntry = Record<ThemeBaseName, ColorReference>
+
+/** Discord's two color tables, in the shape of its own. Duskcord's themes change them. */
+const rawTable: Record<string, string> = {}
+const semanticTable: Record<string, SemanticEntry> = {}
+
+/** The raw color with a value, by its red, green and blue. A gray one first, as a theme moves the grays. */
+const rawByValue = new Map<number, string>()
+
+{
+    const words = PhoenixRawColors.split(' ')
+    for (let i = 0; i + 1 < words.length; i += 2)
+        rawTable[words[i]!] = `#${words[i + 1]}`
+    for (const [name, value] of Object.entries(Raw)) rawTable[name] ??= value
+
+    const rank = (name: string) =>
+        /^(NEUTRAL|OPACITY)_\d+$/.test(name)
+            ? 0
+            : /^(PRIMARY|PLUM)_\d+$/.test(name)
+              ? 1
+              : 2
+    const names = Object.keys(rawTable).sort(
+        (a, b) => rank(a) - rank(b) || (a < b ? -1 : 1),
+    )
+    for (const name of names) {
+        const value = Number.parseInt(rawTable[name]!.slice(1, 7), 16)
+        if (!rawByValue.has(value)) rawByValue.set(value, name)
+    }
+
+    for (const line of PhoenixSemanticColors.split('\n')) {
+        const cells = line.split(' ')
+        if (cells.length !== 9) continue
+        const reference = (at: number): ColorReference => ({
+            raw: cells[at]!,
+            opacity: Number(cells[at + 1]) / 255,
+        })
+        semanticTable[cells[0]!] = {
+            light: reference(1),
+            dark: reference(3),
+            darker: reference(5),
+            midnight: reference(7),
+        }
+    }
+}
+
+/** A color of 0xAARRGGBB as a reference, to the raw color with that value. Makes the raw color if there is none. */
+function referenceTo(color: number): ColorReference {
+    const value = color & 0xffffff
+    let raw = rawByValue.get(value)
+    if (!raw) {
+        raw = `PHOENIX_${value.toString(16).padStart(6, '0').toUpperCase()}`
+        rawTable[raw] = `#${value.toString(16).padStart(6, '0')}`
+        rawByValue.set(value, raw)
+    }
+    return { raw, opacity: (color >>> 24) / 255 }
+}
+
+function entryOf([dark, light]: Pair): SemanticEntry {
+    return {
+        light: referenceTo(light),
+        dark: referenceTo(dark),
+        darker: referenceTo(dark),
+        midnight: referenceTo(dark),
+    }
+}
+
+// The older names, where Phoenix's own table lacks them
+for (const [name, pair] of Object.entries(Semantic))
+    semanticTable[name] ??= entryOf(pair)
 
 function fallback(name: string): Pair {
     if (/BACKGROUND|_BG$|^BG_|SURFACE|CARD/.test(name)) return Faint
@@ -175,15 +253,40 @@ function fallback(name: string): Pair {
     return Text
 }
 
-/** The color for a purpose, which follows the theme. */
+/** What a reference shows, as 0xAARRGGBB. Kept by its two parts, as most colors are asked for again and again. */
+const resolved = new Map<string, number>()
+
+function resolveReference({ raw, opacity }: ColorReference): number {
+    const hex = rawTable[raw] ?? '#808080'
+    const key = `${hex} ${opacity}`
+    let color = resolved.get(key)
+    if (color === undefined) {
+        // As Discord does: a raw color that is see-through itself keeps that, unless the reference says more
+        const alpha =
+            opacity >= 1
+                ? hex.length > 7
+                    ? Number.parseInt(hex.slice(7, 9), 16)
+                    : 255
+                : Math.round(opacity * 255)
+        color = ((alpha << 24) | Number.parseInt(hex.slice(1, 7), 16)) >>> 0
+        resolved.set(key, color)
+    }
+    return color
+}
+
+const themed = new Map<string, ThemedColor>()
+
+/** The color for a purpose, which follows Discord's theme and Duskcord's. */
 export function semanticColor(name: string): ThemedColor {
     let color = themed.get(name)
     if (!color) {
-        const [dark, light] = Semantic[name] ?? fallback(name)
+        // After the themes started, so a theme only moves it with its raw color
+        const entry = (semanticTable[name] ??= entryOf(fallback(name)))
+        const resolve = () => resolveReference(entry[themeBase()])
         color = Object.freeze({
             semantic: name,
-            resolve: () => (isLightTheme() ? light : dark),
-            toString: () => cssColor(isLightTheme() ? light : dark),
+            resolve,
+            toString: () => cssColor(resolve()),
         })
         themed.set(name, color)
     }
@@ -204,7 +307,7 @@ const anyName = <T>(read: (name: string) => T) =>
 
 const colors = anyName(semanticColor)
 
-const rawColors = anyName(name => Raw[name] ?? '#808080')
+const rawColors = anyName(name => rawTable[name] ?? '#808080')
 
 /** What Discord tells a size token when it asks for its value. */
 export interface SizeContext {
@@ -263,8 +366,10 @@ for (const [name, value] of Object.entries(KnownSizes))
 export const Tokens = {
     colors,
     unsafe_rawColors: rawColors,
-    RawColor: rawColors,
-    SemanticColor: colors,
+    RawColor: rawTable,
+    SemanticColor: semanticTable,
+    /** Phoenix shows the theme of Discord that the user chose there, and Duskcord's themes follow it. */
+    duskcordFixedTheme: { get: themeBase, subscribe: onThemeBaseChange },
     radii: {
         none: 0,
         xs: 4,

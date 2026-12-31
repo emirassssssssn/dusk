@@ -45,7 +45,7 @@ The launcher shows when a new version is out, and installs it in the same way. T
 | No Track | Blocks Discord's analytics and Sentry reports. Duskcord has no analytics of its own. |
 | Staff Settings | Opens Discord's staff settings, where you can try features before they are rolled out. |
 
-Everything in this table is for Android. In Discord's newer Phoenix client, Duskcord starts the network engine, the crash log and the update check. It also brings a JavaScript engine of its own there, which runs the same bundle and plugins and draws Duskcord's settings section with the same pages as in the other client. Phoenix draws its own screens without JavaScript, so a plugin can't change them: plugins run, keep their settings and show their settings pages, but the chat stays as Phoenix draws it. Themes, styles, commands and badges show in the React Native client only. [docs/phoenix.md](docs/phoenix.md) has the details.
+Everything in this table is for Android. In Discord's newer Phoenix client, Duskcord starts the network engine, the crash log and the update check. It also brings a JavaScript engine of its own there, which runs the same bundle and plugins and draws Duskcord's settings section with the same pages as in the other client. Phoenix draws its own screens without JavaScript, so a plugin can't change them: plugins run, keep their settings and show their settings pages, but the chat stays as Phoenix draws it. The colors of a theme show on Phoenix's screens too. Styles, commands and badges show in the React Native client only. [docs/phoenix.md](docs/phoenix.md) has the details.
 
 The folder [ios](ios) has a loader for iOS that is on hold. Nobody has built all of it or run it on an iPhone, and there is no release for iOS.
 
@@ -66,7 +66,7 @@ The folder [ios](ios) has a loader for iOS that is on hold. Nobody has built all
 | [docs/launcher.md](docs/launcher.md) | How the installation and the updates work |
 | [docs/languages.md](docs/languages.md) | How texts are translated, and how to add a language |
 | [docs/developer-tools.md](docs/developer-tools.md) | The console, the log files, the element inspector, the module browser, the computer link with React DevTools and plugins from the computer, and what they hide |
-| [docs/phoenix.md](docs/phoenix.md) | What Duskcord does in Discord's Phoenix client, how it notices Phoenix, its JavaScript engine there, and its section in Phoenix's settings |
+| [docs/phoenix.md](docs/phoenix.md) | What Duskcord does in Discord's Phoenix client, how it notices Phoenix, its JavaScript engine there, its section in Phoenix's settings, and its themes on Phoenix's screens |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to send a plugin to the shared repository |
 
 ## What is where

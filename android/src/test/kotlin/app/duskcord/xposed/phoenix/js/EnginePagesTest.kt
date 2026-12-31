@@ -20,8 +20,8 @@ import kotlin.test.assertTrue
  * so the texts are the Turkish ones.
  */
 class EnginePagesTest {
-    private class World(withPlugins: Boolean = false) {
-        val app = FakeApp(withPlugins = withPlugins)
+    private class World(withPlugins: Boolean = false, ownPlugins: List<Pair<Map<*, *>, String>> = emptyList()) {
+        val app = FakeApp(withPlugins = withPlugins, ownPlugins = ownPlugins)
         val host = FakePageHost()
         val phoenix = FakePhoenix(host, app.session)
 
@@ -85,6 +85,23 @@ class EnginePagesTest {
         }
 
         val sheets: List<FakeView> get() = phoenix.jsViews.filter { it.kind == "sheet" }
+
+        /** Opens the settings page of the plugin [WIDGETS] and returns the page. */
+        fun openWidgets(): Int {
+            startInSettings()
+            pressInSection("Eklentiler")
+            event(buttonWith("SettingsIcon", cards.getValue("Widgets").id), "press")
+            assertEquals("Widgets", phoenix.str(phoenix.views.getValue(top), "paneTitle"))
+            return top
+        }
+
+        /** The view of the page on top that a screen reader calls [label]. */
+        fun labelled(label: String): FakeView = phoenix.tree(top).single { phoenix.str(it, "accessibilityLabel") == label }
+
+        fun slider(label: String): FakeView = labelled(label).also { assertEquals("slider", it.kind) }
+
+        /** What Phoenix tells about a slider whose thumb is at [index]. */
+        fun step(index: Int) = WireValue.Obj(listOf(phoenix.key("value") to WireValue.I32(index)))
 
         /** Nothing went wrong that the user would see or that the log would name. */
         fun assertHealthy() {
@@ -498,20 +515,273 @@ class EnginePagesTest {
     }
 
     @Test
-    fun `the rows about React Native and Hermes stay away, as Phoenix has neither`() = FakeApp.onEngineThread {
+    fun `the rows about React Native and Hermes say that Phoenix has neither`() = FakeApp.onEngineThread {
         val world = World()
         world.startInSettings()
         world.pressInSection("Duskcord")
 
+        // The same rows as in the other client
         val texts = world.phoenix.texts(world.top)
         assertTrue("React" in texts, "the row of React, which Duskcord brings: $texts")
-        assertFalse("React Native" in texts || "Hermes" in texts, "$texts")
+        assertTrue("React Native" in texts && "Hermes" in texts, "$texts")
+        assertEquals(2, texts.count { it == "Phoenix'te yok" }, "$texts")
         assertEquals(emptyList(), texts.filter { "undefined" in it || it == "0.0.0" })
+        world.assertHealthy()
+    }
+
+    @Test
+    fun `a slider is Phoenix's own one and tells every step of a finger`() = FakeApp.onEngineThread {
+        val world = World(ownPlugins = listOf(WIDGETS))
+        val page = world.openWidgets()
+        val slider = world.slider("Controlled")
+
+        // Phoenix counts whole steps from 0, and both numbers are whole ones
+        assertEquals(WireValue.I32(10), slider.props[world.phoenix.key("steps")])
+        assertEquals(WireValue.I32(3), slider.props[world.phoenix.key("value")])
+        assertTrue(world.phoenix.listens(slider, "move"), "A finger that drags the thumb tells `move`")
+        assertTrue(world.phoenix.listens(slider, "change"), "A finger that lets go tells `change`")
+        for (tint in listOf("minTrackTint", "maxTrackTint", "thumbTint")) {
+            val color = slider.props[world.phoenix.key(tint)]
+            assertTrue(color is WireValue.I32 || color is WireValue.I64, "$tint is no color: $color")
+        }
+
+        world.event(slider, "move", world.step(5))
+        assertTrue("Value 5" in world.phoenix.texts(page), "${world.phoenix.texts(page)}")
+        world.event(slider, "move", world.step(7))
+        assertTrue("Value 7" in world.phoenix.texts(page), "${world.phoenix.texts(page)}")
+        assertTrue("Slides start 5 " in world.phoenix.texts(page), "The slide began once: ${world.phoenix.texts(page)}")
+
+        world.event(slider, "change", world.step(7))
+        assertTrue("Value 7" in world.phoenix.texts(page), "${world.phoenix.texts(page)}")
+        assertTrue("Slides start 5 end 7 " in world.phoenix.texts(page), "${world.phoenix.texts(page)}")
+
+        // The thumb moved by itself under the finger. The same value back would only disturb it.
+        assertEquals(slider.id, world.slider("Controlled").id)
+        assertEquals(WireValue.I32(3), slider.props[world.phoenix.key("value")])
+        world.assertHealthy()
+    }
+
+    @Test
+    fun `a slider tells a step that comes without a finger as a whole slide`() = FakeApp.onEngineThread {
+        val world = World(ownPlugins = listOf(WIDGETS))
+        val page = world.openWidgets()
+
+        // The keys of a keyboard, or a screen reader
+        world.event(world.slider("Controlled"), "change", world.step(4))
+        assertTrue("Value 4" in world.phoenix.texts(page), "${world.phoenix.texts(page)}")
+        assertTrue("Slides start 4 end 4 " in world.phoenix.texts(page), "${world.phoenix.texts(page)}")
+
+        // What is no step changes nothing
+        world.event(world.slider("Controlled"), "change")
+        world.event(world.slider("Controlled"), "move", WireValue.Str("far"))
+        assertTrue("Value 4" in world.phoenix.texts(page), "${world.phoenix.texts(page)}")
+
+        // Steps outside the slider stop at its ends
+        world.event(world.slider("Controlled"), "change", world.step(99))
+        assertTrue("Value 10" in world.phoenix.texts(page), "${world.phoenix.texts(page)}")
+        world.event(world.slider("Controlled"), "change", world.step(-5))
+        assertTrue("Value 0" in world.phoenix.texts(page), "${world.phoenix.texts(page)}")
+        world.assertHealthy()
+    }
+
+    @Test
+    fun `a slider takes a value from outside when that value changes`() = FakeApp.onEngineThread {
+        val world = World(ownPlugins = listOf(WIDGETS))
+        val page = world.openWidgets()
+        val slider = world.slider("Controlled")
+
+        world.phoenix.press(page, "Top")
+        world.app.settle(500.0)
+        assertTrue("Value 10" in world.phoenix.texts(page), "${world.phoenix.texts(page)}")
+        assertEquals(slider.id, world.slider("Controlled").id, "The same slider moves its thumb")
+        assertEquals(WireValue.I32(10), slider.props[world.phoenix.key("value")])
+        world.assertHealthy()
+    }
+
+    @Test
+    fun `a slider goes back to where it started after a finger moved it away`() = FakeApp.onEngineThread {
+        val world = World(ownPlugins = listOf(WIDGETS))
+        val page = world.openWidgets()
+        val slider = world.slider("Controlled")
+
+        world.event(slider, "move", world.step(8))
+        world.event(slider, "change", world.step(8))
+        assertTrue("Value 8" in world.phoenix.texts(page), "${world.phoenix.texts(page)}")
+
+        // Phoenix still has the 3 that the slider began with, so the same 3 again would change nothing there
+        world.phoenix.press(page, "Reset")
+        world.app.settle(500.0)
+        assertTrue("Value 3" in world.phoenix.texts(page), "${world.phoenix.texts(page)}")
+        val again = world.slider("Controlled")
+        assertNotEquals(slider.id, again.id, "A new slider shows the 3")
+        assertNull(world.phoenix.views[slider.id], "The old slider is gone")
+        assertEquals(WireValue.I32(3), again.props[world.phoenix.key("value")])
+
+        // The new one works like the first
+        world.event(again, "move", world.step(6))
+        assertTrue("Value 6" in world.phoenix.texts(page), "${world.phoenix.texts(page)}")
+        world.assertHealthy()
+    }
+
+    @Test
+    fun `a slider with a fine step tells round values`() = FakeApp.onEngineThread {
+        val world = World(ownPlugins = listOf(WIDGETS))
+        val page = world.openWidgets()
+        val slider = world.slider("Fine")
+
+        // From 1 to 2 in tenths: ten steps, and 1.5 is the fifth
+        assertEquals(WireValue.I32(10), slider.props[world.phoenix.key("steps")])
+        assertEquals(WireValue.I32(5), slider.props[world.phoenix.key("value")])
+
+        world.event(slider, "move", world.step(7))
+        assertTrue("Fine 1.7" in world.phoenix.texts(page), "${world.phoenix.texts(page)}")
+        world.event(slider, "change", world.step(3))
+        assertTrue("Fine 1.3" in world.phoenix.texts(page), "${world.phoenix.texts(page)}")
+        world.assertHealthy()
+    }
+
+    @Test
+    fun `a view that takes no touches tells Phoenix so`() = FakeApp.onEngineThread {
+        val world = World(ownPlugins = listOf(WIDGETS))
+        world.openWidgets()
+        val touches = world.phoenix.key("pointerEvents")
+
+        assertEquals(WireValue.Str("none"), world.labelled("Off by style").props[touches])
+        assertEquals(WireValue.Str("none"), world.labelled("Off by prop").props[touches])
+        assertEquals(WireValue.Str("box-only"), world.labelled("Box").props[touches])
+        // Phoenix has no word for a view that lets touches through to the views in it. It does that anyway.
+        assertNull(world.labelled("Open").props[touches])
+
+        // A slider that is off sits in a view that takes no touches
+        val off = world.slider("Off")
+        val around = world.phoenix.views.values.single { off.id in it.children }
+        assertEquals(WireValue.Str("none"), around.props[touches])
+        assertEquals(WireValue.F64(0.5), around.props[world.phoenix.key("opacity")])
+        assertNull(world.phoenix.views.values.single { world.slider("Controlled").id in it.children }.props[touches])
+        world.assertHealthy()
+    }
+
+    @Test
+    fun `a row that wraps is Phoenix's flow, with the gap of its rows`() = FakeApp.onEngineThread {
+        val world = World(ownPlugins = listOf(WIDGETS))
+        world.openWidgets()
+
+        val tags = world.labelled("Tags")
+        assertEquals("flow", tags.kind)
+        assertEquals(WireValue.F64(4.0), tags.props[world.phoenix.key("gapX")])
+        assertEquals(WireValue.F64(12.0), tags.props[world.phoenix.key("gapY")])
+        assertNull(tags.props[world.phoenix.key("gap")])
+        assertEquals(listOf("One", "Two", "Three"), world.phoenix.texts(tags.id))
+
+        val even = world.labelled("Even tags")
+        assertEquals("flow", even.kind)
+        assertEquals(WireValue.F64(6.0), even.props[world.phoenix.key("gap")])
+
+        // A row that keeps one line stays a plain view
+        val line = world.labelled("Line")
+        assertEquals("view", line.kind)
+        assertEquals(WireValue.F64(6.0), line.props[world.phoenix.key("gap")])
+        world.assertHealthy()
+    }
+
+    @Test
+    fun `a view takes its width as a share of the view around it`() = FakeApp.onEngineThread {
+        val world = World(ownPlugins = listOf(WIDGETS))
+        world.openWidgets()
+        val width = world.phoenix.key("width")
+
+        assertEquals(WireValue.Str("48.5%"), world.labelled("Half").props[width])
+        assertEquals(WireValue.Str("fill"), world.labelled("Whole").props[width])
+        // Phoenix knows no height like that
+        assertNull(world.labelled("Half").props[world.phoenix.key("height")])
+        world.assertHealthy()
+    }
+
+    @Test
+    fun `the themes of the setup guide stand in rows of two`() = FakeApp.onEngineThread {
+        val world = World()
+        world.startInSettings()
+        world.pressInSection("Duskcord")
+        world.event(assertNotNull(world.phoenix.pressable(world.top, "Kurulum Rehberi")), "press")
+        val guide = world.top
+        world.event(assertNotNull(world.phoenix.pressable(guide, "Başla")), "press")
+        assertTrue("Bir tema seç" in world.phoenix.texts(guide), "${world.phoenix.texts(guide)}")
+
+        val grid = world.phoenix.tree(guide).single { it.kind == "flow" }
+        assertEquals(WireValue.F64(12.0), grid.props[world.phoenix.key("gapY")], "The rows stand 12 apart")
+        assertTrue(grid.children.size >= 4, "Only ${grid.children.size} themes")
+        for (card in grid.children.map(world.phoenix.views::getValue)) {
+            assertEquals(WireValue.Str("48.5%"), card.props[world.phoenix.key("width")], "Two cards fill a row")
+            assertTrue(world.phoenix.listens(card, "press"), "A card picks its theme")
+        }
         world.assertHealthy()
     }
 
     private companion object {
         /** What a page shows in place of a part that failed. */
         val FAILURE = Regex("went wrong|TypeError|ReferenceError|undefined is not|is not a function", RegexOption.IGNORE_CASE)
+
+        /**
+         * A plugin whose settings page shows the parts that Phoenix draws in its own way: sliders, views that take
+         * no touches, and rows that wrap. It has the shape of a plugin that `:bundle` builds.
+         */
+        val WIDGETS: Pair<Map<*, *>, String> = mapOf(
+            "id" to "test.widgets",
+            "name" to "Widgets",
+            "description" to "Parts for the tests",
+            "author" to "Test",
+            "version" to "1.0.0",
+            "dependencies" to mapOf("duskcord.api" to mapOf("version" to ">=1.1 <2"), "discord" to mapOf("version" to "*")),
+        ) to """
+            (function () {
+            "use strict";
+
+            function Page() {
+                // Discord's parts are ready when a page draws, not when the script loads
+                var React = duskcord.react.React;
+                var Native = duskcord.react.ReactNative;
+                var Design = duskcord.discord.design.Design;
+                var h = React.createElement;
+
+                var chosen = React.useState(3);
+                var slides = React.useState("");
+                var fine = React.useState(1.5);
+                function slide(word) {
+                    return function (at) { slides[1](function (log) { return log + word + " " + at + " "; }); };
+                }
+
+                return h(Native.View, { style: { gap: 8 } },
+                    h(Design.Slider, {
+                        accessibilityLabel: "Controlled", minValue: 0, maxValue: 10, step: 1, value: chosen[0],
+                        onChange: chosen[1], onSlidingStart: slide("start"), onSlidingComplete: slide("end"),
+                    }),
+                    h(Native.Text, null, "Value " + chosen[0]),
+                    h(Native.Text, null, "Slides " + slides[0]),
+                    h(Design.Button, { text: "Reset", onPress: function () { chosen[1](3); } }),
+                    h(Design.Button, { text: "Top", onPress: function () { chosen[1](10); } }),
+                    h(Design.Slider, {
+                        accessibilityLabel: "Fine", minimumValue: 1, maximumValue: 2, step: 0.1, value: 1.5,
+                        onValueChange: fine[1],
+                    }),
+                    h(Native.Text, null, "Fine " + fine[0]),
+                    h(Design.Slider, { accessibilityLabel: "Off", minValue: 0, maxValue: 4, step: 1, value: 2, disabled: true }),
+                    h(Native.View, { accessibilityLabel: "Off by style", style: { opacity: 0.5, pointerEvents: "none" } }),
+                    h(Native.View, { accessibilityLabel: "Off by prop", pointerEvents: "none" }),
+                    h(Native.View, { accessibilityLabel: "Box", pointerEvents: "box-only" }),
+                    h(Native.View, { accessibilityLabel: "Open", pointerEvents: "box-none" }),
+                    h(Native.View, { accessibilityLabel: "Tags", style: { flexDirection: "row", flexWrap: "wrap", columnGap: 4, rowGap: 12 } },
+                        h(Native.Text, null, "One"), h(Native.Text, null, "Two"), h(Native.Text, null, "Three")),
+                    h(Native.View, { accessibilityLabel: "Even tags", style: { flexDirection: "row", flexWrap: "wrap", gap: 6 } }),
+                    h(Native.View, { accessibilityLabel: "Line", style: { flexDirection: "row", gap: 6 } }),
+                    h(Native.View, { accessibilityLabel: "Half", style: { width: "48.5%", height: "50%" } }),
+                    h(Native.View, { accessibilityLabel: "Whole", style: { width: "100%" } })
+                );
+            }
+
+            var exports = {};
+            exports.default = plugin({ start: function () {}, SettingsComponent: Page });
+            return exports;
+            })()
+        """.trimIndent()
     }
 }
