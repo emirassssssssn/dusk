@@ -2,6 +2,38 @@
   "format": 1,
   "releases": [
     {
+      "version": "1.17.11",
+      "date": "2027-01-01",
+      "changes": {
+        "en": {
+          "new": [
+            "Style sheets now change the screens that Phoenix draws itself. A rule picks a view of Phoenix by its kind, such as View, Text or Image, and by the name that Discord gave it, such as [accessibilityId=\"composer.gift\"]. It can hide the view, or change its colors, corners, size, space and the look of its text.",
+            "Plugins can change Phoenix's own screens with their style sheets too. Better Chatbox 1.1.0 takes the buttons that you took out of the chat bar out of Phoenix's bar as well.",
+            "In Phoenix, the Styles page says how many rules show on Phoenix's screens and how many are left out."
+          ],
+          "improved": [
+            "If Phoenix closes while new style rules are on its screens, Duskcord turns those rules off there and says so. Other rules still show."
+          ],
+          "fixed": [
+            "In Phoenix, the Styles page said that it waits for React Native, which Phoenix doesn't have."
+          ]
+        },
+        "tr": {
+          "new": [
+            "Stil sayfaları artık Phoenix'in kendi çizdiği ekranları değiştirir. Bir kural, Phoenix'in bir görünümünü türüne göre, örneğin View, Text ya da Image, ve Discord'un ona verdiği ada göre seçer, örneğin [accessibilityId=\"composer.gift\"]. Görünümü gizleyebilir ya da renklerini, köşelerini, boyutunu, boşluklarını ve yazısının görünüşünü değiştirebilir.",
+            "Eklentiler de stil sayfalarıyla Phoenix'in kendi ekranlarını değiştirebilir. Better Chatbox 1.1.0, sohbet çubuğundan kaldırdığın düğmeleri Phoenix'in çubuğundan da kaldırır.",
+            "Phoenix'te Stiller sayfası, Phoenix'in ekranlarında kaç kuralın gösterildiğini ve kaçının dışarıda kaldığını söyler."
+          ],
+          "improved": [
+            "Yeni stil kuralları ekrandayken Phoenix kapanırsa Duskcord o kuralları orada kapatır ve bunu söyler. Diğer kurallar gösterilmeye devam eder."
+          ],
+          "fixed": [
+            "Phoenix'te Stiller sayfası, Phoenix'te olmayan React Native'i beklediğini söylüyordu."
+          ]
+        }
+      }
+    },
+    {
       "version": "1.17.10",
       "date": "2027-01-01",
       "changes": {

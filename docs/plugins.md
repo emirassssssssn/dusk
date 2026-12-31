@@ -364,6 +364,7 @@ A plugin can import its own files, `react`, `react-native`, and the public part 
 Discord's newer client, Phoenix, has no React Native. Duskcord runs plugins there on an engine of its own, see [phoenix.md](phoenix.md). A plugin starts there as usual, and its settings page shows. Keep these differences in mind:
 
 - Nothing of Discord's code is there. A search for a module or a store of Discord finds nothing, and Discord's events never come. A patch of Discord's screens has nothing to patch.
+- `styles.add` reaches the views that Phoenix draws itself, for rules that pick a view by its kind and its name, such as `[accessibilityId="composer.gift"] { display: none }`. [phoenix.md](phoenix.md#styles-on-phoenixs-screens) lists what works. `globalThis.__DUSKCORD_PHOENIX__` is `true` there, for a plugin that wants to tell the clients apart.
 - `fetch`, timers, the plugin's storage, toasts, alerts and sheets work. Sheets and alerts only show while Duskcord's section or one of its pages is on screen.
 - The components of `react-native` and of Duskcord's design draw Phoenix's views. They take the usual props, and what Phoenix has no view for looks simpler.
 

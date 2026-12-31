@@ -11,9 +11,9 @@ Duskcord's bundle and its plugins are JavaScript, and in the other client React 
 What a script can do in Phoenix has limits, as Phoenix's own screens are not JavaScript:
 
 - A plugin starts and stops, keeps its settings and shows its settings page. It can send requests with `fetch`, read and write its files, and show toasts, sheets and alerts.
-- A plugin can't change Phoenix's own screens, such as the chat or a profile. Phoenix draws them from its core, and none of Discord's JavaScript modules exist there. A plugin that looks for one finds nothing, so a plugin that only changes Discord's screens runs without doing anything.
+- A plugin can change how the views of Phoenix's own screens look, with a style sheet: hide a view, or change its colors, its size, its space or its text look. See [Styles on Phoenix's screens](#styles-on-phoenixs-screens). It can't put views of its own there, change what a view shows, or follow what happens on those screens. Phoenix draws them from its core, and none of Discord's JavaScript modules exist there. A plugin that looks for one finds nothing, so a plugin that only patches Discord's screens runs without doing anything.
 - Discord's stores are empty and Discord's events never come, as Phoenix keeps its data in its core. Discord's module for requests to its own API doesn't exist, and nothing gives a script the token of the account.
-- Slash commands, badges, styles and the inspector work on Discord's JavaScript screens, so they do nothing in Phoenix. Their pages open and say so where the other client's pages do.
+- Slash commands, badges, message rules and the inspector work on Discord's JavaScript screens, so they do nothing in Phoenix. Their pages open and say so where the other client's pages do.
 - A sheet, an alert or the setup guide needs a view of Duskcord to show on: its section in the settings or one of its pages. So nothing of Duskcord shows above the chat, and the setup guide opens from its row and not by itself.
 
 These parts don't need the engine. They run in Phoenix as in the other client:
@@ -194,9 +194,72 @@ A theme doesn't reach these parts of Phoenix:
 - The window behind the screens and the icons of the status bar. They follow Discord's own theme. So a dark theme of Duskcord fits best while Discord shows one of its dark themes, and a light one while Discord shows its light theme.
 - Colors that the core mixes itself, colors inside pictures, and colors of moving parts, which the core sends as lists of numbers.
 - Two colors of Discord with the same value and the same use. They always become the same color.
-- The styles of a theme. Styles work on Discord's JavaScript screens.
+- The styles of a theme, except for the rules that fit Phoenix's views, see [Styles on Phoenix's screens](#styles-on-phoenixs-screens).
 
 The layer's color tables come from Phoenix's own list of colors in Discord 361.7 (`bundle/phoenix/discord/colors.ts`): 481 colors with a value for each of Discord's four themes. The tests of the bundle and of the loader check the colors of a theme for Phoenix (`tests/phoenix.test.ts`, `PhoenixPainterTest.kt` and the other tests of the loader's `phoenix/theme` folder, and `EngineThemesTest.kt` with the built bundle on the engine). No test runs on a phone.
+
+## Styles on Phoenix's screens
+
+The [style sheets](styles.md) of the other client find a part of the app by its React component and its props. Phoenix has neither. But every view of Phoenix comes past Duskcord on its way to the screen, in a UI batch, with three things that a rule can ask for:
+
+- Its kind, such as `view`, `text` or `image`.
+- The views around it.
+- For a part of the views, the name that Discord's code gave it, such as `composer.gift`. Phoenix calls it the accessibility id.
+
+So a rule that asks for nothing else works in Phoenix too. This hides the gift button next to the text box:
+
+```css
+[accessibilityId="composer.gift"] {
+    display: none;
+}
+```
+
+The rules are the ones of the Styles page, of the theme and of plugins, in the same file and with the same order of winning as in the other client. One sheet can hold rules for both clients.
+
+| Selector | Takes in Phoenix |
+| --- | --- |
+| `[accessibilityId="composer.gift"]` | The view with that name. `[testID="..."]` means the same. `^=`, `$=`, `*=`, `~=` and `i` work as in the other client, and `[accessibilityId]` takes every view with a name |
+| `View` | The kinds `view`, `stack` and `flow` |
+| `Text` | The kinds `text` and `markup` |
+| `Image` | The kind `image` |
+| `ScrollView` | The kinds `scroll`, `hscroll` and `list` |
+| `TextInput` | The kind `input` |
+| `markup`, `list`, `sheet` and the other kinds | A kind of Phoenix by its own name |
+| `*` | Every view |
+| `A B`, `A > B` | A view inside another one, or right below it |
+| `:not(...)` | Views that the selector inside doesn't take |
+
+A rule that names a component, another prop or `@me` is left out, and so is a message rule. The Styles page counts them.
+
+| Property | In Phoenix |
+| --- | --- |
+| `display: none` | Hides the view. Another value shows it again |
+| `background`, `opacity`, `border-radius`, `overflow`, `elevation` | As in the other client |
+| `border-width`, `border-color` | Only where all four sides agree, as Phoenix draws one border around a view |
+| `width`, `height`, `min-width`, `max-width`, `min-height`, `max-height` | Numbers, and `100%`. A width can be another share |
+| `padding`, `margin` | Each side that the rule sets. The other sides stay as Phoenix has them |
+| `transform` | `translateX`, `translateY`, `scale`, `scaleX`, `scaleY` and `rotate` |
+| `color`, `font-size`, `font-weight`, `font-style`, `line-height`, `letter-spacing`, `text-align`, `text-decoration-line` | For the kinds that show text: `text`, `markup` and `input` |
+| `tint-color` | For pictures |
+
+What decides where a view sits among its neighbors is left out: `flex`, `align-items`, `position` and the like. Phoenix lays its views out with props that a style has no word for.
+
+How it works:
+
+- The bundle turns the rules into the form above and sorts them so that a later rule wins (`bundle/src/styles/phoenix.ts`). The layer says which props of Phoenix a style stands for (`bundle/phoenix/native/foreign.ts`). The bundle sends the rules with `duskcord.phoenix.styles.set`.
+- The loader finds the views (`PhoenixStyler.kt` and the other files of the loader's `phoenix/style` folder). It reads every batch of the core and keeps the kind, the name, the parent and the children of each view. Where a rule holds, it puts an op behind the core's ops that sets the rule's props. The core's ops stay as they came.
+- When the core sets a prop that a style holds, the style goes on top again in the same batch. When a rule goes away, the view gets back what the core gave it last.
+- A style can only set the props in the table above, and each only with the kind of value that Phoenix reads there (`StyleProp.kt`). It can't set what a view shows, where a press leads or what a view listens to.
+- Nothing of a view goes to the scripts: no name, no text and no event. The rules go one way, from the scripts to the loader.
+- The ops of the styles pass the painter of the themes like every op. So a color of a style that is one of Discord's own colors follows the theme.
+- Duskcord's own views are left to the bundle.
+- A batch that the loader can't read stops the styles until the next start.
+- If Phoenix closes by a crash while a set of rules is new on its screens, that set stays off them (`StyleGuard.kt`). Duskcord says so once. Other rules still show, so a changed sheet or a plugin that is turned off gets a next try. A set is new until it showed for 15 seconds and over 20 batches without a crash.
+- Recovery mode sends no rules, as in the other client. Without the JavaScript engine there are no rules either, as the scripts read the sheets.
+
+The names of the views are in [Phoenix's log file](#phoenixs-log-file-and-console). Discord can rename a view with any update, as it can rename a component of the other client.
+
+The loader's tests run the built bundle with a sheet and with a plugin, and check the props that a small screen of Phoenix gets (`EngineStylesTest.kt`). No test runs in Phoenix itself.
 
 ## Phoenix's log file and console
 
@@ -224,6 +287,7 @@ For the file, the lines wait in memory from the start of the process, until Phoe
 - When Duskcord's section goes into the list, the presses on Duskcord's views and why a page can't open.
 - The errors on batches, with the place where reading stopped.
 - How long the engine's scripts took to load, and how much memory the engine uses once it runs.
+- How many style rules change Phoenix's screens, and why they stop. Never a rule, a name or a value.
 - Which of Discord's themes Phoenix shows, how many views hold colors when a theme comes or goes, and why themes stay off Phoenix's screens. Never the name of a theme of Duskcord, and never a color.
 - An error that stopped a script or the engine, at most 4000 characters of it. What a script writes to its console doesn't go here. It goes to Android's log and to the console of the bundle.
 - A link, a dialog or a request that failed for a script, with the kind of the error only.

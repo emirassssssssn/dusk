@@ -12,6 +12,8 @@ import app.duskcord.xposed.phoenix.settings.PageHost
 import app.duskcord.xposed.phoenix.settings.PagesGuard
 import app.duskcord.xposed.phoenix.settings.SettingsScreen
 import app.duskcord.xposed.phoenix.settings.Shows
+import app.duskcord.xposed.phoenix.style.PhoenixStyles
+import app.duskcord.xposed.phoenix.style.StyleSet
 import app.duskcord.xposed.phoenix.theme.PhoenixColors
 import app.duskcord.xposed.phoenix.theme.PhoenixPainter
 import app.duskcord.xposed.phoenix.ui.NodeIds
@@ -57,6 +59,19 @@ internal class PhoenixBridge(private val guestHostClass: Class<*>, private val l
 
     /** Shows Duskcord's theme on Phoenix's screens. It keeps the batches that come before it is started or stopped. */
     val painter = PhoenixPainter({ log.i(it) }, { log.w(it) })
+
+    /** What the style sheets make of Phoenix's own views. Its ops go behind the core's, before the painter. */
+    val styles = PhoenixStyles({ log.i(it) }, { log.w(it) })
+
+    /** The core whose batches the styles read, and the handler of its thread. */
+    @Volatile
+    private var styledGuest = WeakReference<Any>(null)
+
+    @Volatile
+    private var styleHandler: Handler? = null
+
+    @Volatile
+    private var stylesBroken = false
 
     private var survey: ScreenSurvey? = null
 
@@ -191,8 +206,11 @@ internal class PhoenixBridge(private val guestHostClass: Class<*>, private val l
     fun install() {
         applyOps.hook {
             before {
+                // From the batch as the core sent it, as the styles follow the core's views
+                val styled = styleBatch(this)
                 guarded("Failed to add Duskcord to Phoenix's settings") { onBatch(this) }
-                // After Duskcord's views came into the batch, so they get the colors too
+                styled?.let { append(this, it) }
+                // After Duskcord's views and the styles came into the batch, so they get the colors too
                 paintBatch(this)
             }
         }
@@ -319,6 +337,68 @@ internal class PhoenixBridge(private val guestHostClass: Class<*>, private val l
         tellMissingProps()
         scheduleTicks()
     }
+
+    // region Styles
+
+    /**
+     * The rules of the style sheets show on Phoenix's screens from now on. Comes from any thread. The views that are
+     * on screen get them on the core's thread.
+     */
+    fun showStyles(rules: StyleSet) {
+        styles.show(rules)
+        val handler = styleHandler ?: return
+        handler.post {
+            styling {
+                val guest = styledGuest.get() ?: return@styling
+                // Through the painter, like every batch, so the theme knows what the views show
+                styles.refresh()?.let { giveOwn(guest, it) }
+            }
+        }
+    }
+
+    /** What the style sheets add to the batch of Phoenix's core, or null. Runs on the core's thread. */
+    private fun styleBatch(scope: HookScope): ByteArray? {
+        var added: ByteArray? = null
+        styling {
+            val guest = scope.thisObject ?: return@styling
+            val bytes = scope.args[0] as? ByteArray ?: return@styling
+            val length = (scope.args[1] as? Int)?.takeIf { it in 0..bytes.size } ?: return@styling
+
+            if (styledGuest.get() !== guest) {
+                // A new core, whose views start from nothing
+                styles.coreChanged()
+                styledGuest = WeakReference(guest)
+                styleHandler = Looper.myLooper()?.let(::Handler)
+            }
+            added = styles.restyle(bytes, length)
+        }
+        return added
+    }
+
+    /** Puts [ops] behind the ops of the batch. */
+    private fun append(scope: HookScope, ops: ByteArray) {
+        val bytes = scope.args[0] as? ByteArray ?: return
+        val length = (scope.args[1] as? Int)?.takeIf { it in 0..bytes.size } ?: return
+        val out = bytes.copyOf(length + ops.size)
+        System.arraycopy(ops, 0, out, length, ops.size)
+        scope.args[0] = out
+        scope.args[1] = out.size
+    }
+
+    /** Runs [block], and keeps style sheets off Phoenix's screens after it failed once. Phoenix's own work goes on. */
+    private inline fun styling(block: () -> Unit) {
+        if (stylesBroken) return
+        try {
+            block()
+        } catch (e: Throwable) {
+            stylesBroken = true
+            styles.stop()
+            // The error says what went wrong in Duskcord's code. It holds nothing of a batch or a sheet.
+            log.e("Failed to show the style sheets on Phoenix's screens, so they change nothing more until the next start", e)
+        }
+    }
+
+    // endregion
 
     // region Themes
 

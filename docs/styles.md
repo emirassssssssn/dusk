@@ -145,6 +145,23 @@ The page shows how the engine works on your phone:
 | Matching stopped early | Rules may have missed these parts, as matching them took too many steps. Selectors with fewer parts, or with `>` between parts, cost less |
 | Errors | What failed, with the last error |
 
+## In Discord's Phoenix client
+
+Phoenix draws its screens without React, so a rule can't ask for a component or a prop there. It can ask for the kind of a view, such as `View`, `Text` or `Image`, for the views around it, and for the name that Discord gave the view:
+
+```css
+[accessibilityId="composer.gift"] {
+    display: none;
+}
+```
+
+- The names are in Phoenix's log file, on **Settings > Duskcord > Log files**, while **Save logs to a file** is on.
+- A rule for a component, for another prop or for messages is left out there. The status on the page counts the rules that show and the ones that are left out.
+- Colors, corners, size, space, the look of text and hiding a view work. What places a view among its neighbors doesn't.
+- The countdown, **Undo** and recovery mode work as above.
+
+[phoenix.md](phoenix.md#styles-on-phoenixs-screens) has every selector and property that works there, and how it works.
+
 ## For plugins and themes
 
 Plugins can add rules with `api.styles`, see [plugins.md](plugins.md#styles). A theme can bring rules too, which can also use its settings with `var()` and `@if`, see [themes.md](themes.md#styles). The page lists both under **Styles of the theme and plugins**, with how many rules each has and how many problems.

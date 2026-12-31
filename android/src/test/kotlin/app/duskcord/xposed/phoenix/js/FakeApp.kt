@@ -1,5 +1,7 @@
 package app.duskcord.xposed.phoenix.js
 
+import app.duskcord.xposed.phoenix.style.StyleRules
+import app.duskcord.xposed.phoenix.style.StyleSet
 import java.io.File
 
 /**
@@ -53,6 +55,9 @@ internal class FakeApp(
 
     /** The colors for Phoenix's screens that JS sent, as they came, and whether each was to be kept. */
     val phoenixColors = ArrayList<Pair<String, Boolean>>()
+
+    /** The rules of the style sheets for Phoenix's screens that JS sent, as they came. */
+    val phoenixStyles = ArrayList<StyleSet>()
 
     /** What the stand-in for Phoenix refused of the views of JS, see [FakePhoenix]. */
     val faults = ArrayList<String>()
@@ -287,6 +292,11 @@ internal class FakeApp(
         "duskcord.phoenix.theme" -> result("dark")
         "duskcord.phoenix.base" -> result(base)
         "duskcord.themes.setPhoenixColors" -> result(null).also { phoenixColors += (args[0] as String) to (args[1] == true) }
+        "duskcord.phoenix.styles.set" -> StyleRules.read(args[0]).let { set ->
+            phoenixStyles += set
+            result(set.rules.size)
+        }
+
         "duskcord.phoenix.network" -> result(mapOf("connected" to true, "metered" to false, "kind" to "wifi"))
         "duskcord.phoenix.toast" -> result(null).also { toasts += args[0].toString() }
         "duskcord.phoenix.clipboard.get" -> result(files[":clipboard"].orEmpty())

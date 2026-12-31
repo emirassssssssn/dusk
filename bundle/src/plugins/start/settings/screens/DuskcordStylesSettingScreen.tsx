@@ -322,13 +322,16 @@ export default function DuskcordStylesSettingScreen() {
                     )}
                     <Stack spacing={6}>
                         <Text variant="text-md/semibold">{t.howTo}</Text>
-                        {[
-                            t.howToParts,
-                            t.howToProps,
-                            t.howToAttributes,
-                            t.howToMessages,
-                            t.howToColors,
-                        ].map(text => (
+                        {(status.phoenix
+                            ? [t.howToPhoenix, t.howToProps, t.howToColors]
+                            : [
+                                  t.howToParts,
+                                  t.howToProps,
+                                  t.howToAttributes,
+                                  t.howToMessages,
+                                  t.howToColors,
+                              ]
+                        ).map(text => (
                             <Hint key={text}>{text}</Hint>
                         ))}
                     </Stack>
@@ -349,6 +352,23 @@ function StatusRows({
     const rows: { label: string; subLabel?: string; danger?: boolean }[] = []
 
     if (!enabled) rows.push({ label: t.off })
+
+    // Phoenix has no React Native and no chat that the rules could reach. The app shows the rules there.
+    const phoenix = status.phoenix
+    if (phoenix) {
+        rows.push({
+            label: t.phoenixReady,
+            subLabel: t.phoenixRules(
+                phoenix.taken ?? phoenix.rules,
+                phoenix.leftOut,
+            ),
+        })
+        if (phoenix.leftOut) rows.push({ label: t.phoenixLeftOut })
+        if (phoenix.messages) rows.push({ label: t.phoenixMessages })
+        if (phoenix.failed) rows.push({ label: t.phoenixFailed, danger: true })
+
+        return <StatusGroup rows={rows} />
+    }
 
     rows.push({
         label: describeHook(status.hook, status.hookUsed),
@@ -388,6 +408,14 @@ function StatusRows({
             danger: true,
         })
 
+    return <StatusGroup rows={rows} />
+}
+
+function StatusGroup({
+    rows,
+}: {
+    rows: { label: string; subLabel?: string; danger?: boolean }[]
+}) {
     return (
         <TableRowGroup title={t.status}>
             {rows.map(row => (

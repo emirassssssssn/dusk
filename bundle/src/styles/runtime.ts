@@ -16,11 +16,13 @@ import {
     isFabricHookUsed,
     setFabricInterceptor,
 } from './fabric'
+import { getPhoenixStylesStatus, showPhoenixStyles } from './phoenix'
 import { getActiveRules, stylesStore } from './store'
 import type { DiscordModules } from '@duskcord/discord/types'
 import type { ColorTools, MessageRow, RowInput } from './chat'
 import type { EngineHost, EngineStatus, Payload } from './engine'
 import type { FabricHookState } from './fabric'
+import type { PhoenixStylesStatus } from './phoenix'
 import type { CompiledRule } from './sheet/compile'
 import type { Compound } from './sheet/parse'
 
@@ -133,6 +135,8 @@ export interface StylesStatus {
     /** Message rows with the style of message rules */
     chatStyled: number
     chatErrors: number
+    /** The rules for Discord's Phoenix client, where the app shows them. Nothing in the other client. */
+    phoenix?: PhoenixStylesStatus
 }
 
 export function getStylesStatus(): StylesStatus {
@@ -145,6 +149,7 @@ export function getStylesStatus(): StylesStatus {
         chatPatched: isChatPatched,
         chatStyled,
         chatErrors,
+        phoenix: getPhoenixStylesStatus(),
     }
 }
 
@@ -232,6 +237,8 @@ export function startStyleEngine() {
 
         messageRules = message
         current.setRules(rules.filter(rule => rule.kind === 'view'))
+        // Phoenix draws its screens without React, so the app shows the rules there
+        showPhoenixStyles(rules, host)
         if (key !== messageKey) {
             messageKey = key
             // Rows drawn before keep the old colors until the chat draws them again
@@ -253,7 +260,9 @@ export function startStyleEngine() {
     })
 
     const refreshThemed = () => {
-        if (rules.some(hasThemeColor)) current.refresh()
+        if (!rules.some(hasThemeColor)) return
+        current.refresh()
+        showPhoenixStyles(rules, host)
     }
     const refreshPersonal = () => {
         if (rules.some(rule => rule.selector.compounds.some(hasMe)))

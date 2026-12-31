@@ -88,6 +88,17 @@ const tr: Translation<typeof en> = {
     stopped:
         'Çok fazla hata olduğu için durdu. Kuralları düzelt ve uygulamayı yeniden başlat.',
     off: 'Stiller kapalı.',
+    phoenixReady: "Phoenix'in ekranlarına bağlı",
+    phoenixRules: (rules, leftOut) =>
+        leftOut
+            ? `Phoenix'in ekranlarındaki kural: ${rules}, dışarıda kalan: ${leftOut}`
+            : `Phoenix'in ekranlarındaki kural: ${rules}`,
+    phoenixLeftOut:
+        'Bir bileşenin ya da bir özelliğin adını kullanan kural dışarıda kalır. Phoenix\'te bir kural görünümü türüne göre, örneğin View, Text ya da Image, ve adına göre seçer, örneğin [accessibilityId="composer.gift"].',
+    phoenixMessages: "Mesaj kuralları Phoenix'te çalışmaz.",
+    phoenixFailed: 'Uygulama kuralları almadı.',
+    howToPhoenix:
+        'Phoenix\'te bir kural görünümü türüne göre, örneğin View, Text ya da Image, ve adına göre seçer: [accessibilityId="composer.gift"] { display: none }. Phoenix günlük dosyası ekranlarındaki görünümlerin adlarını listeler.',
 
     unkept: 'Stiller kaydedilmedi',
     keep: 'Kaydet',

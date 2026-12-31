@@ -7,6 +7,7 @@
  */
 
 import { hostNow } from '../host'
+import { foreignProps } from '../native/foreign'
 import { installBridge } from './bridge'
 import { installConsole } from './console'
 import { installLocale } from './locale'
@@ -51,3 +52,9 @@ target.HermesInternal = {
 
 /** Tells the bundle that it runs in Discord's Phoenix client. */
 target.__DUSKCORD_PHOENIX__ = true
+
+/**
+ * What a style makes of a view that Phoenix draws itself. The bundle asks this for the rules of the style sheets,
+ * which the app then sets on Phoenix's own views, see `bundle/src/styles/phoenix.ts`.
+ */
+target.__DUSKCORD_PHOENIX_STYLE__ = foreignProps

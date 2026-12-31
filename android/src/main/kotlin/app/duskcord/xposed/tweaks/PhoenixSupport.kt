@@ -37,6 +37,7 @@ import app.duskcord.xposed.phoenix.settings.PageTexts
 import app.duskcord.xposed.phoenix.settings.PagesGuard
 import app.duskcord.xposed.phoenix.settings.pageTexts
 import app.duskcord.xposed.phoenix.settings.processCrashed
+import app.duskcord.xposed.phoenix.style.StyleGuard
 import app.duskcord.xposed.phoenix.theme.PaintGuard
 import app.duskcord.xposed.phoenix.theme.PhoenixColors
 import app.duskcord.xposed.phoenix.theme.PhoenixColorsFile
@@ -147,11 +148,13 @@ val phoenixSupport by tweak {
  * Opens Phoenix's log file, reads Phoenix's prop table away from the main thread, then lets the bridge show Duskcord's
  * theme on Phoenix's screens, add Duskcord's pages and start the JS engine that draws them. Leaves the pages out after
  * Phoenix closed by a crash with them, see [PagesGuard], the engine after a crash with it, see [EngineGuard], and
- * the theme after a crash while themes were new, see [PaintGuard].
+ * the theme after a crash while themes were new, see [PaintGuard]. Style sheets change Phoenix's screens only with
+ * the JS engine, as its scripts read the sheets, see [StyleGuard] for a crash with them.
  */
 private fun Tweak.startPages(bridge: PhoenixBridge?, context: Context, plog: PhoenixLogger) {
     val app = context.applicationContext ?: context
     Thread({
+        var styles = false
         try {
             val files = File(appInfo.dataDir, DuskcordConstants.FILES_DIR)
             val logs = LogFiles(File(files, "logs"), Process.myPid())
@@ -214,11 +217,15 @@ private fun Tweak.startPages(bridge: PhoenixBridge?, context: Context, plog: Pho
             val drawnBy = if (engine == null) "Duskcord draws them itself" else "its JS engine draws them"
             plog.i("Duskcord's pages are ready for Phoenix's settings, with ${table.size} props, and $drawnBy")
             if (engine != null) {
+                styles = startStyles(bridge, app, files, crashes, table, plog)
                 engine.start()
                 jsSession = engine.session
             }
         } catch (e: Throwable) {
             plog.e("Failed to prepare Duskcord's pages for Phoenix", e)
+        } finally {
+            // No scripts hand over rules then, so the batches needn't be read for them
+            if (!styles) bridge?.styles?.stop()
         }
     }, "Duskcord Phoenix").apply { isDaemon = true }.start()
 }
@@ -281,6 +288,27 @@ private fun Tweak.startThemes(
         else -> "Discord's own colors"
     }
     plog.i("Phoenix's screens start with $what")
+}
+
+/**
+ * Lets the style sheets change the screens that Phoenix draws itself, with the rules that Duskcord's scripts hand
+ * over, see `duskcord.phoenix.styles.set`. Tells the user when a crash turned a set of rules off.
+ */
+private fun startStyles(
+    bridge: PhoenixBridge,
+    context: Context,
+    files: File,
+    crashes: CrashStore,
+    table: PropTable,
+    plog: PhoenixLogger,
+): Boolean {
+    val guard = StyleGuard(File(files, "phoenix"), Process.myPid()) { pid -> processCrashed(context, pid, crashes) }
+    if (guard.start()) {
+        plog.w("Phoenix closed by a crash while style rules were new on its screens, so those rules stay off them now")
+        tell(context, files) { it.styleRulesOff }
+    }
+    bridge.styles.start(table, guard)
+    return true
 }
 
 /**

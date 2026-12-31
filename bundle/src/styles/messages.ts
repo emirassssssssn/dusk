@@ -93,6 +93,17 @@ export const en = {
     stopped:
         'Stopped after too many errors. Fix the rules and start the app again.',
     off: 'Styles are off.',
+    phoenixReady: "Connected to Phoenix's screens",
+    phoenixRules: (rules: number, leftOut: number) =>
+        leftOut
+            ? `Rules on Phoenix's screens: ${rules}, left out: ${leftOut}`
+            : `Rules on Phoenix's screens: ${rules}`,
+    phoenixLeftOut:
+        'A rule is left out when it names a component or a prop. In Phoenix a rule picks a view by its kind, such as View, Text or Image, and by its name, such as [accessibilityId="composer.gift"].',
+    phoenixMessages: "Message rules don't work in Phoenix.",
+    phoenixFailed: "The app didn't take the rules.",
+    howToPhoenix:
+        'In Phoenix, a rule picks a view by its kind, such as View, Text or Image, and by its name: [accessibilityId="composer.gift"] { display: none }. The Phoenix log file lists the names of the views on your screens.',
 
     // Bar and question at the top
     unkept: 'Styles not kept',

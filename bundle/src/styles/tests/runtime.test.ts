@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { foreignProps } from '../../../phoenix/native/foreign'
 import type { MessageRow, RowInput } from '../chat'
 
 const files = new Map<string, string>()
@@ -8,8 +9,16 @@ const fabric = {
     state: 'waiting' as string,
     interceptor: undefined as unknown,
 }
+const nativeCalls: { name: string; args: unknown[] }[] = []
+const world = globalThis as Record<string, unknown>
 
 vi.mock('~/inspector/fiber', () => import('../../inspector/fiber'))
+vi.mock('@duskcord/modules/native', () => ({
+    callNativeMethod: async (name: string, args: unknown[]) => {
+        nativeCalls.push({ name, args })
+        return 1
+    },
+}))
 vi.mock('@duskcord/modules/native/fs', () => ({
     getConstants: () => ({ files: '/files' }),
     existsSync: (path: string) => files.has(path),
@@ -122,6 +131,8 @@ beforeEach(() => {
     chatModules.length = 0
     fabric.state = 'waiting'
     fabric.interceptor = undefined
+    nativeCalls.length = 0
+    world.__DUSKCORD_PHOENIX_STYLE__ = undefined
     vi.useFakeTimers()
 })
 
@@ -351,5 +362,53 @@ describe('refreshing rules for parts', () => {
         // Nothing that matters changed
         store.stylesStore.setState({ revertAt: 5 })
         expect(refresh).toHaveBeenCalledOnce()
+    })
+})
+
+describe("rules for Discord's Phoenix client", () => {
+    const sent = () =>
+        (nativeCalls.at(-1)!.args[0] as { rules: { box: object }[] }).rules
+
+    test('stay in the bundle in the other client', async () => {
+        const { runtime, store } = await start(
+            '[testID="composer.gift"] { display: none }',
+        )
+        store.setStyles({ sheet: 'View { margin: 8 }' })
+
+        expect(nativeCalls).toEqual([])
+        expect(runtime.getStylesStatus().phoenix).toBeUndefined()
+    })
+
+    test('go to the app, with every change of the sheet and of the theme', async () => {
+        world.__DUSKCORD_PHOENIX_STYLE__ = foreignProps
+        const { runtime, store, themeStore, findStores } = await start(
+            '[testID="composer.gift"] { background: theme(TEXT_BRAND) } Avatar { margin: 4 }',
+        )
+
+        expect(nativeCalls.map(call => call.name)).toEqual([
+            'duskcord.phoenix.styles.set',
+        ])
+        expect(sent().map(rule => rule.box)).toEqual([
+            { background: 0xff00ff00 },
+        ])
+        expect(runtime.getStylesStatus().phoenix).toMatchObject({
+            rules: 1,
+            leftOut: 1,
+        })
+
+        // The same theme gives the same rules, which the app already has
+        findStores()
+        expect(nativeCalls).toHaveLength(1)
+
+        themeStore.theme = 'light'
+        themeStore.emitChange()
+        expect(nativeCalls).toHaveLength(2)
+        expect(sent().map(rule => rule.box)).toEqual([
+            { background: 0xff0000ff },
+        ])
+
+        store.setStyles({ enabled: false })
+        expect(nativeCalls).toHaveLength(3)
+        expect(sent()).toEqual([])
     })
 })

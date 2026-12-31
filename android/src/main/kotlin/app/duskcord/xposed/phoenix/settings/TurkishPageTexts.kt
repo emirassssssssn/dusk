@@ -554,6 +554,9 @@ internal object TurkishPageTexts : PageTexts {
     override val themesOff =
         "Duskcord ekranlarda bir tema gösterirken Phoenix kapandı. Temalar, Duskcord'un bir sonraki güncellemesine " +
             "kadar Phoenix'in ekranlarında gösterilmeyecek."
+    override val styleRulesOff =
+        "Yeni stiller ekrandayken Phoenix kapandı, bu yüzden Duskcord o stilleri Phoenix'in ekranlarında kapattı. " +
+            "Yeniden denemek için stil sayfanı değiştir ya da stilleri ekleyen eklentiyi kapat."
     override val engineOff =
         "Duskcord eklentileri çalıştırırken Phoenix kapandı, bu yüzden eklentiler Phoenix'te şimdi kapalı. " +
             "Ayarlar > Duskcord bölümünden yeniden açabilirsin."

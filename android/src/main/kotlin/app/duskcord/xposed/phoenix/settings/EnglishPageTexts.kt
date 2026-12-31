@@ -541,6 +541,9 @@ internal object EnglishPageTexts : PageTexts {
     override val themesOff =
         "Phoenix closed while Duskcord showed a theme on its screens. Themes stay off there until the next Duskcord " +
             "update."
+    override val styleRulesOff =
+        "Phoenix closed while new styles were on its screens, so Duskcord turned those styles off there. Change " +
+            "your style sheet, or turn off the plugin that adds them, to try again."
     override val engineOff =
         "Phoenix closed while Duskcord ran its plugins, so plugins are off in Phoenix now. You can turn them on again " +
             "in Settings > Duskcord."

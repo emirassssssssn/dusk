@@ -416,6 +416,9 @@ internal interface PageTexts : CrashTexts {
     /** Shown once when Phoenix starts after a crash turned themes off on Phoenix's own screens. */
     val themesOff: String
 
+    /** Shown once when Phoenix starts after a crash turned a set of style rules off on Phoenix's own screens. */
+    val styleRulesOff: String
+
     /** Shown once when Phoenix starts after a crash turned Duskcord's JS engine off. */
     val engineOff: String
 

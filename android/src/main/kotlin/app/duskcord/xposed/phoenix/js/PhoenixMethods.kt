@@ -21,6 +21,7 @@ import android.widget.Toast
 import app.duskcord.bridge.DuskcordBridge
 import app.duskcord.xposed.phoenix.PhoenixBridge
 import app.duskcord.xposed.phoenix.PhoenixLogger
+import app.duskcord.xposed.phoenix.style.StyleRules
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
@@ -73,6 +74,9 @@ internal class PhoenixMethods(
             clipboard()?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
         }
         method("share") { args -> share(args.text(0), args.text(1)) }
+        // The rules of the style sheets for Phoenix's own views, see `bundle/src/styles/phoenix.ts`
+        // Answers how many rules it took.
+        method("styles.set") { args -> StyleRules.read(args.getOrNull(0)).also(bridge::showStyles).rules.size }
         method("vibrate") { args -> vibrate((args.getOrNull(0) as? Number)?.toLong() ?: DEFAULT_VIBRATION_MS) }
         method("hideKeyboard") { hideKeyboard() }
         method("network") { network() }
