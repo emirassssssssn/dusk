@@ -39,15 +39,19 @@ export const Setting = {
     LoaderVersion: 'LoaderVersion',
 } as const
 
+/**
+ * The names that Discord's settings know the pages by. Discord has pages of its own in the same list, such as
+ * `Language`, and a name that two pages share opens Discord's page. So every name starts with Duskcord.
+ */
 export const RouteNames = {
     [Setting.Duskcord]: 'Duskcord',
-    [Setting.DuskcordThemes]: 'Themes',
-    [Setting.DuskcordThemeStore]: 'Theme store',
-    [Setting.DuskcordThemeSettings]: 'Theme settings',
+    [Setting.DuskcordThemes]: 'Duskcord Themes',
+    [Setting.DuskcordThemeStore]: 'Duskcord Theme store',
+    [Setting.DuskcordThemeSettings]: 'Duskcord Theme settings',
     [Setting.DuskcordStyles]: 'Duskcord Styles',
-    [Setting.DuskcordNetwork]: 'Network',
-    [Setting.DuskcordCrashLog]: 'Crash log',
-    [Setting.DuskcordLanguage]: 'Language',
+    [Setting.DuskcordNetwork]: 'Duskcord Network',
+    [Setting.DuskcordCrashLog]: 'Duskcord Crash log',
+    [Setting.DuskcordLanguage]: 'Duskcord Language',
     [Setting.DuskcordUpdates]: 'Duskcord Updates',
     [Setting.DuskcordConsole]: 'Duskcord Console',
     [Setting.DuskcordLogFiles]: 'Duskcord Log files',

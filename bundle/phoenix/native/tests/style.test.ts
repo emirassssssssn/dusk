@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { leafProps, touching, viewProps, wraps } from '../style'
+import { gradientOf, leafProps, touching, viewProps, wraps } from '../style'
 
 describe('rows that wrap', () => {
     it('knows a row that puts its children on a next row', () => {
@@ -123,5 +123,94 @@ describe('sizes', () => {
         expect('width' in viewProps({ width: 'auto' }, 'column')).toBe(false)
         expect('width' in viewProps({ width: '50' }, 'column')).toBe(false)
         expect('width' in viewProps({ width: '-5%' }, 'column')).toBe(false)
+    })
+})
+
+describe('backgrounds that run from one color into another', () => {
+    const Red = 0xffff0000
+    const Blue = 0xff0000ff
+
+    it('runs from left to right where CSS points sideways', () => {
+        expect(gradientOf('linear-gradient(90deg, #f00, #00f)')).toEqual({
+            colors: [Red, Blue],
+            vertical: false,
+        })
+        expect(gradientOf('linear-gradient(to right, #f00, #00f)')).toEqual({
+            colors: [Red, Blue],
+            vertical: false,
+        })
+        // A run that points to a corner counts as sideways
+        expect(gradientOf('linear-gradient(45deg, #f00, #00f)')?.vertical).toBe(
+            false,
+        )
+    })
+
+    it('runs from top to bottom where CSS points down or says nothing', () => {
+        expect(gradientOf('linear-gradient(#f00, #00f)')).toEqual({
+            colors: [Red, Blue],
+            vertical: true,
+        })
+        expect(gradientOf('linear-gradient(0.5turn, #f00, #00f)')).toEqual({
+            colors: [Red, Blue],
+            vertical: true,
+        })
+    })
+
+    it('turns the colors around for a run that points up or to the left', () => {
+        expect(gradientOf('linear-gradient(to top, #f00, #00f)')).toEqual({
+            colors: [Blue, Red],
+            vertical: true,
+        })
+        expect(gradientOf('linear-gradient(270deg, #f00, #00f)')).toEqual({
+            colors: [Blue, Red],
+            vertical: false,
+        })
+    })
+
+    it('reads colors with commas and stops with a place', () => {
+        expect(
+            gradientOf(
+                'linear-gradient(90deg, rgba(255, 0, 0, 1) 0%, #00f 60%, rgb(255,0,0) 100%)',
+            )?.colors,
+        ).toEqual([Red, Blue, Red])
+    })
+
+    it('keeps the two ends of runs that lie on top of each other', () => {
+        // The card at the top of the Duskcord page
+        const run = gradientOf(
+            'linear-gradient(166deg, rgba(201, 191, 230, 0.33), rgba(201, 191, 230, 0)), ' +
+                'linear-gradient(45deg, rgba(243, 195, 172, 0), rgba(243, 195, 172, 0.5))',
+        )
+
+        expect(run).toEqual({
+            colors: [0x54c9bfe6, 0x80f3c3ac],
+            vertical: false,
+        })
+    })
+
+    it('gives a view its run, and the axis only where it is not sideways', () => {
+        const sideways = viewProps(
+            {
+                experimental_backgroundImage:
+                    'linear-gradient(90deg, #f00, #00f)',
+            },
+            'column',
+        )
+        expect(sideways.backgroundGradient).toEqual([Red, Blue])
+        expect('backgroundGradientAxis' in sideways).toBe(false)
+
+        const down = viewProps(
+            { backgroundImage: 'linear-gradient(#f00, #00f)' },
+            'column',
+        )
+        expect(down.backgroundGradient).toEqual([Red, Blue])
+        expect(down.backgroundGradientAxis).toBe('vertical')
+    })
+
+    it('leaves out what is no such background', () => {
+        expect(gradientOf(undefined)).toBeUndefined()
+        expect(gradientOf('url(a.png)')).toBeUndefined()
+        expect(gradientOf('linear-gradient(90deg, #f00)')).toBeUndefined()
+        expect('backgroundGradient' in viewProps({}, 'column')).toBe(false)
     })
 })

@@ -56,7 +56,7 @@ internal interface PageHost {
     val versions: Versions
     val links: Links
 
-    /** `file://` addresses of Duskcord's icon and logo, or null if they couldn't be saved where Phoenix finds them. */
+    /** Duskcord's icon and logo as addresses that carry the picture, or null if the module lacks them. */
     val icon: String?
     val logo: String?
 

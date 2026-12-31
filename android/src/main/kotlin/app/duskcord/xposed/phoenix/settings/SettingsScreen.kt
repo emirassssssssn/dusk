@@ -78,7 +78,7 @@ internal class SettingsScreen(
 ) {
     /** A screen that comes after this one for the same JS shares its views, so they share the lock. */
     private val lock: Any = jsViews
-    private val jsProps = JsProps(table) { uri -> js?.image(uri) }
+    private val jsProps = JsProps(table)
 
     /**
      * The surfaces of JS whose views Phoenix has, each with the id that Phoenix knows every view by. A view gets a new

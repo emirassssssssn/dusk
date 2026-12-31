@@ -60,6 +60,7 @@ export function screenOf(name: string): React.ComponentType<any> | undefined {
 export function RouteTitle(props: {
     name: string
     report?: (title: string) => void
+    render: (title: React.ReactNode) => React.ReactNode
 }) {
     const config = RendererConfig.SETTING_RENDERER_CONFIG
     for (const id in config) {
@@ -69,16 +70,18 @@ export function RouteTitle(props: {
                 <ItemTitle
                     item={item}
                     key={identity(item)}
+                    render={props.render}
                     report={props.report}
                 />
             )
     }
-    return props.name
+    return props.render(props.name)
 }
 
 function ItemTitle(props: {
     item: SettingsItem
     report?: (title: string) => void
+    render: (title: React.ReactNode) => React.ReactNode
 }) {
     const title = props.item.useTitle()
     const { report } = props
@@ -88,7 +91,7 @@ function ItemTitle(props: {
         if (typeof title === 'string') report?.(title)
     }, [title, report])
 
-    return title
+    return props.render(title)
 }
 
 // A row calls the hooks of its item. Another item under the same name has other hooks, so it gets a row of its own.
@@ -171,7 +174,7 @@ function Section(props: { section: SettingsSection; items: SettingsItem[] }) {
         typeof content === 'string' || typeof content === 'number' ? (
             <Text
                 accessibilityRole={role}
-                color={semanticColor('TEXT_MUTED')}
+                color={semanticColor('TEXT_SUBTLE')}
                 style={style}
                 variant={variant}
             >

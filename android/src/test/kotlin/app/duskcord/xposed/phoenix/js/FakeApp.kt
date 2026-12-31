@@ -176,8 +176,6 @@ internal class FakeApp(
         bases += name
     }
 
-    override fun image(dataUri: String): String? = "file:///pictures/${dataUri.hashCode()}"
-
     // endregion
 
     // region The views of JS

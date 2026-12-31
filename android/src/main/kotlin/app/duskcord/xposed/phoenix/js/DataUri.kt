@@ -4,20 +4,13 @@ import kotlin.io.encoding.Base64
 
 /**
  * A `data:` address, which carries its content in itself, such as a picture that a plugin ships in its script.
- * Phoenix's image views only read files and links, so Duskcord saves the content to a file.
+ *
+ * Phoenix's image views read such an address by themselves, but only in one form: everything after the comma is
+ * base64. They don't read the address of a file. So Duskcord writes each picture in that form, see [forPhoenix].
  */
 internal class DataUri(val mime: String, val bytes: ByteArray) {
-    /** The ending of a file for the content, by its type. Empty for a type that isn't a picture Duskcord knows. */
-    val extension: String
-        get() = when (mime) {
-            "image/png" -> ".png"
-            "image/jpeg", "image/jpg" -> ".jpg"
-            "image/webp" -> ".webp"
-            "image/gif" -> ".gif"
-            "image/bmp" -> ".bmp"
-            "image/svg+xml" -> ".svg"
-            else -> ""
-        }
+    /** The address in the one form that Phoenix reads, with the content as base64 after the comma. */
+    fun forPhoenix(): String = "data:$mime;base64,${Base64.Default.encode(bytes)}"
 
     companion object {
         /** Tolerant, as scripts write these addresses by hand: line breaks and a missing `=` at the end are fine. */

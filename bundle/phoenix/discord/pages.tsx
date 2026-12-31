@@ -13,7 +13,7 @@ import {
     subscribePages,
 } from './navigation'
 import { OverlayOutlet } from './overlays'
-import { semanticColor } from './tokens'
+import { PageSurface, semanticColor } from './tokens'
 import type React from 'react'
 import type { Root } from '../render/reconciler'
 import type { PageEntry } from './navigation'
@@ -100,11 +100,15 @@ class Boundary extends Component<
     }
 }
 
-/** Finds the title a settings row has, for a page that sets none itself. The settings modules answer this. */
+/**
+ * Finds the title a settings row has, for a page that sets none itself, and draws it with `render`. The settings
+ * modules answer this. The title goes through `render`, as a bare text below a view has no look of its own.
+ */
 let TitleOf: React.ComponentType<{
     name: string
     report?: (title: string) => void
-}> = ({ name }) => name
+    render: (title: React.ReactNode) => React.ReactNode
+}> = ({ name, render }) => render(name)
 
 export function setDefaultTitle(component: typeof TitleOf) {
     TitleOf = component
@@ -114,13 +118,13 @@ function BarTitle(props: { text: React.ReactNode }) {
     return (
         <Text
             accessibilityRole="header"
-            color="text-default"
+            color="text-strong"
             lineClamp={1}
             maxFontSizeMultiplier={2}
             style={{
-                fontSize: 18,
-                lineHeight: 22,
-                fontWeight: '600',
+                fontSize: 20,
+                lineHeight: 24,
+                fontWeight: '700',
                 paddingHorizontal: 8,
             }}
         >
@@ -142,14 +146,13 @@ function PageBar(props: { page: PageEntry; onTitle: (title: string) => void }) {
                 children: options.title ?? page.name,
                 tintColor: String(semanticColor('TEXT_DEFAULT')),
             })
+        ) : options.headerTitle != null || options.title != null ? (
+            <BarTitle text={options.headerTitle ?? options.title} />
         ) : (
-            <BarTitle
-                text={
-                    options.headerTitle ??
-                    options.title ?? (
-                        <TitleOf name={page.name} report={props.onTitle} />
-                    )
-                }
+            <TitleOf
+                name={page.name}
+                render={text => <BarTitle text={text} />}
+                report={props.onTitle}
             />
         )
 
@@ -164,7 +167,7 @@ function PageBar(props: { page: PageEntry; onTitle: (title: string) => void }) {
             height={height}
             gap={6}
             align="center"
-            background={semanticColor('BACKGROUND_BASE_LOWER').resolve()}
+            background={semanticColor(PageSurface).resolve()}
             stackHeader
             shadow={{
                 color: 0xff000000,
@@ -294,9 +297,7 @@ function PageFrame(props: { entry: PageEntry }) {
                     width="fill"
                     height="fill"
                     align="start"
-                    background={semanticColor(
-                        'BACKGROUND_BASE_LOWER',
-                    ).resolve()}
+                    background={semanticColor(PageSurface).resolve()}
                 >
                     {shown && (
                         <view width="fill" height={height} align="stretch" />

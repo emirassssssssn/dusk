@@ -102,6 +102,7 @@ The bundle draws the section and every page behind it, so they are the pages of 
 - A modal, such as the setup guide, is one more page, with Phoenix's arrow back.
 - A row that spreads its parts apart and wraps, such as the themes of the setup guide, has no space between the parts of one row.
 - The rows about React Native and Hermes say that Phoenix has neither.
+- A background that runs from one color into another goes from left to right or from top to bottom, as Phoenix knows no other direction. Of several runs on top of each other, the first color of the first and the last color of the last remain.
 
 Phoenix has views of its own for some parts, and the pages use them: a slider is Phoenix's slider, and a row whose parts don't fit goes on in a next row. A width in percent is a share of the view around it, and a part that is off takes no touches.
 
@@ -159,7 +160,7 @@ The views that scripts draw go the same way (`JsViews.kt`, `JsProps.kt` and `Set
 - The loader keeps what the scripts drew. So the section comes back whenever Phoenix's settings open, and a page of a script goes onto the navigator like a page of the loader.
 - Only an event on a view that a script drew goes to the scripts, and only if the view listens for it. Nothing of Phoenix's own screens goes to them: no event, no view and no text.
 - When the user goes back from a page, the scripts are asked first. An open sheet closes and the page stays. Otherwise the page closes.
-- A picture that a script carries inside its address goes to a file in the app's cache, as Phoenix reads pictures from files. Duskcord deletes these files after 30 days.
+- A picture that a script carries inside its address goes on in the one form that Phoenix reads, with its content as base64 after the comma. Phoenix doesn't read the address of a file. A picture of more than about 3 MB is left out.
 
 A batch that Duskcord can't read passes as it came. After 3 failures, Duskcord leaves Phoenix's settings alone until the next start. The log names views only by their kinds, ids and accessibility ids, and never holds the texts of a batch.
 
@@ -219,6 +220,7 @@ For the file, the lines wait in memory from the start of the process, until Phoe
 - When the first batch of the core came.
 - The accessibility ids that start with `settings.` in a batch, at most 30 per batch. Runs of 4 digits or more become `#`.
 - The kinds and ids of the views above the logout row, the settings list and its navigator.
+- The accessibility ids of the views on Phoenix's own screens, each once, at most 600 of them (`ScreenSurvey.kt`). Only ids of small letters, digits, dots, dashes and underscores count, and runs of 4 digits or more become `#`. An id is the only thing that Duskcord can find a view of Phoenix by, and which ids the screens have is only known on a phone.
 - When Duskcord's section goes into the list, the presses on Duskcord's views and why a page can't open.
 - The errors on batches, with the place where reading stopped.
 - How long the engine's scripts took to load, and how much memory the engine uses once it runs.

@@ -6,10 +6,8 @@ import android.os.SystemClock
 import app.duskcord.Logger
 import app.duskcord.xposed.phoenix.PhoenixBridge
 import app.duskcord.xposed.phoenix.PhoenixLogger
-import app.duskcord.xposed.phoenix.ui.fileUri
 import app.duskcord.xposed.tweaks.bridge.DuskcordBridgeRegistry
 import java.io.File
-import java.security.MessageDigest
 import java.util.concurrent.CountDownLatch
 
 /** Duskcord's bridge methods, as every tweak registered them. */
@@ -100,7 +98,6 @@ internal class PhoenixEngine(
     private val bundle: ByteArray,
     private val guard: EngineGuard,
     private val theme: ThemeMemory,
-    private val pictures: File,
     private val stopped: (reason: String) -> Unit,
 ) : EngineOwner, EngineRunner {
     @Volatile
@@ -111,9 +108,6 @@ internal class PhoenixEngine(
     @Volatile
     private var wakeWork: (() -> Unit)? = null
     private val wakeUp = Runnable { wakeWork?.let(::guarded) }
-
-    /** Pictures that were saved in this run, by the name of their file. */
-    private val saved = HashSet<String>()
 
     val session = EngineSession(
         runner = this,
@@ -213,45 +207,7 @@ internal class PhoenixEngine(
 
     override fun base(name: String) = theme.setBase(name)
 
-    /**
-     * Saves the picture that [dataUri] carries where Phoenix can read it. The name of the file comes from what the
-     * address holds, so the same picture is saved once.
-     */
-    override fun image(dataUri: String): String? = try {
-        if (dataUri.length > MAX_PICTURE_CHARS) throw IllegalArgumentException("The picture is too large")
-        val picture = DataUri.parse(dataUri)?.takeIf { it.bytes.isNotEmpty() }
-            ?: throw IllegalArgumentException("The address holds no picture")
-        val name = hash(dataUri) + picture.extension
-        val file = File(pictures, name)
-        synchronized(saved) {
-            if (saved.add(name)) {
-                if (!file.isFile || file.length() != picture.bytes.size.toLong()) {
-                    pictures.mkdirs()
-                    file.writeBytes(picture.bytes)
-                } else {
-                    // So the cleanup at a later start keeps the pictures that are in use
-                    file.setLastModified(System.currentTimeMillis())
-                }
-            }
-        }
-        fileUri(file.absolutePath)
-    } catch (e: Exception) {
-        log.w("A picture that Duskcord's JS drew couldn't be saved: ${e.message}")
-        null
-    }
-
     // endregion
-
-    /** Removes pictures that no start used for [PICTURE_DAYS] days. Runs away from the engine's thread. */
-    fun cleanPictures() {
-        val before = System.currentTimeMillis() - PICTURE_DAYS * 24 * 60 * 60 * 1000
-        runCatching { pictures.listFiles()?.forEach { if (it.isFile && it.lastModified() < before) it.delete() } }
-    }
-
-    private fun hash(text: String): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
-        return digest.take(HASH_BYTES).joinToString("") { "%02x".format(it) }
-    }
 
     private companion object {
         const val THREAD_NAME = "Duskcord JS"
@@ -262,10 +218,5 @@ internal class PhoenixEngine(
 
         /** A script's error with its stack. More than this is no help in the log file. */
         const val MAX_TROUBLE = 4000
-
-        /** About 12 MB of picture. */
-        const val MAX_PICTURE_CHARS = 16 * 1024 * 1024
-        const val PICTURE_DAYS = 30L
-        const val HASH_BYTES = 16
     }
 }

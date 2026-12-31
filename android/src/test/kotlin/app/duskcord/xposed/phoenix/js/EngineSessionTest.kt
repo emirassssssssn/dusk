@@ -76,8 +76,6 @@ class EngineSessionTest {
             themes += light
         }
 
-        override fun image(dataUri: String): String? = "file:///picture"
-
         override fun batch(batch: JsBatch) {
             batches += batch
         }

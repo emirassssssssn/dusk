@@ -188,6 +188,39 @@ class EnginePagesTest {
     }
 
     @Test
+    fun `the Duskcord page looks as in the other client`() = FakeApp.onEngineThread {
+        val world = World()
+        world.startInSettings()
+        world.pressInSection("Duskcord")
+        val phoenix = world.phoenix
+        val views = phoenix.tree(world.top)
+        fun prop(view: FakeView, name: String) = view.props[phoenix.key(name)]
+
+        // The title in the bar is a text with a look of its own, as large and as bold as the titles of Discord's bars
+        val titles = views.filter { phoenix.text(it) == "Duskcord" && prop(it, "fontWeight") == WireValue.I32(700) }
+        assertEquals(1, titles.size)
+        assertEquals(WireValue.F64(20.0), prop(titles[0], "fontSize"))
+        assertNotNull(prop(titles[0], "color"))
+        assertTrue(views.none { it.kind == "text" && prop(it, "fontSize") == null }, "no text is left without a look")
+
+        // The bar and the page below it share the color of Discord's settings
+        val bar = views.first { prop(it, "stackHeader") == WireValue.Bool(true) }
+        val surface = assertNotNull(prop(bar, "background"))
+        assertTrue(views.count { prop(it, "background") == surface } >= 2, "the page has the color of its bar")
+
+        // Duskcord's icon and logo go on inside their addresses, which Phoenix reads by itself. It reads no file.
+        val pictures = views.mapNotNull { phoenix.str(it, "uri") }
+        assertTrue(pictures.count { it.startsWith("data:image/") && ";base64," in it } >= 2, pictures.map { it.take(24) }.toString())
+        assertTrue(pictures.none { it.startsWith("file:") }, pictures.map { it.take(24) }.toString())
+
+        // The card at the top runs from one color into another, from left to right
+        val run = views.firstNotNullOf { prop(it, "backgroundGradient") as? WireValue.Arr }
+        assertEquals(listOf<WireValue>(WireValue.I32(0x54C9BFE6), WireValue.I64(0x80F3C3ACL)), run.items)
+        assertTrue(views.none { prop(it, "backgroundGradientAxis") != null })
+        world.assertHealthy()
+    }
+
+    @Test
     fun `pages open on top of each other and close one by one`() = FakeApp.onEngineThread {
         val world = World()
         world.startInSettings()

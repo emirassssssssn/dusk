@@ -44,6 +44,9 @@ const Looks: Record<string, Look> = {
 }
 
 const Heights: Record<string, number> = { sm: 32, md: 40, lg: 48 }
+
+/** The corners of a button, as Discord rounds them in the other client. The small one is measured there. */
+const Corners: Record<string, number> = { sm: 8, md: 12, lg: 12 }
 const Paddings: Record<string, number> = { sm: 12, md: 16, lg: 20 }
 
 /** What a button of an alert needs to close the alert it is in. */
@@ -94,7 +97,7 @@ export function Button(props: AnyProps) {
                 {
                     height,
                     paddingHorizontal: Paddings[size as string] ?? 16,
-                    borderRadius: cornerRadius ?? height / 2,
+                    borderRadius: cornerRadius ?? Corners[size as string] ?? 12,
                     backgroundColor:
                         look.background && semanticColor(look.background),
                     borderWidth: look.border ? 1 : undefined,

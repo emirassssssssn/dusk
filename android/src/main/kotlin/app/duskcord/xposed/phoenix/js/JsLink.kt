@@ -33,10 +33,4 @@ internal interface JsLink {
      * The app can't show what JS drew, for [reason]. JS stops drawing, see [failed].
      */
     fun broke(reason: String)
-
-    /**
-     * The address of a file that holds the picture of [dataUri], an address that carries the picture itself. Null if the
-     * picture can't be saved.
-     */
-    fun image(dataUri: String): String?
 }

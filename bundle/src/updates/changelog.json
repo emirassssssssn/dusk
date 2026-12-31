@@ -2,6 +2,42 @@
   "format": 1,
   "releases": [
     {
+      "version": "1.17.10",
+      "date": "2027-01-01",
+      "changes": {
+        "en": {
+          "new": [
+            "Duskcord now writes the names that Phoenix gives the views of its own screens to Phoenix's log file, each name once and never a text that you wrote or see. Plugins and styles need these names to find a view of Phoenix. They still can't change Phoenix's own screens."
+          ],
+          "improved": [
+            "In Phoenix, Duskcord's pages now have the colors of Discord's own settings: the page, its bar and the cards of the rows.",
+            "In Phoenix, the title in the bar of a page is as large and as bold as in the other client, and the buttons have the same corners.",
+            "The card at the top of the Duskcord page shows its run of colors in Phoenix too."
+          ],
+          "fixed": [
+            "In Phoenix, Duskcord's icon and logo were missing: in the settings, on the Duskcord page and in the setup guide.",
+            "In Phoenix, the row and the button of the Discord server showed a tiny wordmark in place of Discord's logo.",
+            "In the other client, Duskcord's Language row opened Discord's own list of languages."
+          ]
+        },
+        "tr": {
+          "new": [
+            "Duskcord artık Phoenix'in kendi ekranlarındaki görünümlere verdiği adları Phoenix'in günlük dosyasına yazar: her adı bir kez, yazdığın ya da gördüğün hiçbir metni değil. Eklentiler ve stiller, Phoenix'in bir görünümünü bulmak için bu adlara ihtiyaç duyar. Phoenix'in kendi ekranlarını hâlâ değiştiremezler."
+          ],
+          "improved": [
+            "Phoenix'te Duskcord sayfaları artık Discord'un kendi ayarlarının renklerini taşır: sayfa, üst çubuğu ve satır kartları.",
+            "Phoenix'te bir sayfanın üst çubuğundaki başlık diğer istemcideki kadar büyük ve kalın, düğmelerin köşeleri de oradakiyle aynı.",
+            "Duskcord sayfasının en üstündeki kart, renk geçişini Phoenix'te de gösterir."
+          ],
+          "fixed": [
+            "Phoenix'te Duskcord'un simgesi ve logosu görünmüyordu: ayarlarda, Duskcord sayfasında ve kurulum rehberinde.",
+            "Phoenix'te Discord sunucusu satırı ve düğmesi, Discord'un logosu yerine küçük bir yazı gösteriyordu.",
+            "Diğer istemcide Duskcord'un Dil satırı, Discord'un kendi dil listesini açıyordu."
+          ]
+        }
+      }
+    },
+    {
       "version": "1.17.9",
       "date": "2026-12-31",
       "changes": {

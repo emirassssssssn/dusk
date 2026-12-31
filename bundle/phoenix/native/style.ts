@@ -112,6 +112,87 @@ function color(props: Props, name: string, value: unknown) {
     if (parsed !== undefined) props[name] = parsed
 }
 
+/** A background that runs from one color into another, as Phoenix draws it. */
+export interface Gradient {
+    colors: number[]
+    /** From top to bottom. Otherwise from left to right. */
+    vertical: boolean
+}
+
+const GradientRun = /linear-gradient\(((?:[^()]|\([^()]*\))*)\)/g
+const GradientAngle = /^(-?[\d.]+)(deg|grad|rad|turn)$/
+const Turns: Record<string, number> = {
+    deg: 1,
+    grad: 0.9,
+    rad: 180 / Math.PI,
+    turn: 360,
+}
+
+/** Where a run of CSS points to, as steps to the right and down. Null if [text] is a color. */
+function gradientAim(text: string): [right: number, down: number] | null {
+    const angle = text.match(GradientAngle)
+    if (angle) {
+        // CSS counts from the top and clockwise: 90deg points to the right
+        const turn = (Number(angle[1]) * Turns[angle[2]!]! * Math.PI) / 180
+        return [Math.sin(turn), -Math.cos(turn)]
+    }
+    if (!text.startsWith('to ')) return null
+
+    const words = text.split(/\s+/)
+    return [
+        Number(words.includes('right')) - Number(words.includes('left')),
+        Number(words.includes('bottom')) - Number(words.includes('top')),
+    ]
+}
+
+/**
+ * Reads a background that CSS writes as `linear-gradient(45deg, red, blue)`.
+ *
+ * Phoenix draws one run per view, through a list of colors, from left to right or from top to bottom. So a run
+ * takes the nearer one of the two, with its colors turned around where it points the other way. Of several runs on
+ * top of each other, the first color of the first and the last color of the last remain, along the last one.
+ */
+export function gradientOf(value: unknown): Gradient | undefined {
+    if (typeof value !== 'string') return
+
+    const runs: Gradient[] = []
+    for (const [, inside] of value.matchAll(GradientRun)) {
+        const colors: number[] = []
+        // CSS points down where a run says nothing else
+        let aim: [number, number] = [0, 1]
+
+        // Commas also sit inside `rgba(...)`
+        for (const part of inside!.split(/,(?![^(]*\))/)) {
+            const stop = part.trim().toLowerCase()
+            const said = colors.length ? null : gradientAim(stop)
+            if (said) {
+                aim = said
+                continue
+            }
+
+            // A stop may say where it lies, `red 40%`. Phoenix spreads the colors evenly.
+            const parsed = parseColor(stop.replace(/\s+-?[\d.]+(%|px)$/, ''))
+            if (parsed !== undefined) colors.push(parsed)
+        }
+        if (colors.length < 2) continue
+
+        const [right, down] = aim
+        const vertical = Math.abs(down) > Math.abs(right) + 1e-9
+        if ((vertical ? down : right) < 0) colors.reverse()
+        runs.push({ colors, vertical })
+    }
+
+    const first = runs[0]
+    const last = runs[runs.length - 1]
+    if (!first || !last) return
+    if (first === last) return first
+
+    return {
+        colors: [first.colors[0]!, last.colors[last.colors.length - 1]!],
+        vertical: last.vertical,
+    }
+}
+
 /** What every kind of view takes: its size, its place in the parent, and how it looks. */
 function boxProps(style: StyleObject, parent: Direction, props: Props) {
     size(props, 'width', style.width)
@@ -184,6 +265,14 @@ function boxProps(style: StyleObject, parent: Direction, props: Props) {
 
     color(props, 'background', style.backgroundColor)
     color(props, 'borderColor', style.borderColor)
+
+    const run = gradientOf(
+        style.experimental_backgroundImage ?? style.backgroundImage,
+    )
+    if (run) {
+        props.backgroundGradient = run.colors
+        if (run.vertical) props.backgroundGradientAxis = 'vertical'
+    }
 
     const border = number(style.borderWidth)
     if (border !== undefined) props.borderWidth = border

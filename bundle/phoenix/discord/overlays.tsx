@@ -15,7 +15,7 @@ import { useLightTheme } from '../native/theme'
 import { AlertContext } from './design/buttons'
 import { TableRow, TableRowGroup } from './design/table'
 import { Text } from './design/text'
-import { semanticColor } from './tokens'
+import { PageSurface, semanticColor } from './tokens'
 
 /**
  * Sheets and alerts: what Discord shows above a screen.
@@ -213,7 +213,7 @@ export function OverlayOutlet() {
     return shown.map(overlay => (
         <sheet
             key={overlay.key}
-            background={semanticColor('BACKGROUND_BASE_LOWER').resolve()}
+            background={semanticColor(PageSurface).resolve()}
             radiusTopLeft={24}
             radiusTopRight={24}
             readerLock="stack"

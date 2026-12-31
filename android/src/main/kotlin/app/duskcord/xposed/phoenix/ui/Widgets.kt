@@ -263,14 +263,3 @@ internal fun Layouts.textBlock(text: String, color: Long = LayoutColors.TEXT): N
         },
     ),
 )
-
-/** A `file://` address of [path] for Phoenix's images, with the characters that an address can't hold encoded. */
-internal fun fileUri(path: String): String = buildString {
-    append("file://")
-    for (byte in path.toByteArray(Charsets.UTF_8)) {
-        val char = byte.toInt() and 0xFF
-        val plain = char in 'a'.code..'z'.code || char in 'A'.code..'Z'.code || char in '0'.code..'9'.code ||
-            char == '/'.code || char == '-'.code || char == '_'.code || char == '.'.code || char == '~'.code
-        if (plain) append(char.toChar()) else append('%').append("%02X".format(char))
-    }
-}

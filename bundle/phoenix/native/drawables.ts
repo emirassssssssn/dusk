@@ -26,6 +26,14 @@ let tables: Tables | undefined
 /** Folders of Discord's icons. An icon wins when two images share a file name. */
 const IconFolder = '_generated_images_'
 
+/**
+ * Images that the list can't tell apart, by their lowercase name. The list joins folders and file names with the
+ * same underscore, so `Discord`, the logo of the tab bar, ends like the longer file name of a wordmark.
+ */
+const Corrections: Record<string, string> = {
+    discord: 'rn_settings_discord_tab',
+}
+
 function read(): Tables {
     const byImage = new Map<string, string>()
     const drawables = new Set<string>()
@@ -79,11 +87,15 @@ export function findDrawable(name: string): Drawable | undefined {
     // is asked for by its plain name too, which is its main part.
     const key = name.toLowerCase()
     const plain = key.replace(/-/g, '')
-    const drawable = tables.drawables.has(key)
-        ? key
-        : (tables.byImage.get(key) ??
-          tables.byImage.get(plain) ??
-          tables.byImage.get(`${plain}primary`))
+    const corrected = Corrections[key]
+    const drawable =
+        corrected && tables.drawables.has(corrected)
+            ? corrected
+            : tables.drawables.has(key)
+              ? key
+              : (tables.byImage.get(key) ??
+                tables.byImage.get(plain) ??
+                tables.byImage.get(`${plain}primary`))
     if (!drawable) return
 
     const [width, height] = tables.sizes.get(drawable) ?? [24, 24]

@@ -41,8 +41,8 @@ import app.duskcord.xposed.intl.LanguageFile
 import app.duskcord.xposed.logs.LogFiles
 import app.duskcord.xposed.phoenix.Phoenix
 import app.duskcord.xposed.phoenix.PhoenixLog
+import app.duskcord.xposed.phoenix.js.DataUri
 import app.duskcord.xposed.phoenix.ui.LayoutColors
-import app.duskcord.xposed.phoenix.ui.fileUri
 import app.duskcord.xposed.tweaks.SCREEN_LOG_ENTRIES
 import app.duskcord.xposed.tweaks.STORAGE_PERMISSION_ERROR
 import app.duskcord.xposed.tweaks.bundleManifest
@@ -196,8 +196,8 @@ internal class AndroidPageHost(
 
     override val links = Links(BuildConfig.SUPPORT_SERVER_URL, BuildConfig.SOURCE_REPOSITORY_URL.ifEmpty { null })
 
-    override val icon = saveImage(asset, "DuskcordIcon.webp")
-    override val logo = saveImage(asset, "DuskcordLogo.webp")
+    override val icon = moduleImage(asset, "DuskcordIcon.webp")
+    override val logo = moduleImage(asset, "DuskcordLogo.webp")
 
     private val changelogEntries: List<ChangelogEntry> =
         asset("changelog.json")?.let { runCatching { parseChangelog(it.decodeToString()) }.getOrNull() }.orEmpty()
@@ -1047,17 +1047,17 @@ internal class AndroidPageHost(
 
     private fun toast(text: String) = main.post { Toast.makeText(context, text, Toast.LENGTH_SHORT).show() }
 
-    /** Saves an image of the module where Phoenix can read it, and returns its address. */
-    private fun saveImage(asset: (String) -> ByteArray?, name: String): String? = try {
+    /**
+     * An image of the module as an address that carries it. Phoenix's image views read such an address by themselves,
+     * and not the address of a file.
+     */
+    private fun moduleImage(asset: (String) -> ByteArray?, name: String): String? = try {
         val bytes = asset(name) ?: throw IllegalStateException("The module has no $name")
-        val file = File(File(files, "phoenix"), name)
-        if (!file.isFile || file.length() != bytes.size.toLong()) {
-            file.parentFile?.mkdirs()
-            file.writeBytes(bytes)
-        }
-        fileUri(file.absolutePath)
+        // Older versions saved a copy here, which nothing reads anymore
+        runCatching { File(File(files, "phoenix"), name).delete() }
+        DataUri("image/webp", bytes).forPhoenix()
     } catch (e: Exception) {
-        log.w("Failed to save $name for Phoenix", e)
+        log.w("Failed to read $name for Phoenix", e)
         null
     }
 

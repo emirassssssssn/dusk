@@ -11,12 +11,17 @@ import app.duskcord.xposed.phoenix.wire.WireValue
  * colors and counts as whole numbers, sizes as decimal numbers, insets as four floats. Phoenix's Java side reads a
  * number of either type, so the types here follow what the core sends, by the name of the prop.
  *
- * A prop that Phoenix's table lacks is left out, as an older Phoenix has fewer props. [image] turns a picture that
- * JS carries inside its address into the address of a file.
+ * A prop that Phoenix's table lacks is left out, as an older Phoenix has fewer props. A picture that JS carries inside
+ * its address is written in the one form that Phoenix reads.
  */
-internal class JsProps(private val table: PropTable, private val image: (dataUri: String) -> String?) {
+internal class JsProps(private val table: PropTable) {
     /** Names that Phoenix's prop table lacks. Their props stay out. */
     val missing = LinkedHashSet<String>()
+
+    /** Small pictures in Phoenix's form, by the address that JS gave. Many rows show the same picture. */
+    private val pictures = object : LinkedHashMap<String, String>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > KEPT_PICTURES
+    }
 
     /** The kind of view that Phoenix makes for [kind]. A kind it doesn't know becomes a plain view. */
     fun kind(kind: String): String = if (kind in KINDS) kind else "view"
@@ -55,8 +60,19 @@ internal class JsProps(private val table: PropTable, private val image: (dataUri
     }
 
     private fun text(name: String, value: String): WireValue? {
-        if (name != "uri" || !value.startsWith("data:")) return WireValue.Str(value)
-        return image(value)?.let(WireValue::Str)
+        if (name != "uri" || !value.startsWith("data:", ignoreCase = true)) return WireValue.Str(value)
+        return picture(value)?.let(WireValue::Str)
+    }
+
+    /**
+     * A picture that JS carries inside its address, in the form that Phoenix reads. Null for an address that holds
+     * no picture or one that is too large, which leaves the prop out.
+     */
+    private fun picture(uri: String): String? = synchronized(pictures) {
+        if (uri.length > MAX_PICTURE_CHARS) return null
+        pictures[uri]?.let { return it }
+        val picture = DataUri.parse(uri)?.takeIf { it.bytes.isNotEmpty() } ?: return null
+        picture.forPhoenix().also { if (uri.length <= KEPT_PICTURE_CHARS) pictures[uri] = it }
     }
 
     private fun number(kind: String, name: String, value: Double): WireValue {
@@ -96,6 +112,13 @@ internal class JsProps(private val table: PropTable, private val image: (dataUri
     companion object {
         private const val MAX_DEPTH = 16
 
+        /** About 3 MB of picture. A larger one would make every batch that carries it slow. */
+        private const val MAX_PICTURE_CHARS = 4 * 1024 * 1024
+
+        /** How many pictures are kept in Phoenix's form, and how long the address of one may be. */
+        private const val KEPT_PICTURES = 16
+        private const val KEPT_PICTURE_CHARS = 64 * 1024
+
         /** The kinds of view that Phoenix has. */
         val KINDS = setOf(
             "swipeFill", "canvas", "view", "text", "stack", "image", "list", "scroll", "hscroll", "flow", "navigator",
@@ -109,9 +132,12 @@ internal class JsProps(private val table: PropTable, private val image: (dataUri
         /** Props that hold a text, for which JS may give a number. */
         private val TEXTS = setOf("text", "placeholder", "accessibilityLabel", "paneTitle")
 
-        /** Colors are the 32 bits of an ARGB value: `color`, `tint`, `background`, and every name that ends like them. */
+        /**
+         * Colors are the 32 bits of an ARGB value: `color`, `tint`, `background`, and every name that ends like them.
+         * A gradient is a list of colors.
+         */
         private fun isWhole(name: String) = name in WHOLE || name == "color" || name == "tint" || name == "background" ||
-            name.endsWith("Color") || name.endsWith("Tint") || name.endsWith("Background")
+            name.endsWith("Color") || name.endsWith("Tint") || name.endsWith("Background") || name.endsWith("Gradient")
 
         /** Insets go as left, top, right and bottom. */
         private fun isInsets(name: String) = name == "padding" || name == "margin" || name.endsWith("Padding") || name.endsWith("Margin")

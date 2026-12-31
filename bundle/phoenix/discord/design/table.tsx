@@ -2,7 +2,7 @@ import { createContext, useContext, useState } from 'react'
 import { Image, pressEvent, Switch } from '../../native/components'
 import { findDrawable } from '../../native/drawables'
 import { useLightTheme } from '../../native/theme'
-import { semanticColor } from '../tokens'
+import { RowSurface, semanticColor } from '../tokens'
 import { Text } from './text'
 import type React from 'react'
 
@@ -78,7 +78,7 @@ function RowIcon(props: AnyProps) {
 function TrailingText(props: AnyProps) {
     return (
         <Text
-            color={semanticColor('TEXT_SUBTLE')}
+            color={semanticColor('TEXT_MUTED')}
             lineClamp={1}
             variant="text-sm/medium"
         >
@@ -111,7 +111,7 @@ function Row(props: AnyProps) {
     const detail = label(
         subLabel,
         'text-xs/medium',
-        color === 'TEXT_DEFAULT' ? 'TEXT_MUTED' : color,
+        color === 'TEXT_DEFAULT' ? 'TEXT_SUBTLE' : color,
         subLabelLineClamp,
     )
     const shown =
@@ -135,9 +135,7 @@ function Row(props: AnyProps) {
                 <view
                     direction="column"
                     width="fill"
-                    background={semanticColor(
-                        'BACKGROUND_MOD_SUBTLE',
-                    ).resolve()}
+                    background={semanticColor(RowSurface).resolve()}
                     align="stretch"
                     role={press ? 'button' : undefined}
                     activeBackground={press ? 0x12ffffff : undefined}
@@ -197,7 +195,7 @@ export function TableRowGroup(props: AnyProps) {
             {!!title && (
                 <Text
                     accessibilityRole="header"
-                    color={semanticColor('TEXT_MUTED')}
+                    color={semanticColor('TEXT_SUBTLE')}
                     style={{ marginBottom: 8 }}
                     variant="text-md/medium"
                 >
@@ -403,7 +401,7 @@ export function Checkbox(props: AnyProps) {
             {(text || description) && (
                 <view direction="column" flex={1} align="stretch">
                     {label(text, 'text-md/medium', 'TEXT_DEFAULT')}
-                    {label(description, 'text-sm/normal', 'TEXT_MUTED')}
+                    {label(description, 'text-sm/normal', 'TEXT_SUBTLE')}
                 </view>
             )}
         </view>

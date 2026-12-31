@@ -49,9 +49,6 @@ internal interface EngineOwner {
 
     /** Phoenix shows this one of Discord's themes. */
     fun base(name: String) = Unit
-
-    /** The address of a file with the picture that [dataUri] carries, or null. */
-    fun image(dataUri: String): String?
 }
 
 /**
@@ -187,8 +184,6 @@ internal class EngineSession(
     }
 
     override fun broke(reason: String) = fail(reason)
-
-    override fun image(dataUri: String): String? = owner.image(dataUri)
 
     // endregion
 

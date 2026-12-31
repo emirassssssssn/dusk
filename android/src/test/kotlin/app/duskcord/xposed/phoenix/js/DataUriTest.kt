@@ -17,7 +17,6 @@ class DataUriTest {
 
         assertEquals("image/png", picture.mime)
         assertContentEquals(png, picture.bytes)
-        assertEquals(".png", picture.extension)
     }
 
     @Test
@@ -35,7 +34,6 @@ class DataUriTest {
         val picture = assertNotNull(DataUri.parse("data:image/svg+xml,%3Csvg%20a=%22b%22/%3E"))
 
         assertEquals("<svg a=\"b\"/>", picture.bytes.toString(Charsets.UTF_8))
-        assertEquals(".svg", picture.extension)
 
         // Letters outside of ASCII, as themselves and as their bytes
         assertEquals("Ağ 😀", DataUri.parse("data:text/plain,Ağ 😀")?.bytes?.toString(Charsets.UTF_8))
@@ -47,20 +45,18 @@ class DataUriTest {
     fun `an address without a type holds plain text`() {
         val text = assertNotNull(DataUri.parse("data:,hello"))
         assertEquals("text/plain", text.mime)
-        assertEquals("", text.extension)
         assertEquals("hello", text.bytes.toString(Charsets.UTF_8))
     }
 
     @Test
-    fun `knows the endings of the pictures that Phoenix shows`() {
-        fun ending(type: String) = DataUri.parse("data:$type;base64,$pngText")?.extension
+    fun `writes every address in the one form that Phoenix reads`() {
+        fun forPhoenix(uri: String) = DataUri.parse(uri)?.forPhoenix()
 
-        assertEquals(".jpg", ending("image/jpeg"))
-        assertEquals(".jpg", ending("image/jpg"))
-        assertEquals(".webp", ending("image/webp"))
-        assertEquals(".gif", ending("image/gif"))
-        assertEquals(".bmp", ending("image/bmp"))
-        assertEquals("", ending("application/octet-stream"))
+        // Phoenix takes everything after the comma as base64, with its padding and without line breaks
+        assertEquals("data:image/png;base64,$pngText", forPhoenix("data:image/png;base64,$pngText"))
+        assertEquals("data:image/png;base64,$pngText", forPhoenix("DATA:IMAGE/PNG;charset=binary;BASE64,iVBO\nRw0K\r\nGgo"))
+        assertEquals("data:image/svg+xml;base64,PHN2Zy8+", forPhoenix("data:image/svg+xml,%3Csvg/%3E"))
+        assertEquals("data:image/webp;base64,$pngText", DataUri("image/webp", png).forPhoenix())
     }
 
     @Test

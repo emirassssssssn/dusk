@@ -362,9 +362,11 @@ private fun makeEngine(
         bundle = bundle,
         guard = guard,
         theme = theme,
-        pictures = File(context.cacheDir, "duskcord-phoenix-pictures"),
         stopped = { tell(context, files) { it.engineStopped } },
-    ).also { it.cleanPictures() }
+    ).also {
+        // Older versions saved pictures here. Phoenix reads them from their addresses now
+        runCatching { File(context.cacheDir, "duskcord-phoenix-pictures").deleteRecursively() }
+    }
 }
 
 /** Reads the files of the module's `assets/phoenix`, such as Duskcord's logo and changelog. */

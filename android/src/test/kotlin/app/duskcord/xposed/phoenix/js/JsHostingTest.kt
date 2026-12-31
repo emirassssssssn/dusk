@@ -41,8 +41,6 @@ class JsHostingTest {
         override fun broke(reason: String) {
             failed = true
         }
-
-        override fun image(dataUri: String): String? = if ("broken" in dataUri) null else "file:///pictures/one.png"
     }
 
     private val link = Link()
@@ -131,8 +129,8 @@ class JsHostingTest {
         entry(
             """["c",1,"view",{"padding":[1,2,3,4],"background":268435456,"radius":8,"shadow":{"color":4278190080,"radius":2.5}}]""",
             """["c",2,"text",{"text":7,"fontWeight":600,"fontSize":16,"color":4294967295,"maxLines":1}]""",
-            """["c",3,"image",{"uri":"data:image/png;base64,AAAA","tint":4294901760}]""",
-            """["c",4,"image",{"uri":"data:image/png;base64,broken"}]""",
+            """["c",3,"image",{"uri":"DATA:image/PNG;base64,iVBORw0KGgo","tint":4294901760}]""",
+            """["c",4,"image",{"uri":"data:image/png;base64,A"}]""",
             """["c",5,"oddKind",{"noSuchProp":1}]""",
             """["k",1,[2,3,4,5]]""",
             """["r",[1]]""",
@@ -154,10 +152,10 @@ class JsHostingTest {
         assertEquals(WireValue.I64(0xFFFF_FFFFL), prop(1, "color"))
         assertEquals(WireValue.I32(1), prop(1, "maxLines"))
 
-        // A picture that JS carries in its address becomes a file
-        assertEquals(WireValue.Str("file:///pictures/one.png"), prop(2, "uri"))
+        // A picture that JS carries in its address goes on in the form that Phoenix reads
+        assertEquals(WireValue.Str("data:image/png;base64,iVBORw0KGgo="), prop(2, "uri"))
         assertEquals(WireValue.I64(0xFFFF_0000L), prop(2, "tint"))
-        assertNull(prop(3, "uri"), "a picture that can't be saved is left out")
+        assertNull(prop(3, "uri"), "an address that holds no picture is left out")
 
         assertEquals("view", views[4].kind, "a kind that Phoenix lacks becomes a plain view")
         assertEquals(setOf("noSuchProp"), phoenix.screen.missingProps)

@@ -58,6 +58,8 @@ internal class PhoenixBridge(private val guestHostClass: Class<*>, private val l
     /** Shows Duskcord's theme on Phoenix's screens. It keeps the batches that come before it is started or stopped. */
     val painter = PhoenixPainter({ log.i(it) }, { log.w(it) })
 
+    private var survey: ScreenSurvey? = null
+
     /** The core whose batches the painter reads, and the handler of its thread. */
     @Volatile
     private var paintedGuest = WeakReference<Any>(null)
@@ -236,6 +238,9 @@ internal class PhoenixBridge(private val guestHostClass: Class<*>, private val l
         val bytes = scope.args[0] as? ByteArray ?: return
         val length = (scope.args[1] as? Int)?.takeIf { it in 0..bytes.size } ?: return
 
+        // Never in the way of the batch: the list of names is only for the log file
+        runCatching { survey(table)?.look(bytes, length) }
+
         val screen = screenFor(guest, table, pages)
         // First what JS drew before this batch, so the batch finds it when it brings the settings
         showJs(screen)
@@ -280,6 +285,10 @@ internal class PhoenixBridge(private val guestHostClass: Class<*>, private val l
 
     /** A new `GuestHost` means a new core, whose views start from nothing. */
     @Synchronized
+    /** Notes the names of Phoenix's views for the log file, see [ScreenSurvey]. Null on a Phoenix without such names. */
+    private fun survey(table: PropTable): ScreenSurvey? = survey
+        ?: table.keyOrNull("accessibilityId")?.let { key -> ScreenSurvey(key, log::i).also { survey = it } }
+
     private fun screenFor(guest: Any, table: PropTable, pages: PageHost): SettingsScreen {
         screen?.let { if (guestHost.get() === guest) return it }
         // The views of the old core went with it.

@@ -130,7 +130,7 @@ describe('notices of theme updates', () => {
         ])
 
         state.notices[0]!.buttons![0]!.onPress!()
-        expect(state.opened).toEqual(['Themes'])
+        expect(state.opened).toEqual(['Duskcord Themes'])
     })
 
     test('say nothing without updates, and forget those that are gone', async () => {

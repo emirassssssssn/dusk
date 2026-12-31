@@ -276,6 +276,12 @@ function resolveReference({ raw, opacity }: ColorReference): number {
 
 const themed = new Map<string, ThemedColor>()
 
+/** The color below Discord's settings pages, their bars and sheets, in the other client and in Phoenix alike. */
+export const PageSurface = 'BACKGROUND_SURFACE_HIGH'
+
+/** The color of the cards that rows lie on. It lies over the page and makes it a little lighter. */
+export const RowSurface = 'BACKGROUND_MOD_MUTED'
+
 /** The color for a purpose, which follows Discord's theme and Duskcord's. */
 export function semanticColor(name: string): ThemedColor {
     let color = themed.get(name)
