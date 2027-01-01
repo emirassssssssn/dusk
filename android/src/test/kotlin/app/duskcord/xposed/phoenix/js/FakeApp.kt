@@ -17,6 +17,8 @@ internal class FakeApp(
     private val withPlugins: Boolean = false,
     /** Plugins of a test, each with its manifest and its script. They are installed and on like the built ones. */
     private val ownPlugins: List<Pair<Map<*, *>, String>> = emptyList(),
+    /** Plugins of the bundle itself that the user turned on, by their ids. */
+    private val turnedOn: List<String> = emptyList(),
 ) : BridgeCalls, EngineRunner, EngineOwner, ViewSink {
     val logs = ArrayList<Pair<Int, String>>()
 
@@ -107,6 +109,10 @@ internal class FakeApp(
         for (item in manifest["plugins"] as List<*>) {
             item as Map<*, *>
             plugins += plugin(item, version, essential = item["essential"] == true, enabledByDefault = item["enabledByDefault"] == true)
+            if (item["id"] in turnedOn) {
+                states[item["id"] as String] =
+                    mapOf("enabled" to true, "requiredByUser" to true, "pendingReload" to false, "startedLate" to false)
+            }
         }
         val scripts = ArrayList<String>()
         for ((installed, script) in (if (withPlugins) builtPlugins() else emptyList()) + ownPlugins) {
@@ -309,6 +315,8 @@ internal class FakeApp(
         "duskcord.phoenix.header", "duskcord.phoenix.formatDate", "duskcord.phoenix.formatNumber",
         "duskcord.phoenix.collationKey", "duskcord.phoenix.alert", "duskcord.phoenix.openUrl", "duskcord.phoenix.openAppSettings",
         "duskcord.phoenix.share", "duskcord.phoenix.vibrate", "duskcord.phoenix.hideKeyboard", "duskcord.phoenix.cancelFetch",
+        // An app of before these methods. A test that is about messages answers them itself.
+        "duskcord.phoenix.showing", "duskcord.phoenix.discord.want", "duskcord.phoenix.discord.answer",
         -> result(null)
 
         else -> mapOf("error" to "The test has no method $method").also { missing += method }

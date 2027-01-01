@@ -216,15 +216,16 @@ internal class Pages(
             l.section(
                 t.versions,
                 listOf(
+                    // These pages show while Duskcord's engine for scripts is off, so nothing of React runs
                     l.buttonRow(
-                        "duskcord-react", "React", Icons.SCIENCE, null, enabled = false, subtitle = t.notInPhoenix,
+                        "duskcord-react", "React", Icons.SCIENCE, null, enabled = false, subtitle = t.notRunning,
                     ),
                     l.buttonRow(
                         "duskcord-react-native", "React Native", Icons.SCIENCE, null, enabled = false,
-                        subtitle = t.notInPhoenix,
+                        subtitle = t.phoenixLayer,
                     ),
                     l.buttonRow(
-                        "duskcord-hermes", "Hermes", Icons.TRANSCRIPT, null, enabled = false, subtitle = t.notInPhoenix,
+                        "duskcord-hermes", "Hermes", Icons.TRANSCRIPT, null, enabled = false, subtitle = t.notRunning,
                     ),
                 ),
             ),

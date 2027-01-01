@@ -42,7 +42,9 @@ export const en = {
 
     // Shared
     copied: 'Copied to clipboard',
-    notInPhoenix: 'Not part of Phoenix',
+    // Discord's Phoenix client has no React Native and no Hermes. These say what Duskcord runs on there.
+    phoenixLayer: "Duskcord's own layer for Phoenix",
+    phoenixEngine: "QuickJS, Duskcord's own engine",
     close: 'Close',
     cancel: 'Cancel',
     copy: 'Copy',

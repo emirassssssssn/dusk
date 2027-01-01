@@ -12,10 +12,11 @@ const HermesVersionSetting: SettingsItem = CopyableSetting(
         IconComponent: () => <TableRowAssetIcon name="TranscriptOutlineIcon" />,
         useTitle: () => 'Hermes',
     },
-    // Discord's Phoenix client has no Hermes. The row stays, so the page is the same in both clients.
+    // Discord's Phoenix client has no Hermes. Duskcord brings its own engine for its scripts there, and the row
+    // names it, so the page has the same rows in both clients.
     () =>
         props['Bytecode Version'] === undefined
-            ? t.notInPhoenix
+            ? t.phoenixEngine
             : `${props['Bytecode Version']} (${props.Build})`,
 )
 

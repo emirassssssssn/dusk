@@ -30,7 +30,9 @@ import kotlin.coroutines.resume
  * as a toast, the clipboard or a link that opens. Discord's Phoenix client has no React Native, so Duskcord's
  * scripts ask these there. See `bundle/phoenix/native/app.ts`.
  *
- * None of them reads anything of the user's account. [activity] is the activity on the screen, for dialogs.
+ * None of them reads the user's sign-in. The two `discord` methods are how the scripts take part in the messages
+ * that the user sends, see [app.duskcord.xposed.phoenix.discord.PhoenixMessages]. [activity] is the activity on the
+ * screen, for dialogs.
  */
 internal class PhoenixMethods(
     private val context: Context,
@@ -66,6 +68,8 @@ internal class PhoenixMethods(
         method("header") {
             bridge.headerMeasures?.let { (padding, height) -> mapOf("padding" to padding, "height" to height) }
         }
+        // Whether a view of Duskcord is on screen. Without one, an alert of a script shows as an Android dialog.
+        method("showing") { bridge.showsJsViews }
         method("toast") { args -> toast(args.text(0), args.getOrNull(1) == true) }
         method("openUrl") { args -> openUrl(args.text(0)) }
         method("openAppSettings") { openAppSettings() }
@@ -77,6 +81,12 @@ internal class PhoenixMethods(
         // The rules of the style sheets for Phoenix's own views, see `bundle/src/styles/phoenix.ts`
         // Answers how many rules it took.
         method("styles.set") { args -> StyleRules.read(args.getOrNull(0)).also(bridge::showStyles).rules.size }
+        // What the scripts want of Discord's messages, and their answer for a message that waits for them, see
+        // `bundle/phoenix/discord/gateway.ts`
+        method("discord.want") { args -> bridge.messages.wants(args.getOrNull(0) as? Map<*, *>) }
+        method("discord.answer") { args ->
+            (args.getOrNull(0) as? Number)?.toInt()?.let { id -> bridge.messages.answer(id, args.getOrNull(1) as? Map<*, *>) }
+        }
         method("vibrate") { args -> vibrate((args.getOrNull(0) as? Number)?.toLong() ?: DEFAULT_VIBRATION_MS) }
         method("hideKeyboard") { hideKeyboard() }
         method("network") { network() }
@@ -144,8 +154,8 @@ internal class PhoenixMethods(
 
     /**
      * Shows a dialog with up to three buttons, placed as React Native places them: the last one confirms, the one
-     * before it is the other choice, and a third one stands apart. Returns the index of the pressed button, or -1 if
-     * the dialog closed without one.
+     * before it is the other choice, and a third one stands apart. Returns the index of the pressed button, -1 if
+     * the dialog closed without one, or [DIALOG_NOT_SHOWN].
      */
     private suspend fun alert(args: List<Any?>): Int = suspendCancellableCoroutine { waiting ->
         val title = args.text(0)
@@ -164,7 +174,7 @@ internal class PhoenixMethods(
             val activity = activity()?.takeUnless { it.isFinishing || it.isDestroyed }
             if (activity == null) {
                 log.w("No activity is on the screen for a dialog of a script")
-                return@post answer(-1)
+                return@post answer(DIALOG_NOT_SHOWN)
             }
             try {
                 val builder = AlertDialog.Builder(activity)
@@ -180,7 +190,7 @@ internal class PhoenixMethods(
                 builder.show()
             } catch (e: Throwable) {
                 log.w("A dialog of a script couldn't show: ${e.javaClass.simpleName}")
-                answer(-1)
+                answer(DIALOG_NOT_SHOWN)
             }
         }
     }
@@ -261,6 +271,9 @@ internal class PhoenixMethods(
         /** As they are named in Discord 361.7. */
         const val ALIASES_ASSET = "phoenix_fat_client_aliases.txt"
         const val SIZES_ASSET = "phoenix_rn_image_sizes.txt"
+
+        /** The answer for a dialog that Android couldn't show, as when no activity is on the screen. */
+        const val DIALOG_NOT_SHOWN = -2
 
         const val DEFAULT_VIBRATION_MS = 40L
         const val MAX_VIBRATION_MS = 5_000L

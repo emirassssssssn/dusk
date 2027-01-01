@@ -10,8 +10,9 @@ const ReactNativeVersionSetting: SettingsItem = CopyableSetting(
         IconComponent: () => <TableRowAssetIcon name="ScienceIcon" />,
         useTitle: () => 'React Native',
     },
-    // The row stays in Discord's Phoenix client, so the page is the same in both clients
-    () => (hasReactNative() ? getRNVersion() : t.notInPhoenix),
+    // Discord's Phoenix client has no React Native. Duskcord's own layer stands in for it there, and the row says
+    // so, so the page has the same rows in both clients.
+    () => (hasReactNative() ? getRNVersion() : t.phoenixLayer),
 )
 
 export default ReactNativeVersionSetting

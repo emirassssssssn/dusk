@@ -9,13 +9,16 @@ import React, {
 } from 'react'
 import { describe } from '../env/console'
 import { hostLog, LogLevel } from '../host'
-import { callApp } from '../native/app'
+import { callApp, callAppLater } from '../native/app'
 import { View } from '../native/components'
-import { useLightTheme } from '../native/theme'
-import { AlertContext } from './design/buttons'
+import { ThemeRoot, useLightTheme } from '../native/theme'
+import { createRoot } from '../render/reconciler'
+import { AlertContext, DialogContext } from './design/buttons'
 import { TableRow, TableRowGroup } from './design/table'
 import { Text } from './design/text'
 import { PageSurface, semanticColor } from './tokens'
+import type { Root } from '../render/reconciler'
+import type { DialogButton, DialogParts } from './design/buttons'
 
 /**
  * Sheets and alerts: what Discord shows above a screen.
@@ -25,7 +28,8 @@ import { PageSurface, semanticColor } from './tokens'
  * and buttons.
  *
  * A sheet needs a view of Duskcord on screen to hang on: its section in the settings, or one of its pages. Until
- * one shows, a sheet waits.
+ * one shows, a sheet waits. An alert doesn't wait: Android shows it as a dialog then, as a plugin can ask something
+ * while the user is in a chat of Phoenix.
  */
 
 type AnyProps = Record<string, any>
@@ -36,6 +40,33 @@ interface Overlay {
     element: React.ReactNode
     dismissable: boolean
     onDismiss?: () => unknown
+    /** Where the alert runs while Android shows it as a dialog. No view of Duskcord draws it then. */
+    dialog?: Root
+}
+
+/** Hears of every alert that opens and of every one that is gone. */
+export interface AlertWatcher {
+    opened(key: string): void
+    closed(key: string): void
+}
+
+const watchers = new Set<AlertWatcher>()
+
+export function watchAlerts(watcher: AlertWatcher) {
+    watchers.add(watcher)
+    return () => void watchers.delete(watcher)
+}
+
+function tellWatchers(run: (watcher: AlertWatcher) => void) {
+    for (const watcher of [...watchers])
+        try {
+            run(watcher)
+        } catch (error) {
+            hostLog(
+                LogLevel.Error,
+                `A listener of alerts failed: ${describe(error)}`,
+            )
+        }
 }
 
 let overlays: readonly Overlay[] = []
@@ -46,7 +77,15 @@ function change(next: Overlay[]) {
     overlays = next
     for (const listener of [...listeners]) listener()
 
-    for (const overlay of closed)
+    for (const overlay of closed) {
+        overlay.dialog?.unmount()
+        // An alert that opened again under its key is still there
+        if (
+            overlay.kind === 'alert' &&
+            !next.some(other => other.key === overlay.key)
+        )
+            tellWatchers(watcher => watcher.closed(overlay.key))
+
         try {
             overlay.onDismiss?.()
         } catch (error) {
@@ -55,6 +94,7 @@ function change(next: Overlay[]) {
                 `Closing ${overlay.key} failed: ${describe(error)}`,
             )
         }
+    }
 }
 
 const subscribe = (listener: () => void) => {
@@ -73,9 +113,110 @@ function open(overlay: Overlay, stacking?: string) {
             const top = next.findLastIndex(other => other.kind === 'sheet')
             if (top !== -1) next = next.filter((_, index) => index !== top)
         }
+    } else {
+        tellWatchers(watcher => watcher.opened(overlay.key))
+        // No view of Duskcord is on screen to hang a sheet on, as in a chat of Phoenix
+        if (callApp<boolean>('showing') === false) showDialog(overlay)
     }
 
     change([...next, overlay])
+}
+
+/** Android's dialog has room for three buttons. */
+const MaxDialogButtons = 3
+
+/** What the app answers for a dialog that Android couldn't show, as when no activity is on the screen. */
+const DialogNotShown = -2
+
+/**
+ * Shows an alert as an Android dialog. The alert runs as a React tree that draws nothing, where Discord's alert and
+ * its buttons tell their texts and what a press does.
+ *
+ * Returns false for an alert that isn't made of these parts. It waits as a sheet then.
+ */
+function showDialog(overlay: Overlay): boolean {
+    const parts: DialogParts = { buttons: [] }
+    const root = createRoot('none')
+
+    try {
+        root.render(
+            <ThemeRoot>
+                <DialogContext.Provider value={parts}>
+                    <AlertContext.Provider
+                        value={{ close: () => close(overlay.key) }}
+                    >
+                        {overlay.element}
+                    </AlertContext.Provider>
+                </DialogContext.Provider>
+            </ThemeRoot>,
+        )
+    } catch (error) {
+        hostLog(
+            LogLevel.Error,
+            `The alert ${overlay.key} failed to tell its parts: ${describe(error)}`,
+        )
+        parts.modal = undefined
+    }
+
+    const { modal } = parts
+    if (!modal) {
+        root.unmount()
+        return false
+    }
+
+    overlay.dialog = root
+    const buttons = parts.buttons.slice(0, MaxDialogButtons)
+
+    callAppLater<number>(
+        'alert',
+        plainText(modal.title),
+        [plainText(modal.content), plainText(modal.extraContent)]
+            .filter(Boolean)
+            .join('\n\n'),
+        (buttons.length ? buttons : [{ text: 'OK' }]).map(button => ({
+            text: button.text || 'OK',
+            style: button.variant === 'destructive' ? 'destructive' : 'default',
+        })),
+        overlay.dismissable,
+    ).then(chosen => {
+        // Its own code closed the alert while the dialog showed
+        if (!overlays.includes(overlay)) return
+
+        if (chosen === DialogNotShown) {
+            // It waits as a sheet, for the next view of Duskcord
+            root.unmount()
+            overlay.dialog = undefined
+            overlays = [...overlays]
+            for (const listener of [...listeners]) listener()
+            return
+        }
+
+        pressDialogButton(
+            overlay,
+            typeof chosen === 'number' ? buttons[chosen] : undefined,
+        )
+    })
+
+    return true
+}
+
+/** Runs what a button of a dialog does and closes the alert after it, as a button of an alert on a sheet does. */
+function pressDialogButton(overlay: Overlay, button?: DialogButton) {
+    const done = () => close(overlay.key)
+    let result: unknown
+
+    try {
+        result = button?.onPress?.()
+    } catch (error) {
+        hostLog(
+            LogLevel.Error,
+            `A button of the alert ${overlay.key} failed: ${describe(error)}`,
+        )
+    }
+
+    if (result && typeof (result as Promise<unknown>).then === 'function')
+        (result as Promise<unknown>).then(done, done)
+    else done()
 }
 
 function close(key: string) {
@@ -210,39 +351,41 @@ export function OverlayOutlet() {
     )
     if (active !== id.current) return null
 
-    return shown.map(overlay => (
-        <sheet
-            key={overlay.key}
-            background={semanticColor(PageSurface).resolve()}
-            radiusTopLeft={24}
-            radiusTopRight={24}
-            readerLock="stack"
-            handleColor={0x3397979f}
-            fit
-            mana
-            dismissLabel="Dismiss"
-            scrimColor={0xcc000000}
-            navScrimColor={0x800f1014}
-            // Phoenix closed it, after a swipe or a tap beside it
-            onDismiss={() => close(overlay.key)}
-        >
-            <scroll
-                width="fill"
-                keyboardShouldPersistTaps="never"
-                keyboardDismiss="interactive"
+    return shown
+        .filter(overlay => !overlay.dialog)
+        .map(overlay => (
+            <sheet
+                key={overlay.key}
+                background={semanticColor(PageSurface).resolve()}
+                radiusTopLeft={24}
+                radiusTopRight={24}
+                readerLock="stack"
+                handleColor={0x3397979f}
+                fit
+                mana
+                dismissLabel="Dismiss"
+                scrimColor={0xcc000000}
+                navScrimColor={0x800f1014}
+                // Phoenix closed it, after a swipe or a tap beside it
+                onDismiss={() => close(overlay.key)}
             >
-                <view direction="column" width="fill" align="stretch">
-                    <OverlayContext.Provider value={overlay}>
-                        <AlertContext.Provider
-                            value={{ close: () => close(overlay.key) }}
-                        >
-                            {overlay.element}
-                        </AlertContext.Provider>
-                    </OverlayContext.Provider>
-                </view>
-            </scroll>
-        </sheet>
-    ))
+                <scroll
+                    width="fill"
+                    keyboardShouldPersistTaps="never"
+                    keyboardDismiss="interactive"
+                >
+                    <view direction="column" width="fill" align="stretch">
+                        <OverlayContext.Provider value={overlay}>
+                            <AlertContext.Provider
+                                value={{ close: () => close(overlay.key) }}
+                            >
+                                {overlay.element}
+                            </AlertContext.Provider>
+                        </OverlayContext.Provider>
+                    </view>
+                </scroll>
+            </sheet>
+        ))
 }
 
 /**
@@ -360,7 +503,16 @@ export function BottomSheetTitleHeader(props: AnyProps) {
 
 /** The content of an alert: a title, a text or more, and its buttons below each other. */
 export function AlertModal(props: AnyProps) {
+    const dialog = useContext(DialogContext)
     const { title, content, extraContent, actions } = props
+
+    // Android shows this alert. The buttons tell what they are while React runs them.
+    if (dialog) {
+        dialog.modal = props
+        dialog.buttons = []
+        return <>{actions}</>
+    }
+
     const text = (node: React.ReactNode, variant: string, color: string) =>
         typeof node === 'string' || typeof node === 'number' ? (
             <Text color={color} variant={variant}>

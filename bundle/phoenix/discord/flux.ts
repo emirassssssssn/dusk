@@ -5,8 +5,8 @@ import { hostLog, LogLevel } from '../host'
  * that listen to it and tell their listeners when they changed.
  *
  * Phoenix keeps its data in its Rust core, so nothing of Discord dispatches here by itself. Duskcord turns what it
- * sees at the border between Phoenix's core and its Java side into the same actions, see the `feeds` folder.
- * Plugins subscribe to them and read the stores as in the other client.
+ * sees at the border between Phoenix's core and its Java side into the same actions, see `gateway.ts`. Plugins
+ * subscribe to them and read the stores as in the other client.
  */
 
 export interface Payload {

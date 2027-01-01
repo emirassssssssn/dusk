@@ -3,6 +3,7 @@ import './modules'
 
 import { showEntry } from './discord/entry'
 import { FluxDispatcher } from './discord/flux'
+import { tellWants } from './discord/messages'
 import { closePage } from './discord/navigation'
 import { closeOverlaysOfUser, closeTopOverlay } from './discord/overlays'
 import { pageOfSurface } from './discord/pages'
@@ -160,6 +161,8 @@ function later(step: () => void) {
 exposed.__phoenixBoot = () => {
     // The first two stages of the bundle, as when Discord's own bundle is evaluated
     bootBundle()
+    // From here on the app passes on what Discord's gateway tells. Each patch on a message tells for itself.
+    tellWants()
 
     later(() => {
         // The last stage, as when React Native runs the app

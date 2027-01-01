@@ -68,8 +68,11 @@ internal interface PageTexts : CrashTexts {
     fun developerModeFailed(reason: String): String
     val copied: String
 
-    /** The value of a row whose part Phoenix doesn't have, such as React. */
-    val notInPhoenix: String
+    /** The value of the row of React Native, which Phoenix doesn't have: what stands in for it. */
+    val phoenixLayer: String
+
+    /** The value of a row about Duskcord's engine for scripts on the pages that show while it is off. */
+    val notRunning: String
 
     /** Below a switch that Phoenix keeps for the other client. */
     val savedForOtherClient: String
@@ -418,6 +421,9 @@ internal interface PageTexts : CrashTexts {
 
     /** Shown once when Phoenix starts after a crash turned a set of style rules off on Phoenix's own screens. */
     val styleRulesOff: String
+
+    /** Shown once when Phoenix starts after a crash while plugins got the messages of Discord there. */
+    val messagesOff: String
 
     /** Shown once when Phoenix starts after a crash turned Duskcord's JS engine off. */
     val engineOff: String

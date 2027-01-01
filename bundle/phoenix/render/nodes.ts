@@ -68,8 +68,11 @@ export class ViewNode {
     }
 }
 
-/** What a surface is for: Duskcord's section in Phoenix's settings, or one page on Phoenix's navigator. */
-export type SurfaceKind = 'entry' | 'page'
+/**
+ * What a surface is for: Duskcord's section in Phoenix's settings, or one page on Phoenix's navigator. A surface of
+ * the kind `none` shows nowhere. React runs a tree on it so its components can tell what they are, see the alerts.
+ */
+export type SurfaceKind = 'entry' | 'page' | 'none'
 
 export class Surface {
     children: ViewNode[] = []
@@ -211,12 +214,14 @@ export class Surface {
         const ops = this.ops.concat(this.gone)
         this.ops = []
         this.gone = []
+        if (this.kind === 'none') return
         hostUi(JSON.stringify({ s: this.id, k: this.kind, o: ops }))
     }
 
     /** Tells the app that nothing of this surface shows anymore, after its views were removed. */
     close() {
         this.flush()
+        if (this.kind === 'none') return
         hostUi(JSON.stringify({ s: this.id, k: this.kind, x: true }))
     }
 }

@@ -125,6 +125,47 @@ internal class WireReader(private val bytes: ByteArray, start: Int = 0, private 
         return IntArray(count) { i32() }
     }
 
+    /** The tag of the next value, which stays unread. */
+    fun peek(): Int {
+        if (atEnd) throw WireException("The bytes end at $pos")
+        return bytes[pos].toInt() and 0xFF
+    }
+
+    /** Passes one value without reading what it holds. */
+    fun skip() = skip(0)
+
+    private fun skip(depth: Int) {
+        val at = pos
+        if (depth > WireValue.MAX_DEPTH) throw WireException("Nesting deeper than ${WireValue.MAX_DEPTH} at $at")
+        when (val tag = u8()) {
+            0, 1, 2 -> Unit
+            3 -> take(4)
+            4, 5 -> take(8)
+            6 -> take(count())
+            7 -> repeat(count()) { skip(depth + 1) }
+            8 -> repeat(count(3)) {
+                take(2)
+                skip(depth + 1)
+            }
+
+            9 -> take(16)
+            10 -> repeat(count(5)) {
+                take(count())
+                skip(depth + 1)
+            }
+
+            11 -> take(count(4) * 4)
+            12 -> {
+                take(4)
+                val changes = u16()
+                if (changes > remaining / 6) throw WireException("The word changes at $at are longer than the bytes")
+                take(changes * 6)
+            }
+
+            else -> throw WireException("Unknown tag $tag at $at")
+        }
+    }
+
     fun value(): WireValue = value(0)
 
     private fun value(depth: Int): WireValue {

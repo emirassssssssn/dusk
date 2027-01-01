@@ -2,6 +2,36 @@
   "format": 1,
   "releases": [
     {
+      "version": "1.17.12",
+      "date": "2027-01-01",
+      "changes": {
+        "en": {
+          "new": [
+            "Plugins now work on your messages in Phoenix. A plugin can change a message before it leaves, keep it back, or ask you first, as in the other client. Dice Roller, Inline Calculator, Quick Timestamps, Text Styles, Text Replace, Embed Fix, Quiet Messages, Leak Guard and Mention Guard need no update for it.",
+            "Plugins hear of new, edited and deleted messages in Phoenix, and know who you are and which servers and channels you have. So Message Stats counts there and Keyword Alerts tells you of a word.",
+            "Clean Links works in Phoenix.",
+            "A question of a plugin, such as the one of Leak Guard, shows in Phoenix's chats too, as an Android dialog."
+          ],
+          "improved": [
+            "In Phoenix, the rows about React Native and Hermes now say what Duskcord runs on there: its own layer and its own QuickJS engine. Phoenix itself has neither.",
+            "If Phoenix closes while plugins look at messages for the first time, Duskcord keeps them away from messages there and says so."
+          ]
+        },
+        "tr": {
+          "new": [
+            "Eklentiler artık Phoenix'te mesajların üzerinde çalışır. Bir eklenti, diğer istemcide olduğu gibi, bir mesajı gönderilmeden önce değiştirebilir, geri tutabilir ya da önce sana sorabilir. Dice Roller, Inline Calculator, Quick Timestamps, Text Styles, Text Replace, Embed Fix, Quiet Messages, Leak Guard ve Mention Guard bunun için güncelleme istemez.",
+            "Eklentiler Phoenix'te yeni, düzenlenen ve silinen mesajlardan haberdar olur, senin kim olduğunu ve hangi sunucularla kanalların olduğunu bilir. Böylece Message Stats orada da sayar ve Keyword Alerts bir kelimeyi sana haber verir.",
+            "Clean Links Phoenix'te çalışır.",
+            "Bir eklentinin sorusu, örneğin Leak Guard'ınki, Phoenix'in sohbetlerinde de bir Android penceresi olarak görünür."
+          ],
+          "improved": [
+            "Phoenix'te React Native ve Hermes satırları artık Duskcord'un orada neyin üzerinde çalıştığını söyler: kendi katmanı ve kendi QuickJS motoru. Phoenix'in kendisinde ikisi de yoktur.",
+            "Eklentiler mesajlara ilk kez bakarken Phoenix kapanırsa Duskcord onları orada mesajlardan uzak tutar ve bunu söyler."
+          ]
+        }
+      }
+    },
+    {
       "version": "1.17.11",
       "date": "2027-01-01",
       "changes": {

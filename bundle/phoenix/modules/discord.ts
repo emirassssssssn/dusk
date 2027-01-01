@@ -10,6 +10,7 @@ import {
     nodeUtil,
     SafeAreaContext,
 } from '../discord/externals'
+import { MessageActions } from '../discord/messages'
 import { ModalActionCreators } from '../discord/modals'
 import {
     ReactNavigationNative,
@@ -89,6 +90,11 @@ define('AlertActionCreators', () => AlertActionCreators, {
 define('ToastActionCreators', () => ToastActionCreators, {
     deps: () => [Empty, ImportTrackerId],
     finds: { 'duskcord.discord.actions.ToastActionCreators': 3 },
+})
+
+// Found by the names of its two functions, which plugins patch to change a message before it leaves
+define('MessageActionCreators', () => MessageActions, {
+    deps: () => [ImportTrackerId],
 })
 
 // Found by its path, for the setup guide

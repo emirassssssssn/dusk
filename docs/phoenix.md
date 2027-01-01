@@ -2,7 +2,7 @@
 
 Discord's Android app holds two clients. The usual one is built with React Native. The newer one, Phoenix, has a core in compiled Rust and draws Android views itself. Some accounts can switch between the two in Discord's settings, and Phoenix's settings have a "Switch Back" button.
 
-This document says what Duskcord does when Phoenix runs, how it notices that, how it runs its plugins there, how its section in Phoenix's settings works, and how its themes show on Phoenix's screens. It is for people who maintain the Android loader.
+This document says what Duskcord does when Phoenix runs, how it notices that, how it runs its plugins there, how its section in Phoenix's settings works, how its themes show on Phoenix's screens, and how plugins take part in the messages there. It is for people who maintain the Android loader.
 
 ## What Duskcord does in Phoenix
 
@@ -12,9 +12,9 @@ What a script can do in Phoenix has limits, as Phoenix's own screens are not Jav
 
 - A plugin starts and stops, keeps its settings and shows its settings page. It can send requests with `fetch`, read and write its files, and show toasts, sheets and alerts.
 - A plugin can change how the views of Phoenix's own screens look, with a style sheet: hide a view, or change its colors, its size, its space or its text look. See [Styles on Phoenix's screens](#styles-on-phoenixs-screens). It can't put views of its own there, change what a view shows, or follow what happens on those screens. Phoenix draws them from its core, and none of Discord's JavaScript modules exist there. A plugin that looks for one finds nothing, so a plugin that only patches Discord's screens runs without doing anything.
-- Discord's stores are empty and Discord's events never come, as Phoenix keeps its data in its core. Discord's module for requests to its own API doesn't exist, and nothing gives a script the token of the account.
+- A plugin can change a message that you send or edit before it leaves, keep it back, or ask you first. It hears of new, edited and deleted messages, and knows who you are and which servers and channels there are. See [Messages and plugins](#messages-and-plugins). The other stores of Discord are empty and no other event comes, as Phoenix keeps its data in its core. Discord's module for requests to its own API doesn't exist, and nothing gives a script the token of the account.
 - Slash commands, badges, message rules and the inspector work on Discord's JavaScript screens, so they do nothing in Phoenix. Their pages open and say so where the other client's pages do.
-- A sheet, an alert or the setup guide needs a view of Duskcord to show on: its section in the settings or one of its pages. So nothing of Duskcord shows above the chat, and the setup guide opens from its row and not by itself.
+- A sheet or the setup guide needs a view of Duskcord to show on: its section in the settings or one of its pages. So the setup guide opens from its row and not by itself. An alert shows everywhere, as an Android dialog while no view of Duskcord is on screen.
 
 These parts don't need the engine. They run in Phoenix as in the other client:
 
@@ -68,7 +68,7 @@ The layer stands in for what the bundle expects around it:
 - Discord's design system, its settings lists, its navigation, its sheets, alerts, toasts and modals. They have the names of Discord's parts and the look of Phoenix's own settings.
 - Timers, `fetch`, `console`, `URL`, `AbortController`, text encoding and the date and number formats of `Intl`, which QuickJS lacks.
 
-The layer is not Discord. It has no chat, no stores with data, no gateway events and no module for Discord's API.
+The layer is not Discord. It has no chat and no module for Discord's API. Of Discord's stores and events it has the few that the loader can feed, see [Messages and plugins](#messages-and-plugins).
 
 When Phoenix starts, the app makes the engine on a thread of its own, loads the layer, then the bundle, and starts the bundle. From then on the engine only works when the app wakes it, such as for a timer that is due, for the answer to a call, or for something the user did with a view of Duskcord. The engine has limits, so a script that goes wrong can't take Phoenix with it:
 
@@ -76,7 +76,7 @@ When Phoenix starts, the app makes the engine on a thread of its own, loads the 
 - A script that loads may run for 90 seconds, and a turn after that for 20 seconds. A script that takes longer is stopped. The engine then stops for good in this run, as nobody knows what the script left behind.
 - A script that fails doesn't stop the engine. Its error goes to the log.
 
-Scripts reach the app through Duskcord's bridge methods, the same ones as in the other client: the plugin states, the files, the network engine, the crash log, the updates and the others. So both clients keep one set of plugins and settings, in the same files of `files/duskcord`. What React Native's own modules do in the other client, the methods under `duskcord.phoenix.` do here (`PhoenixMethods.kt`): toasts, the clipboard, links, sharing, vibration, the size of the screen, and dates and numbers in the phone's language. None of them reads anything of the user's account.
+Scripts reach the app through Duskcord's bridge methods, the same ones as in the other client: the plugin states, the files, the network engine, the crash log, the updates and the others. So both clients keep one set of plugins and settings, in the same files of `files/duskcord`. What React Native's own modules do in the other client, the methods under `duskcord.phoenix.` do here (`PhoenixMethods.kt`): toasts, the clipboard, links, sharing, vibration, the size of the screen, and dates and numbers in the phone's language. Two of them are how the scripts take part in your messages, see [Messages and plugins](#messages-and-plugins). None of them reads the sign-in of the account.
 
 A request of a script goes through a client of Duskcord's own (`JsFetch.kt`), not through Discord's:
 
@@ -98,10 +98,10 @@ Duskcord adds a section named Duskcord at the top of Phoenix's settings, below t
 
 The bundle draws the section and every page behind it, so they are the pages of the other client: the plugins with their switches, filters and settings pages, the plugin and theme stores, the updates, the network engine, the crash log, the log files, the console, the setup guide and the others. A page that a plugin registers for its settings opens the same way. Some parts look different, as Phoenix has other views than React Native:
 
-- A sheet and an alert are both Phoenix's sheet, which comes up from the bottom.
+- A sheet and an alert are both Phoenix's sheet, which comes up from the bottom. While no view of Duskcord is on screen, as in a chat, an alert is an Android dialog with the title, the text and up to three buttons of the alert. An alert that isn't made of Discord's alert parts waits for a view of Duskcord.
 - A modal, such as the setup guide, is one more page, with Phoenix's arrow back.
 - A row that spreads its parts apart and wraps, such as the themes of the setup guide, has no space between the parts of one row.
-- The rows about React Native and Hermes say that Phoenix has neither.
+- Phoenix has no React Native and no Hermes. The row about React Native names Duskcord's own layer, and the row about Hermes names QuickJS, the engine that Duskcord brings.
 - A background that runs from one color into another goes from left to right or from top to bottom, as Phoenix knows no other direction. Of several runs on top of each other, the first color of the first and the last color of the last remain.
 
 Phoenix has views of its own for some parts, and the pages use them: a slider is Phoenix's slider, and a row whose parts don't fit goes on in a next row. A width in percent is a share of the view around it, and a part that is off takes no touches.
@@ -261,6 +261,39 @@ The names of the views are in [Phoenix's log file](#phoenixs-log-file-and-consol
 
 The loader's tests run the built bundle with a sheet and with a plugin, and check the props that a small screen of Phoenix gets (`EngineStylesTest.kt`). No test runs in Phoenix itself.
 
+## Messages and plugins
+
+Many plugins work on messages. In the other client they patch Discord's `sendMessage` and `editMessage`, and listen to Discord's actions such as `MESSAGE_CREATE`. Phoenix sends and receives in its core. But the core asks its Java side for every request, and gets every message of Discord's gateway from it. The loader stands at that door (`PhoenixMessages.kt` and the other files of the loader's `phoenix/discord` folder), and the layer turns what passes into what plugins know (`messages.ts` and `gateway.ts` in `bundle/phoenix/discord`). So a plugin that works on messages runs unchanged.
+
+A message that you send or edit:
+
+- The loader looks at the requests of the core only while a plugin has a patch on `sendMessage` or `editMessage`. Of those it takes the ones that send a message to a channel or edit the text of one, by their method and address.
+- The request waits, and the layer calls Discord's function with the channel and the text, the way Discord's own code calls it. The patches of the plugins run. What reaches the function behind them is what leaves: the same request with the new text. Every other byte of the request stays as Phoenix wrote it.
+- A patch that returns without a call of the function keeps the message back. In its place Phoenix's Java side gets a request without headers and without a text, to an address on the phone where nothing listens. So nothing is sent, and Phoenix hears that the request failed. When Phoenix tries the message again, it fails again without a second question.
+- A patch can ask first, with an alert. The message waits for your answer, for up to 2 minutes. In a chat, the alert is an Android dialog.
+- Discord's word `@silent` at the start of a text works as in the other client. Phoenix's core takes the word off before the request. So a patch gets the text with the word, and a word that a patch adds becomes the flag of the message.
+- A patch changes the text. Files, stickers and the message that it answers stay as they are.
+- Scripts that don't answer within 4 seconds lose the message, which leaves as it came. After 3 such messages the scripts get no more until the next start. A patch that fails doesn't stop a message either: it leaves as it came.
+- Duskcord can't send a message by itself in Phoenix. A call of `sendMessage` that no message of yours waits for fails.
+
+What Discord's gateway tells:
+
+- The loader passes on the gateway's messages of these kinds as they are: a new, an edited and a deleted message, and a new, a changed and a deleted channel or server. The layer dispatches Discord's action for each, so `onFluxEventDispatched('MESSAGE_CREATE', ...)` works.
+- Of the first message of a connection, the loader takes only your id, name and avatar, and the ids and names of the servers and channels, with the member count of each server. `UserStore`, `ChannelStore`, `GuildStore` and `GuildMemberCountStore` answer from that. Nothing else of that message reaches a script.
+- No other kind comes, and the other stores stay empty. Discord's action `CONNECTION_OPEN` is not dispatched, as Duskcord opens its setup guide after it, which only shows in Phoenix's settings.
+
+So plugins see the texts of messages in Phoenix, as they do in the other client. What stays out of their reach, and out of the loader's:
+
+- The loader never reads the value of a header of a request, where the sign-in of the account is. It reads the names of the headers and passes over the values by their length. A request that is held back leaves without any header.
+- It never reads what the core sends to the gateway, where the sign-in is too.
+- Nothing of a message goes to Phoenix's log file: no text, no name and no address.
+
+The numbers of Phoenix's modules and their fields change with any update of Discord. The loader reads them at each start from the table of names in Discord's code (`HostFrame.kt`). A Discord without that table, or with other names for its requests, gets no patches on messages, and the log file says so.
+
+If Phoenix closes by a crash while messages first go to the scripts, they get none from the next start on (`MessagesGuard.kt`), until the next version of Duskcord. Duskcord says so once. Messages are new for the scripts until 5 of them passed over 20 seconds without a crash.
+
+The loader's tests send requests as Phoenix builds them through the built bundle with plugins, and check the bytes that leave (`EngineMessagesTest.kt`). No test runs in Phoenix itself.
+
 ## Phoenix's log file and console
 
 With the engine, the Console page is the console of the other client. It shows what the scripts wrote, and "Save logs to a file" writes those lines to the console's files, with tokens, passwords, keys and e-mail addresses hidden as in the other client.
@@ -288,6 +321,7 @@ For the file, the lines wait in memory from the start of the process, until Phoe
 - The errors on batches, with the place where reading stopped.
 - How long the engine's scripts took to load, and how much memory the engine uses once it runs.
 - How many style rules change Phoenix's screens, and why they stop. Never a rule, a name or a value.
+- Whether Duskcord found Phoenix's host names, when the first message went to the scripts, when they first changed or kept one, and how many servers and channels the gateway told of. Never a message, a name, an address or a header.
 - Which of Discord's themes Phoenix shows, how many views hold colors when a theme comes or goes, and why themes stay off Phoenix's screens. Never the name of a theme of Duskcord, and never a color.
 - An error that stopped a script or the engine, at most 4000 characters of it. What a script writes to its console doesn't go here. It goes to Android's log and to the console of the bundle.
 - A link, a dialog or a request that failed for a script, with the kind of the error only.
@@ -296,6 +330,6 @@ They never hold a text that the user wrote or sees.
 
 ## Credit
 
-The format of the batches and events, the way Duskcord finds the settings and adds pages to them, the layouts of the rows and pages, the props that hold colors, and the names and values of Phoenix's colors come from [Sunbird](https://github.com/sunbird-tools/sunbird), a mod for Phoenix. Its contributors license it under the EUPL-1.2. The compatibility clause of the EUPL-1.2 lets Duskcord distribute this code under the GPL-3.0, like the rest of Duskcord. The files with code ported from Sunbird say so at the top.
+The format of the batches and events, the way Duskcord finds the settings and adds pages to them, the layouts of the rows and pages, the props that hold colors, the names and values of Phoenix's colors, the format of the calls between Phoenix's core and its Java side, and the way a request waits and leaves later come from [Sunbird](https://github.com/sunbird-tools/sunbird), a mod for Phoenix. Its contributors license it under the EUPL-1.2. The compatibility clause of the EUPL-1.2 lets Duskcord distribute this code under the GPL-3.0, like the rest of Duskcord. The files with code ported from Sunbird say so at the top.
 
 The JavaScript engine is [QuickJS](https://bellard.org/quickjs/), which the loader uses through [quickjs-kt](https://github.com/dokar3/quickjs-kt). quickjs-kt has the Apache License 2.0.

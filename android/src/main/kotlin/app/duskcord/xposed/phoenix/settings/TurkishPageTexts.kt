@@ -62,7 +62,8 @@ internal object TurkishPageTexts : PageTexts {
             "kullan."
     override fun developerModeFailed(reason: String) = "Geliştirici Modu değiştirilemedi: $reason"
     override val copied = "Panoya kopyalandı"
-    override val notInPhoenix = "Phoenix'te yok"
+    override val phoenixLayer = "Duskcord'un Phoenix katmanı"
+    override val notRunning = "Kapalı, çünkü Duskcord'un betik motoru çalışmıyor"
     override val savedForOtherClient = "Burada kaydedilir, şimdilik diğer istemcide çalışır."
     override val onlyInOtherClient = "Şimdilik yalnızca diğer istemcide."
 
@@ -557,6 +558,9 @@ internal object TurkishPageTexts : PageTexts {
     override val styleRulesOff =
         "Yeni stiller ekrandayken Phoenix kapandı, bu yüzden Duskcord o stilleri Phoenix'in ekranlarında kapattı. " +
             "Yeniden denemek için stil sayfanı değiştir ya da stilleri ekleyen eklentiyi kapat."
+    override val messagesOff =
+        "Eklentiler mesajlarına bakarken Phoenix kapandı. Eklentiler, Duskcord'un bir sonraki güncellemesine kadar " +
+            "Phoenix'te mesajlara dokunmayacak."
     override val engineOff =
         "Duskcord eklentileri çalıştırırken Phoenix kapandı, bu yüzden eklentiler Phoenix'te şimdi kapalı. " +
             "Ayarlar > Duskcord bölümünden yeniden açabilirsin."

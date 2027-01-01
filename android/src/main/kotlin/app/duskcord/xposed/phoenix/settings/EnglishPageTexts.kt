@@ -59,7 +59,8 @@ internal object EnglishPageTexts : PageTexts {
         "Exposes internal Duskcord APIs for development purposes. Makes client mod detection easier. Use with caution."
     override fun developerModeFailed(reason: String) = "Failed to toggle Developer Mode: $reason"
     override val copied = "Copied to clipboard"
-    override val notInPhoenix = "Not part of Phoenix"
+    override val phoenixLayer = "Duskcord's own layer for Phoenix"
+    override val notRunning = "Off, as Duskcord's engine for scripts doesn't run"
     override val savedForOtherClient = "Saved here, works in the other client for now."
     override val onlyInOtherClient = "Only in the other client for now."
 
@@ -544,6 +545,9 @@ internal object EnglishPageTexts : PageTexts {
     override val styleRulesOff =
         "Phoenix closed while new styles were on its screens, so Duskcord turned those styles off there. Change " +
             "your style sheet, or turn off the plugin that adds them, to try again."
+    override val messagesOff =
+        "Phoenix closed while plugins looked at your messages there. Plugins leave messages alone in Phoenix until " +
+            "the next Duskcord update."
     override val engineOff =
         "Phoenix closed while Duskcord ran its plugins, so plugins are off in Phoenix now. You can turn them on again " +
             "in Settings > Duskcord."

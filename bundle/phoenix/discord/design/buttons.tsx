@@ -49,6 +49,27 @@ const Heights: Record<string, number> = { sm: 32, md: 40, lg: 48 }
 const Corners: Record<string, number> = { sm: 8, md: 12, lg: 12 }
 const Paddings: Record<string, number> = { sm: 12, md: 16, lg: 20 }
 
+/** A button of an alert that Android shows as a dialog. */
+export interface DialogButton {
+    text: string
+    variant?: string
+    onPress?: () => unknown
+}
+
+/** What an alert that Android shows as a dialog is made of. */
+export interface DialogParts {
+    /** The props of the alert: its title, its content and its buttons. */
+    modal?: AnyProps
+    /** The buttons in the order they stand in the alert. */
+    buttons: DialogButton[]
+}
+
+/**
+ * Set around an alert that Android shows as a dialog, as no view of Duskcord is on screen to hang a sheet on. The
+ * alert and its buttons then draw nothing. They write what they are into this.
+ */
+export const DialogContext = createContext<DialogParts | null>(null)
+
 /** What a button of an alert needs to close the alert it is in. */
 export const AlertContext = createContext<{ close(): void } | null>(null)
 
@@ -145,8 +166,18 @@ export function Button(props: AnyProps) {
  */
 export function AlertActionButton(props: AnyProps) {
     const alert = useContext(AlertContext)
+    const dialog = useContext(DialogContext)
     const [busy, setBusy] = useState(false)
     const { onPress, ...rest } = props
+
+    if (dialog) {
+        dialog.buttons.push({
+            text: String(props.text ?? ''),
+            variant: props.variant,
+            onPress,
+        })
+        return null
+    }
 
     return (
         <Button

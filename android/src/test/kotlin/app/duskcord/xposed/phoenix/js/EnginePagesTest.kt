@@ -548,7 +548,7 @@ class EnginePagesTest {
     }
 
     @Test
-    fun `the rows about React Native and Hermes say that Phoenix has neither`() = FakeApp.onEngineThread {
+    fun `the rows about React Native and Hermes say what Duskcord runs on in Phoenix`() = FakeApp.onEngineThread {
         val world = World()
         world.startInSettings()
         world.pressInSection("Duskcord")
@@ -557,7 +557,8 @@ class EnginePagesTest {
         val texts = world.phoenix.texts(world.top)
         assertTrue("React" in texts, "the row of React, which Duskcord brings: $texts")
         assertTrue("React Native" in texts && "Hermes" in texts, "$texts")
-        assertEquals(2, texts.count { it == "Phoenix'te yok" }, "$texts")
+        assertEquals(1, texts.count { it == "Duskcord'un Phoenix katmanı" }, "$texts")
+        assertEquals(1, texts.count { it == "QuickJS, Duskcord'un kendi motoru" }, "$texts")
         assertEquals(emptyList(), texts.filter { "undefined" in it || it == "0.0.0" })
         world.assertHealthy()
     }

@@ -1,4 +1,14 @@
 import { namedStore } from '../discord/flux'
+import {
+    channels,
+    currentUserId,
+    dataVersion,
+    gatewayReady,
+    guilds,
+    memberCounts,
+    onGatewayReady,
+    users,
+} from '../discord/gateway'
 import { define, esModule } from '../metro/table'
 import { appWindow } from '../native/app'
 import {
@@ -15,8 +25,9 @@ import type { Store } from '../discord/flux'
  * Discord's stores, which hold what the app knows: the user, the channels, the theme and so on.
  *
  * Phoenix keeps all of this in its Rust core, out of reach. The stores here have the right names and answer what
- * Duskcord can know. A store answers a question it can't know with nothing, so a plugin that asks goes on without
- * the answer. It does not stop.
+ * Duskcord can know: the theme, the language, and what Discord's gateway told about the user, the servers and the
+ * channels, see `discord/gateway.ts`. A store answers a question it can't know with nothing, so a plugin that asks
+ * goes on without the answer. It does not stop.
  */
 
 const NoList: readonly unknown[] = Object.freeze([])
@@ -133,9 +144,9 @@ let connected = false
 const GatewayConnectionStore = namedStore(
     'GatewayConnectionStore',
     {
-        isConnected: () => connected,
+        isConnected: () => connected || gatewayReady(),
         isTryingToConnect: () => false,
-        isConnectedOrOverlay: () => connected,
+        isConnectedOrOverlay: () => connected || gatewayReady(),
         lastTimeConnectedChanged: () => 0,
     },
     () => ({
@@ -145,48 +156,104 @@ const GatewayConnectionStore = namedStore(
     }),
 )
 
-interface User {
-    id: string
-    username?: string
-    globalName?: string | null
-    discriminator?: string
-    avatar?: string | null
-    bot?: boolean
+type User = typeof users extends Map<string, infer U> ? U : never
+
+/**
+ * A list or a table made of what the gateway told, made anew only after that changed. React asks a store again and
+ * again and takes a new value for a change.
+ */
+function fresh<T>(make: () => T): () => T {
+    let made: T
+    let at = -1
+
+    return () => {
+        if (at !== dataVersion()) {
+            made = make()
+            at = dataVersion()
+        }
+        return made
+    }
 }
 
-const users = new Map<string, User>()
-let currentUserId: string | undefined
+const userTable = fresh(() => Object.fromEntries(users))
+const guildTable = fresh(() => Object.fromEntries(guilds))
+const guildIds = fresh(() => [...guilds.keys()])
 
 const UserStore = namedStore(
     'UserStore',
     {
-        getCurrentUser: () =>
-            currentUserId ? users.get(currentUserId) : undefined,
+        getCurrentUser: () => {
+            const id = currentUserId()
+            return id ? users.get(id) : undefined
+        },
         getUser: (id: string) => users.get(id),
-        getUsers: () => Object.fromEntries(users),
+        getUsers: () => userTable(),
         findByTag: () => undefined,
         filter: (test: (user: User) => boolean) =>
             [...users.values()].filter(test),
         forEach: (visit: (user: User) => void) => users.forEach(visit),
     },
-    () => ({
-        CONNECTION_OPEN(action) {
-            const user = (action as { user?: User }).user
-            if (user?.id) {
-                currentUserId = user.id
-                users.set(user.id, user)
-            }
-        },
-    }),
+    // People who write a message are remembered
+    () => ({ MESSAGE_CREATE() {} }),
 )
 
-for (const store of [
-    ThemeStore,
-    LocaleStore,
+/** A store of channels or servers changes with these actions of the gateway. */
+const changesWith = (...types: string[]) =>
+    Object.fromEntries(types.map(type => [type, () => {}]))
+
+const ChannelStore = namedStore(
+    'ChannelStore',
+    {
+        getChannel: (id: string) => channels.get(id),
+        hasChannel: (id: string) => channels.has(id),
+        getSortedPrivateChannels: () => NoList,
+        getDMUserIds: () => NoList,
+        getPrivateChannelsVersion: () => 0,
+    },
+    () =>
+        changesWith(
+            'CHANNEL_CREATE',
+            'CHANNEL_UPDATES',
+            'CHANNEL_DELETE',
+            'GUILD_CREATE',
+            'GUILD_DELETE',
+        ),
+)
+
+const GuildStore = namedStore(
+    'GuildStore',
+    {
+        getGuild: (id: string) => guilds.get(id),
+        getGuilds: () => guildTable(),
+        getGuildIds: () => guildIds(),
+        getGuildCount: () => guilds.size,
+    },
+    () => changesWith('GUILD_CREATE', 'GUILD_DELETE'),
+)
+
+const GuildMemberCountStore = namedStore(
+    'GuildMemberCountStore',
+    {
+        getMemberCount: (id: string) => memberCounts.get(id),
+        getOnlineCount: () => undefined,
+    },
+    () => changesWith('GUILD_CREATE', 'GUILD_DELETE'),
+)
+
+const told = [
     GatewayConnectionStore,
     UserStore,
-])
-    defineStore(store)
+    ChannelStore,
+    GuildStore,
+    GuildMemberCountStore,
+]
+
+// The first message of a connection fills all of them at once
+onGatewayReady(() => {
+    for (const store of told) store.emitChange()
+})
+
+for (const store of [ThemeStore, LocaleStore, ...told]) defineStore(store)
 
 const NoMap: ReadonlyMap<string, unknown> = new Map()
 
@@ -222,18 +289,8 @@ const NoPresences = Object.freeze({
  * for the rest.
  */
 const Quiet: Record<string, Record<string, () => unknown>> = {
-    ChannelStore: {
-        getSortedPrivateChannels: () => NoList,
-        getDMUserIds: () => NoList,
-        getPrivateChannelsVersion: () => 0,
-    },
-    GuildStore: {},
     GuildMemberStore: {
         getMembers: () => NoList,
-    },
-    GuildMemberCountStore: {
-        getMemberCount: () => undefined,
-        getOnlineCount: () => undefined,
     },
     GuildChannelStore: {
         getChannels: () => ({ SELECTABLE: NoList, VOCAL: NoList, count: 0 }),

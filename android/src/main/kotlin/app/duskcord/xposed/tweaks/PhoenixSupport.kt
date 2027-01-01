@@ -26,6 +26,8 @@ import app.duskcord.xposed.phoenix.PhoenixBridge
 import app.duskcord.xposed.phoenix.PhoenixLog
 import app.duskcord.xposed.phoenix.PhoenixLogger
 import app.duskcord.xposed.phoenix.PhoenixStartup
+import app.duskcord.xposed.phoenix.discord.MessagesGuard
+import app.duskcord.xposed.phoenix.discord.PhoenixMessages
 import app.duskcord.xposed.phoenix.js.EngineGuard
 import app.duskcord.xposed.phoenix.js.EngineSession
 import app.duskcord.xposed.phoenix.js.PhoenixEngine
@@ -43,12 +45,14 @@ import app.duskcord.xposed.phoenix.theme.PhoenixColors
 import app.duskcord.xposed.phoenix.theme.PhoenixColorsFile
 import app.duskcord.xposed.phoenix.ui.Layouts
 import app.duskcord.xposed.phoenix.ui.PropTable
+import app.duskcord.xposed.phoenix.wire.HostNames
 import app.duskcord.xposed.tweak
 import app.duskcord.xposed.tweaks.base.receiveActivity
 import app.duskcord.xposed.tweaks.base.receiveContext
 import app.duskcord.xposed.tweaks.bridge.DuskcordBridgeRegistry
 import app.duskcord.xposed.tweaks.plugins.pluginPaths
 import org.luckypray.dexkit.query.FindClass
+import org.luckypray.dexkit.query.enums.StringMatchType
 import java.io.File
 import java.lang.ref.WeakReference
 
@@ -70,6 +74,12 @@ private val PROP_TABLE_NAMES =
 
 /** Where [DexFinder] keeps the classes that use all of [PROP_TABLE_NAMES]. */
 private const val PROP_TABLE_KEY = "phoenix:propTableClasses"
+
+/** Where [DexFinder] keeps the classes that build Phoenix's table of host names. */
+private const val HOST_NAMES_KEY = "phoenix:hostNameClasses"
+
+/** The table has thousands of places. A list with fewer is another one. */
+private const val MIN_HOST_NAMES = 500
 
 /** The activity on the screen, for the dialogs of Duskcord's pages. */
 @Volatile
@@ -155,6 +165,7 @@ private fun Tweak.startPages(bridge: PhoenixBridge?, context: Context, plog: Pho
     val app = context.applicationContext ?: context
     Thread({
         var styles = false
+        var messages = false
         try {
             val files = File(appInfo.dataDir, DuskcordConstants.FILES_DIR)
             val logs = LogFiles(File(files, "logs"), Process.myPid())
@@ -218,6 +229,7 @@ private fun Tweak.startPages(bridge: PhoenixBridge?, context: Context, plog: Pho
             plog.i("Duskcord's pages are ready for Phoenix's settings, with ${table.size} props, and $drawnBy")
             if (engine != null) {
                 styles = startStyles(bridge, app, files, crashes, table, plog)
+                messages = startMessages(bridge, app, files, crashes, engine, plog)
                 engine.start()
                 jsSession = engine.session
             }
@@ -226,6 +238,8 @@ private fun Tweak.startPages(bridge: PhoenixBridge?, context: Context, plog: Pho
         } finally {
             // No scripts hand over rules then, so the batches needn't be read for them
             if (!styles) bridge?.styles?.stop()
+            // And no scripts want messages
+            if (!messages) bridge?.messages?.stop()
         }
     }, "Duskcord Phoenix").apply { isDaemon = true }.start()
 }
@@ -309,6 +323,81 @@ private fun startStyles(
     }
     bridge.styles.start(table, guard)
     return true
+}
+
+/**
+ * Lets Duskcord's scripts get the messages of Discord in Phoenix: the one that the user sends, before it leaves, and
+ * what the gateway tells about messages, see [PhoenixMessages]. Tells the user when a crash turned that off.
+ */
+private fun startMessages(
+    bridge: PhoenixBridge,
+    context: Context,
+    files: File,
+    crashes: CrashStore,
+    engine: PhoenixEngine,
+    plog: PhoenixLogger,
+): Boolean {
+    if (bridge.messages.stopped) return false
+
+    val guard = MessagesGuard(File(files, "phoenix"), DuskcordConstants.LOADER_VERSION, Process.myPid()) { pid ->
+        processCrashed(context, pid, crashes)
+    }
+    when (guard.start()) {
+        MessagesGuard.Start.ALLOWED -> Unit
+        MessagesGuard.Start.TURNED_OFF -> {
+            plog.w("Phoenix closed by a crash while plugins got the messages of Discord, so they get none now")
+            tell(context, files) { it.messagesOff }
+            return false
+        }
+
+        MessagesGuard.Start.OFF -> {
+            plog.w("Plugins get no messages of Discord in Phoenix until the next version, after a crash")
+            return false
+        }
+    }
+
+    val names = readHostNames(plog) ?: return false
+    bridge.messages.start(names, guard) { method, args ->
+        // Throws if the scripts can't get the call, which the caller takes as a no
+        engine.session.call(PhoenixMessages.MODULE, method, args)
+        true
+    }
+    return true
+}
+
+/**
+ * Phoenix's table of host names is a static array of the class whose code joins it from long texts. The texts hold
+ * the pieces of [HostNames.ANCHORS]. The log file says why it wasn't found.
+ */
+private fun readHostNames(plog: PhoenixLogger): HostNames? {
+    val classes = DexFinder.findValue(
+        HOST_NAMES_KEY,
+        { names: List<String> -> names.joinToString(",") },
+        { text -> text.split(',').filter(String::isNotEmpty) },
+    ) {
+        HostNames.ANCHORS.flatMap { anchor ->
+            findClass(FindClass().apply { matcher { addUsingString(anchor, StringMatchType.Contains) } }).map { it.name }
+        }.distinct()
+    }
+    if (classes == null) {
+        plog.w("DexKit couldn't search Discord's code for Phoenix's host names, so plugins don't see messages")
+        return null
+    }
+
+    for (name in classes) {
+        val names = runCatching {
+            val field = Class.forName(name, false, DexFinder.classLoader).declaredFields.singleOrNull {
+                java.lang.reflect.Modifier.isStatic(it.modifiers) && it.type == Array<String>::class.java
+            } ?: return@runCatching null
+            field.isAccessible = true
+            (field.get(null) as? Array<*>)?.map { it as? String ?: "" }
+        }.getOrNull() ?: continue
+        if (names.size < MIN_HOST_NAMES) continue
+        val table = HostNames(names)
+        if (table.known) return table
+    }
+    plog.w("${classes.size} classes build Phoenix's host names, none with a table that Duskcord can read, so plugins don't see messages")
+    return null
 }
 
 /**

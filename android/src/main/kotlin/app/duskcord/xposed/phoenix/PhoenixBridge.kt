@@ -2,8 +2,10 @@ package app.duskcord.xposed.phoenix
 
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import app.duskcord.xposed.HookScope
 import app.duskcord.xposed.hook
+import app.duskcord.xposed.phoenix.discord.PhoenixMessages
 import app.duskcord.xposed.phoenix.js.JsBatch
 import app.duskcord.xposed.phoenix.js.JsLink
 import app.duskcord.xposed.phoenix.js.JsViews
@@ -26,6 +28,8 @@ import de.robv.android.xposed.XposedBridge
 import java.lang.ref.WeakReference
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 /** After this many failures, Duskcord leaves Phoenix's screens alone until the next start. */
 private const val MAX_FAILURES = 3
@@ -51,6 +55,9 @@ private const val CORE_THREAD = "wasm-guest"
  * Every batch on its way to Phoenix's Java side, the core's and Duskcord's own, goes through [painter], which gives it
  * the colors of Duskcord's theme. The painter works apart from Duskcord's pages, so a theme also shows without them.
  *
+ * - The core asks the modules of Phoenix's Java side through `invoke(byte[])`, and they answer with events through
+ *   another static method. Duskcord's scripts get the messages of Discord there, see [messages].
+ *
  * Nothing changes before [start], as Duskcord needs Phoenix's prop table to read and write props.
  */
 internal class PhoenixBridge(private val guestHostClass: Class<*>, private val log: PhoenixLogger) {
@@ -74,6 +81,41 @@ internal class PhoenixBridge(private val guestHostClass: Class<*>, private val l
     private var stylesBroken = false
 
     private var survey: ScreenSurvey? = null
+
+    /** Where the core's calls to the modules of Phoenix's Java side come in. Null in a Discord without it. */
+    private val invoke: Method? = guestHostClass.declaredMethods.singleOrNull { method ->
+        method.name == "invoke" &&
+            method.returnType == ByteArray::class.java &&
+            method.parameterTypes.contentEquals(arrayOf<Class<*>>(ByteArray::class.java))
+    }
+
+    /** Away from Phoenix's own threads: a message that waited leaves from here, and the gateway's first message is read here. */
+    private val messageWorker = ScheduledThreadPoolExecutor(1) { work ->
+        Thread(work, "Duskcord Phoenix messages").apply { isDaemon = true }
+    }
+
+    /** What Duskcord's scripts get of Discord's messages. */
+    val messages = PhoenixMessages(
+        info = { log.i(it) },
+        warn = { log.w(it) },
+        clock = SystemClock::elapsedRealtime,
+        release = { frame -> messageWorker.execute { release(frame) } },
+        later = { ms, work ->
+            messageWorker.schedule({ messaging(work) }, ms, TimeUnit.MILLISECONDS)
+            Unit
+        },
+        work = { work -> messageWorker.execute { messaging(work) } },
+    )
+
+    /** The core whose calls come through [invoke]. */
+    @Volatile
+    private var callingGuest = WeakReference<Any>(null)
+
+    /** True on the thread that hands a message that waited to Phoenix's Java side, so the hook lets it by. */
+    private val releasing = ThreadLocal<Boolean>()
+
+    @Volatile
+    private var messagesBroken = false
 
     /** The core whose batches the painter reads, and the handler of its thread. */
     @Volatile
@@ -163,6 +205,10 @@ internal class PhoenixBridge(private val guestHostClass: Class<*>, private val l
         js?.base(name)
     }
 
+    /** Whether views that JS drew are in Phoenix's settings right now. A sheet of a script needs one to hang on. */
+    val showsJsViews: Boolean
+        get() = screen?.shows == Shows.JS
+
     /** The padding and the height of the bar on top of Phoenix's own pages, once its settings were open. */
     val headerMeasures: Pair<List<Float>, Double>?
         get() = screen?.headerMeasures
@@ -204,6 +250,13 @@ internal class PhoenixBridge(private val guestHostClass: Class<*>, private val l
     }
 
     fun install() {
+        try {
+            installMessages()
+        } catch (e: Throwable) {
+            messages.stop()
+            log.e("Failed to hook Phoenix's bridge for the messages of Discord", e)
+        }
+
         applyOps.hook {
             before {
                 // From the batch as the core sent it, as the styles follow the core's views
@@ -337,6 +390,97 @@ internal class PhoenixBridge(private val guestHostClass: Class<*>, private val l
         tellMissingProps()
         scheduleTicks()
     }
+
+    // region Messages
+
+    /** Hooks both ways between the core and the modules of Phoenix's Java side. Without them [messages] does nothing. */
+    private fun installMessages() {
+        val invoke = invoke
+        val events = hostEventQueue()
+        val numberOf = events?.parameterTypes?.get(1)?.declaredMethods?.singleOrNull { method ->
+            method.parameterTypes.isEmpty() && method.returnType == Int::class.javaPrimitiveType
+        }
+        if (invoke == null || events == null || numberOf == null) {
+            val missing = when {
+                invoke == null -> "no way in for the core's calls"
+                events == null -> "no queue for the events of its modules"
+                else -> "events without a number"
+            }
+            log.w("Phoenix's bridge has $missing that Duskcord knows, so plugins don't see the messages of Discord")
+            messages.stop()
+            return
+        }
+        invoke.isAccessible = true
+        events.isAccessible = true
+        numberOf.isAccessible = true
+
+        invoke.hook {
+            before {
+                // A message that waited comes through here again when it leaves
+                if (releasing.get() == true || !messages.takesCalls) return@before
+                val frame = args[0] as? ByteArray ?: return@before
+                val guest = thisObject ?: return@before
+                if (callingGuest.get() !== guest) callingGuest = WeakReference(guest)
+                // The core gets no answer for now. Discord's answer finds it by the number of the request.
+                messaging { if (messages.call(frame)) result = null }
+            }
+        }
+        events.hook {
+            before {
+                if (!messages.takesEvents) return@before
+                val event = args[1] ?: return@before
+                val body = args[2] as? ByteArray ?: return@before
+                messaging { messages.event(numberOf.invoke(event) as Int, body) }
+            }
+        }
+        log.i("Hooked Phoenix's bridge: invoke, and ${events.name} for the events of its modules")
+    }
+
+    /**
+     * The static method that queues an event of a module for the core: `(GuestHost, event, byte[], Function0,
+     * Function0, ?, int)`, with Kotlin's mask of default arguments last. The event is an interface that tells its
+     * number, and the bytes are its body, which for the gateway is a message as text.
+     */
+    private fun hostEventQueue(): Method? = guestHostClass.declaredMethods.singleOrNull { method ->
+        val params = method.parameterTypes
+        Modifier.isStatic(method.modifiers) &&
+            method.returnType == Void.TYPE &&
+            params.size == 7 &&
+            params[0] == guestHostClass &&
+            params[1].isInterface &&
+            params[2] == ByteArray::class.java &&
+            params[6] == Int::class.javaPrimitiveType
+    }
+
+    /** Hands [frame] to Phoenix's Java side, as the core would. Runs on [messageWorker]. */
+    private fun release(frame: ByteArray) {
+        val guest = callingGuest.get() ?: return
+        val invoke = invoke ?: return
+        releasing.set(true)
+        try {
+            invoke.invoke(guest, frame)
+        } catch (e: Throwable) {
+            log.w("A message that waited for Duskcord's scripts couldn't leave: ${(e.cause ?: e).javaClass.simpleName}")
+        } finally {
+            releasing.set(false)
+        }
+    }
+
+    /** Runs [block], and keeps the scripts away from messages after it failed once. Phoenix's own work goes on. */
+    private inline fun messaging(block: () -> Unit) {
+        if (messagesBroken) return
+        try {
+            block()
+        } catch (e: Throwable) {
+            messagesBroken = true
+            messages.stop()
+            // Only the kind of the error and its place in Duskcord's code. Its text could hold a piece of a message.
+            val place = e.stackTrace.firstOrNull { it.className.startsWith("app.duskcord") }
+            log.w("Failed to hand a message to Duskcord's scripts (${e.javaClass.simpleName} at $place), so plugins don't see messages until the next start")
+        }
+    }
+
+    // endregion
 
     // region Styles
 
