@@ -470,4 +470,4 @@ For an update, raise the `version` in `manifest.json` and publish again. Never c
 
 Each script is also compiled with Discord's version of Hermes during the build.
 
-Not tested yet: the built-in message plugins, Text Replace, and its settings page on a phone, the tags, the order by newest, and the screenshots of the store on a phone, and the workflows on GitHub.
+Not tested yet: the built-in message plugins, the message plugins of the store such as Text Replace, and their settings pages on a phone, the tags, the order by newest, and the screenshots of the store on a phone, and the workflows on GitHub.

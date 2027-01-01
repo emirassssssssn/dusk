@@ -292,7 +292,7 @@ The numbers of Phoenix's modules and their fields change with any update of Disc
 
 If Phoenix closes by a crash while messages first go to the scripts, they get none from the next start on (`MessagesGuard.kt`), until the next version of Duskcord. Duskcord says so once. Messages are new for the scripts until 5 of them passed over 20 seconds without a crash.
 
-The loader's tests send requests as Phoenix builds them through the built bundle with plugins, and check the bytes that leave (`EngineMessagesTest.kt`). No test runs in Phoenix itself.
+The loader's tests send requests as Phoenix builds them through the built bundle with plugins, and check the bytes that leave (`EngineMessagesTest.kt`). The message plugins of the store run there too, each as the store builds it. No test runs in Phoenix itself.
 
 ## Phoenix's log file and console
 

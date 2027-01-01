@@ -10,6 +10,7 @@ import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -349,7 +350,8 @@ class EngineMessagesTest {
 
     @Test
     fun `the plugins that Duskcord builds start with the door open, and a plain message passes them`() = FakeApp.onEngineThread {
-        val world = World(withPlugins = true)
+        // Quiet Messages goes by the clock of the day, so it gets hours that never come
+        val world = World(withPlugins = true, files = settings("emirassn.quiet-messages", """{"from":"-","to":"-"}"""))
 
         // Text Replace has a patch on the function, without rules yet
         assertTrue(world.messages.takesCalls)
@@ -374,6 +376,164 @@ class EngineMessagesTest {
     }
 
     @Test
+    fun `Dice Roller, as Duskcord builds it, rolls the dice of a message in Phoenix`() = FakeApp.onEngineThread {
+        val world = World(listOf(built("emirassn.dice-roller")))
+
+        world.send("I got {2d6}")
+
+        val text = world.text(world.released.single())
+        val roll = assertNotNull(Regex("""I got 🎲 2d6: \*\*(\d+)\*\* \(([1-6]) \+ ([1-6])\)""").matchEntire(text), text)
+        val (total, first, second) = roll.destructured
+        assertEquals(total.toInt(), first.toInt() + second.toInt())
+        world.assertHealthy()
+    }
+
+    @Test
+    fun `Inline Calculator, as Duskcord builds it, writes the result into a message and into an edit`() = FakeApp.onEngineThread {
+        val world = World(listOf(built("emirassn.inline-calculator")))
+
+        world.send("that makes {=2+3*4}")
+        assertEquals("that makes 14", world.text(world.released.single()))
+
+        world.edit("with tax {= 250 + 20%}")
+        assertEquals("with tax 300", world.text(world.released.last()))
+        world.assertHealthy()
+    }
+
+    @Test
+    fun `Quick Timestamps, as Duskcord builds it, turns a time into Discord's tag for it`() = FakeApp.onEngineThread {
+        val world = World(listOf(built("emirassn.quick-timestamps")))
+
+        world.send("see you {in 2 hours}, or on {2027-03-05 18:30}")
+
+        // The second number is that evening in the time zone of the test, whichever it is
+        val text = world.text(world.released.single())
+        assertTrue(Regex("""see you <t:\d+:R>, or on <t:1804\d{6}:f>""").matches(text), text)
+        world.assertHealthy()
+    }
+
+    @Test
+    fun `Text Styles, as Duskcord builds it, changes the letters of a message`() = FakeApp.onEngineThread {
+        val world = World(listOf(built("emirassn.text-styles")))
+
+        world.send(".mock hello there")
+
+        assertEquals("hElLo ThErE", world.text(world.released.single()))
+        world.assertHealthy()
+    }
+
+    @Test
+    fun `Embed Fix, as Duskcord builds it, moves the link of a post to its preview site`() = FakeApp.onEngineThread {
+        val world = World(listOf(built("emirassn.embed-fix")))
+
+        world.send("look https://x.com/someone/status/123456")
+
+        assertEquals("look https://fxtwitter.com/someone/status/123456", world.text(world.released.single()))
+        world.assertHealthy()
+    }
+
+    @Test
+    fun `Quiet Messages, as Duskcord builds it, sends without a notification in its hours`() = FakeApp.onEngineThread {
+        // The same time twice is the whole day
+        val hours = """{"from":"00:00","to":"00:00","isOnlyPrivate":true}"""
+        val world = World(listOf(built("emirassn.quiet-messages")), files = settings("emirassn.quiet-messages", hours))
+        world.ready()
+
+        // A channel of a server stays loud, as these settings are for chats with people only
+        val (frame, _) = world.send("hello", channel = "100")
+        assertSame(frame, world.released.single())
+
+        world.send("hello", channel = "200", nonce = "100")
+        assertEquals(4096, world.flags(world.released.last()))
+        assertEquals("hello", world.text(world.released.last()))
+        world.assertHealthy()
+    }
+
+    @Test
+    fun `Leak Guard, as Duskcord builds it, asks before an e-mail address leaves`() = FakeApp.onEngineThread {
+        val world = World(listOf(built("emirassn.leak-guard")))
+        world.press = 2
+
+        val (frame, held) = world.send("write to someone@example.com")
+
+        assertTrue(held)
+        val (title, text, buttons) = world.dialogs.single()
+        assertEquals("Send private data?", title)
+        assertEquals("Everyone in this chat could read it.\n\nEmail addresses: •••••••@•••••••.•om", text)
+        assertEquals(listOf("Don't send", "Copy message and don't send", "Send anyway"), buttons)
+        assertSame(frame, world.released.single())
+
+        // A message without private data is not asked about
+        val (plain, _) = world.send("nothing private", nonce = "100")
+        assertSame(plain, world.released.last())
+        assertEquals(1, world.dialogs.size)
+        world.assertHealthy()
+    }
+
+    @Test
+    fun `Leak Guard keeps the message back and copies it when the user says so`() = FakeApp.onEngineThread {
+        val world = World(listOf(built("emirassn.leak-guard")))
+        world.press = 1
+
+        world.send("write to someone@example.com")
+        world.app.settle(1000.0)
+
+        assertEquals(RequestArgs.NOWHERE, world.url(world.released.single()))
+        assertEquals("write to someone@example.com", world.app.files[":clipboard"])
+        world.assertHealthy()
+    }
+
+    @Test
+    fun `Mention Guard, as Duskcord builds it, asks before everyone of a server is notified`() = FakeApp.onEngineThread {
+        val world = World(listOf(built("emirassn.mention-guard")))
+        world.ready()
+        world.press = 0
+
+        world.send("@everyone look", channel = "100")
+        world.app.settle(1000.0)
+
+        val (title, text, _) = world.dialogs.single()
+        assertEquals("Notify many people?", title)
+        assertEquals("Your message mentions @everyone. This server has 42 members.", text)
+        assertEquals(RequestArgs.NOWHERE, world.url(world.released.single()))
+
+        // The word does nothing in a chat with one person
+        val (frame, _) = world.send("@everyone look", channel = "200", nonce = "100")
+        assertSame(frame, world.released.last())
+        assertEquals(1, world.dialogs.size)
+        world.assertHealthy()
+    }
+
+    @Test
+    fun `Message Stats, as Duskcord builds it, counts the messages of the user`() = FakeApp.onEngineThread {
+        val world = World(listOf(built("emirassn.message-stats")))
+        world.ready()
+
+        world.gateway("""{"t":"MESSAGE_CREATE","s":2,"op":0,"d":{"id":"5","channel_id":"100","guild_id":"10","content":"hi","author":{"id":"1","username":"dusk"}}}""")
+        world.gateway("""{"t":"MESSAGE_CREATE","s":3,"op":0,"d":{"id":"6","channel_id":"100","guild_id":"10","content":"yo","author":{"id":"2","username":"other"}}}""")
+        world.app.settle(1000.0)
+
+        val stats = PlainJson.parse(world.app.files.getValue(settingsFile("emirassn.message-stats"))) as Map<*, *>
+        assertEquals(1, (stats["total"] as Number).toInt())
+        world.assertHealthy()
+    }
+
+    @Test
+    fun `Keyword Alerts, as Duskcord builds it, tells of a word in a message of someone else`() = FakeApp.onEngineThread {
+        val words = """{"words":"pizza","withBots":false}"""
+        val world = World(listOf(built("emirassn.keyword-alerts")), files = settings("emirassn.keyword-alerts", words))
+        world.ready()
+
+        world.gateway("""{"t":"MESSAGE_CREATE","s":2,"op":0,"d":{"id":"5","channel_id":"100","guild_id":"10","content":"who wants Pizza tonight","author":{"id":"2","username":"other"}}}""")
+        // The user's own words are no news
+        world.gateway("""{"t":"MESSAGE_CREATE","s":3,"op":0,"d":{"id":"6","channel_id":"100","guild_id":"10","content":"pizza for me","author":{"id":"1","username":"dusk"}}}""")
+        world.app.settle(1000.0)
+
+        assertEquals(listOf("“pizza” in #general in Home\nother: who wants Pizza tonight"), world.app.toasts)
+        world.assertHealthy()
+    }
+
+    @Test
     fun `nothing of a message comes into the lines for the log file`() = FakeApp.onEngineThread {
         val world = World(listOf(ROLLER, COUNTER))
         world.ready()
@@ -389,6 +549,15 @@ class EngineMessagesTest {
     }
 
     private companion object {
+        /** One plugin of the store as `:bundle` builds it, so that a test is about this plugin alone. */
+        fun built(id: String): Pair<Map<*, *>, String> = FakeApp.builtPlugins().single { it.first["id"] == id }
+
+        /** Where the app keeps the settings of a plugin. */
+        fun settingsFile(id: String) = "/data/files/duskcord/plugins/storage/$id/storage.json"
+
+        /** The settings that a plugin finds at its start. */
+        fun settings(id: String, json: String) = mapOf(settingsFile(id) to json)
+
         fun plugin(id: String, body: String): Pair<Map<*, *>, String> = mapOf(
             "id" to "test.$id",
             "name" to id,

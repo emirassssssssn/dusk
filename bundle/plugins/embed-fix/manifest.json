@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "id": "emirassn.embed-fix",
+  "name": "Embed Fix",
+  "description": "Makes links to posts on X, TikTok, Instagram, Reddit, Bluesky, and Pixiv show their videos and pictures. Your links then go to preview sites of other people, such as fxtwitter.com.",
+  "author": "emirassn <1237835085206650953> (https://discord.gg/D6HCcNKWEB \"Support Server\")",
+  "icon": "EmbedIcon",
+  "version": "1.0.0",
+  "dependencies": {
+    "duskcord.api": { "version": ">=1.1 <2" },
+    "discord": { "version": "*" }
+  }
+}

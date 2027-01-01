@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "id": "emirassn.inline-calculator",
+  "name": "Inline Calculator",
+  "description": "Replaces calculations such as {= 12 * 3} in your messages with the result.",
+  "author": "emirassn <1237835085206650953> (https://discord.gg/D6HCcNKWEB \"Support Server\")",
+  "icon": "HashmarkIcon",
+  "version": "1.0.0",
+  "dependencies": {
+    "duskcord.api": { "version": ">=1.1 <2" },
+    "discord": { "version": "*" }
+  }
+}

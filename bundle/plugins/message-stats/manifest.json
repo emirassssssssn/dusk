@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "id": "emirassn.message-stats",
+  "name": "Message Stats",
+  "description": "Counts the messages that you send by day and hour. The numbers stay on your phone, and it never saves any text.",
+  "author": "emirassn <1237835085206650953> (https://discord.gg/D6HCcNKWEB \"Support Server\")",
+  "icon": "AnalyticsIcon",
+  "version": "1.0.0",
+  "dependencies": {
+    "duskcord.api": { "version": ">=1.1 <2" },
+    "discord": { "version": "*" }
+  }
+}

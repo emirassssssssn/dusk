@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "id": "emirassn.quiet-messages",
+  "name": "Quiet Messages",
+  "description": "Sends your text messages without a notification in the hours that you choose.",
+  "author": "emirassn <1237835085206650953> (https://discord.gg/D6HCcNKWEB \"Support Server\")",
+  "icon": "BellZIcon",
+  "version": "1.0.0",
+  "dependencies": {
+    "duskcord.api": { "version": ">=1.1 <2" },
+    "discord": { "version": "*" }
+  }
+}
