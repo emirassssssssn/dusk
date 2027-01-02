@@ -26,8 +26,19 @@ interface HTTPUtils {
 const Key = 'JUMP_TO_TOP'
 const Timeout = 10_000
 
-/** Asks Discord for the oldest message. It can only jump to a real one. */
+const isPhoenix = () =>
+    (globalThis as { __DUSKCORD_PHOENIX__?: unknown }).__DUSKCORD_PHOENIX__ ===
+    true
+
+/**
+ * Asks Discord for the oldest message. It can only jump to a real one.
+ *
+ * Discord's Phoenix client has no requests for plugins. There, a jump to a message that isn't there goes to the one
+ * after it. A channel is older than all its messages, so its own ID leads to the first one.
+ */
 async function findFirstMessage(channelId: string) {
+    if (isPhoenix()) return channelId
+
     const [utils] = lookupModule(withProps<HTTPUtils>('HTTP', 'getAPIBaseURL'))
     const { body } = await utils!.HTTP.get({
         url: `/channels/${channelId}/messages`,

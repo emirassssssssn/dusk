@@ -1,5 +1,7 @@
 package app.duskcord.xposed.phoenix.style
 
+import app.duskcord.xposed.phoenix.HiddenViews
+import app.duskcord.xposed.phoenix.discord.MessageFacts
 import app.duskcord.xposed.phoenix.ui.PropTable
 import app.duskcord.xposed.phoenix.wire.WireException
 
@@ -15,6 +17,7 @@ import app.duskcord.xposed.phoenix.wire.WireException
 internal class PhoenixStyles(
     private val info: (String) -> Unit,
     private val warn: (String) -> Unit,
+    private val hidden: HiddenViews = HiddenViews(),
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     @Volatile
@@ -31,6 +34,10 @@ internal class PhoenixStyles(
     @Volatile
     private var shown = StyleSet.NONE
 
+    /** What plugins put on the rows of messages, by the ids of the messages. */
+    @Volatile
+    private var marks: Map<Long, MessageMark> = emptyMap()
+
     /** The set of rules that the log already says is off. */
     @Volatile
     private var toldOff: String? = null
@@ -45,6 +52,13 @@ internal class PhoenixStyles(
     private var earlyBytes = 0
     private var earlyLost = false
 
+    /** Who wrote which message, for the message rules. */
+    private var facts: MessageFacts? = null
+
+    /** When views started to wait for their messages, or 0. The log hears of it once if it takes long. */
+    private var waitingSince = 0L
+    private var toldWaiting = false
+
     /** The set of rules on trial, when it first changed a view, and the batches since. */
     private var trial: String? = null
     private var trialStart = 0L
@@ -53,13 +67,43 @@ internal class PhoenixStyles(
     /** Whether rules show, or will once the bundle hands some over. */
     val ready: Boolean get() = !stopped && styler != null
 
-    /** How many views of Phoenix have a prop from a style. For tests and the log. */
+    /** How many views of Phoenix have a prop from a style. For the page, tests and the log. */
     val styledViews: Int get() = styler?.styledViews ?: 0
 
-    /** Lets styles read batches. Until then they are only kept. With [guard], a crash counts against rules that are new. */
-    fun start(table: PropTable, guard: StyleGuard? = null) {
+    /** How many rules the views follow now: none while the guard keeps a set of rules off. */
+    val shownRules: Int get() = shown.rules.size
+
+    /** Whether a view waits for something to tell its message, so news of messages is worth a [refresh]. */
+    val waits: Boolean get() = !stopped && (styler?.waitingViews ?: 0) > 0
+
+    /**
+     * What the page of the styles shows of Phoenix's screens: whether rules can show there, how many rules the views
+     * follow, how many views have a style now, and whether a message rule waits to hear who wrote a message. Counts
+     * only. Any thread can ask.
+     */
+    fun state(): Map<String, Any?> = mapOf(
+        "on" to ready,
+        "rules" to shownRules,
+        "views" to styledViews,
+        "waiting" to waits,
+        "off" to (asked.rules.isNotEmpty() && shown.rules.isEmpty()),
+    )
+
+    /**
+     * The names that Discord's code gave the views of this run, each with the kind of view, for the page that picks
+     * a view for a rule. Any thread can ask.
+     */
+    fun names(): List<Map<String, Any?>> =
+        styler?.names().orEmpty().map { (name, kind) -> mapOf("name" to name, "kind" to kind) }
+
+    /**
+     * Lets styles read batches. Until then they are only kept. With [guard], a crash counts against rules that are
+     * new. [facts] tells who wrote a message, for the message rules.
+     */
+    fun start(table: PropTable, guard: StyleGuard? = null, facts: MessageFacts? = null) {
         this.guard = guard
-        val styler = PhoenixStyler(table) { shown }
+        this.facts = facts
+        val styler = PhoenixStyler(table, facts, { marks }, hidden) { shown }
         this.styler = styler
         choose()
         info("Duskcord knows ${styler.props} props of Phoenix that a style can set, so style sheets can change Phoenix's screens")
@@ -78,6 +122,14 @@ internal class PhoenixStyles(
     fun show(rules: StyleSet) {
         asked = rules
         choose()
+    }
+
+    /**
+     * Plugins mark these messages now, and no others. The rows get it with the next [restyle] or [refresh]. The
+     * guard has no part in it, as a mark only sets colors and the width of one border.
+     */
+    fun mark(marks: Map<Long, MessageMark>) {
+        this.marks = marks
     }
 
     private fun choose() {
@@ -115,7 +167,10 @@ internal class PhoenixStyles(
         }
         return try {
             if (!replayEarly(styler)) return null
-            styler.restyle(bytes, length).also(::count)
+            styler.restyle(bytes, length).also { added ->
+                count(added)
+                noteWaiting(styler.waitingViews)
+            }
         } catch (e: WireException) {
             giveUp(e.message)
         }
@@ -127,7 +182,10 @@ internal class PhoenixStyles(
         val styler = styler ?: return null
         return try {
             if (!replayEarly(styler)) return null
-            styler.refresh().also(::count)
+            styler.refresh().also { added ->
+                count(added)
+                noteWaiting(styler.waitingViews)
+            }
         } catch (e: WireException) {
             giveUp(e.message)
         }
@@ -139,6 +197,24 @@ internal class PhoenixStyles(
         guard?.leave()
         warn("Duskcord couldn't read a batch of Phoenix's core for the style sheets, so they change nothing more until the next start: $reason")
         return null
+    }
+
+    /** Notes once that messages stay without the style of a message rule, with what Duskcord knows. */
+    private fun noteWaiting(views: Int) {
+        if (toldWaiting) return
+        if (views == 0) {
+            waitingSince = 0L
+            return
+        }
+        val now = clock()
+        if (waitingSince == 0L) waitingSince = now
+        if (now - waitingSince < WAITING_MS) return
+        toldWaiting = true
+        val facts = facts ?: return
+        info(
+            "$views views wait for a message rule, as nothing told who wrote their messages. Duskcord knows " +
+                "${facts.size} messages, and ${if (facts.me != 0L) "who is signed in" else "not who is signed in"}",
+        )
     }
 
     /** Counts a batch for the trial of rules that are new. [ops] is what the styles added to it. */
@@ -218,5 +294,8 @@ internal class PhoenixStyles(
         /** How long rules that are new have to show, and over how many batches, before a crash isn't theirs. */
         const val TRIAL_MS = 15_000L
         const val TRIAL_BATCHES = 20
+
+        /** How long a message may take to tell who wrote it, before the log hears of it. */
+        const val WAITING_MS = 10_000L
     }
 }

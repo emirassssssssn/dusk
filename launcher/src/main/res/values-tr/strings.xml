@@ -225,6 +225,7 @@
     <string name="now_building">Kurulum hazırlanıyor</string>
     <string name="now_confirming">Android bekleniyor</string>
     <string name="operation_starting">Bu kısa sürer.</string>
+    <string name="operation_looking">Önce en yeni Duskcord aranıyor.</string>
     <string name="operation_checking_kept">%1$s zaten var. Yeniden denetleniyor.</string>
     <string name="operation_connecting">Dosyalar %1$s sunucusundan isteniyor.</string>
     <string name="operation_receiving">Launcher\'ı açık tut. Bağlantı koparsa indirme kaldığı yerden sürer.</string>

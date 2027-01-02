@@ -271,6 +271,76 @@ describe('the engine', () => {
         expect(tables).toEqual(discordColors)
     })
 
+    test('takes over what a plugin with themes of its own changed in the tables', () => {
+        const tables = discord()
+        const engine = createThemeEngine(tables)
+
+        // The way Better Themes does it: a raw color of its own, for one theme of Discord
+        tables.raw.PLUGIN_BACK = '#10201b'
+        expect(
+            engine.getPhoenixColors(null, 'darker'),
+            'A new raw color alone shows nowhere',
+        ).toEqual(getPhoenixSelection(null, discord()))
+
+        tables.semantic.BACKGROUND_BASE_LOWER!.darker = {
+            raw: 'PLUGIN_BACK',
+            opacity: 1,
+        }
+        const { theme: id, bases } = engine.getPhoenixColors(null, 'darker')
+        expect(id).toBe('plugin')
+        // Whatever theme of Discord Phoenix shows, its color for this becomes the one of the plugin
+        expect(bases.darker!.any.ff1a1a1e).toBe('ff10201b')
+        expect(
+            bases.light!.background.fffbfbfb ?? bases.light!.any.fffbfbfb,
+        ).toBe('ff10201b')
+        // The other colors of the light theme get the look of the one that the plugin shows
+        const text = (base: 'light' | 'darker') => {
+            const { raw } = tables.semantic.TEXT_DEFAULT![base]
+            return `ff${tables.raw[raw]!.slice(1)}`
+        }
+        expect(
+            bases.light!.text[text('light')] ?? bases.light!.any[text('light')],
+        ).toBe(text('darker'))
+
+        // Without a word about which theme shows, as in the other client, only Duskcord's theme counts
+        expect(engine.getPhoenixColors(null)).toEqual(
+            getPhoenixSelection(null, discord()),
+        )
+    })
+
+    test("a raw color that a plugin changed counts, and a theme of Duskcord's own doesn't", () => {
+        const tables = discord()
+        const engine = createThemeEngine(tables)
+        const own = theme({
+            base: 'dark',
+            raw: { NEUTRAL_5: '#fafbfc' },
+            colors: { BACKGROUND_BASE_LOWER: '#0a0b0c' },
+        })
+
+        for (const shownOn of ['darker', 'light'] as const) {
+            engine.apply(own, shownOn)
+            expect(engine.getPhoenixColors(own, shownOn)).toEqual(
+                getPhoenixSelection(own, discord()),
+            )
+        }
+
+        engine.apply(own, 'darker')
+        tables.raw.NEUTRAL_5 = '#ffeedd'
+        const { theme: id, bases } = engine.getPhoenixColors(own, 'darker')
+        expect(id).toBe('plugin')
+        // The plugin lies over the theme of Duskcord, which still shows below it
+        const text = discordColors.semantic.TEXT_DEFAULT.darker.raw
+        const from = `ff${(discordColors.raw as Record<string, string>)[text]!.slice(1)}`
+        expect(bases.darker!.text[from] ?? bases.darker!.any[from]).toBe(
+            'ffffeedd',
+        )
+        expect(bases.darker!.any.ff1a1a1e).toBe('ff0a0b0c')
+
+        // The plugin lets go of it
+        tables.raw.NEUTRAL_5 = '#fafbfc'
+        expect(engine.getPhoenixColors(own, 'darker').theme).toBe('test')
+    })
+
     test('every theme that comes with Duskcord gives colors that the app can read', () => {
         const engine = createThemeEngine(discord())
         for (const builtIn of BuiltInThemes) {

@@ -3,7 +3,7 @@ import { batchedUpdates } from '../render/reconciler'
 import { appWindow, callApp, callAppLater } from './app'
 import { parseColor } from './color'
 import { flattenStyle } from './style'
-import { isLightTheme, onThemeChange } from './theme'
+import { onThemeChange, themeBase } from './theme'
 import type { StyleInput } from './style'
 
 /**
@@ -114,7 +114,7 @@ export const StyleSheet = {
     setStyleAttributePreprocessor() {},
 }
 
-const colorScheme = () => (isLightTheme() ? 'light' : 'dark')
+const colorScheme = () => (themeBase() === 'light' ? 'light' : 'dark')
 
 export const Appearance = {
     getColorScheme: colorScheme,
@@ -337,9 +337,7 @@ export const UIManager = {
     dispatchViewManagerCommand() {},
 }
 
-export const PanResponder = {
-    create: () => ({ panHandlers: {} }),
-}
+export { PanResponder } from './responder'
 
 export const LogBox = {
     ignoreLogs() {},

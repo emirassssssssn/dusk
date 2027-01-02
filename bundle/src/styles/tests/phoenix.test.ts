@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { foreignProps } from '../../../phoenix/native/foreign'
 import {
+    askPhoenixStyles,
     getPhoenixStylesStatus,
+    getPhoenixViewNames,
     isPhoenix,
     resetPhoenixStyles,
     showPhoenixStyles,
@@ -166,13 +168,12 @@ describe('rules for the views that Phoenix draws itself', () => {
             [user.id=@me] { opacity: 1 }
             [testID=@me] { opacity: 1 }
             Switch { opacity: 1 }
-            message:self { background: red }
             Text { opacity: 1 }
         `)
 
         expect(rules).toHaveLength(1)
         expect(leftOut).toBe(6)
-        expect(messages).toBe(1)
+        expect(messages).toBe(0)
     })
 
     test('a rule whose properties Phoenix has no props for is left out', () => {
@@ -233,6 +234,172 @@ describe('rules for the views that Phoenix draws itself', () => {
             { opacity: 0.3 },
             { opacity: 0.1 },
             { opacity: 0.5 },
+        ])
+    })
+})
+
+describe('message rules for the views that Phoenix draws a message with', () => {
+    const row = (message?: unknown) => ({
+        kinds: null,
+        names: [{ operator: '=', value: 'message-row', ignoreCase: false }],
+        not: [],
+        child: false,
+        ...(message ? { message } : {}),
+    })
+    const part = (name: string, message?: unknown) => ({
+        kinds: null,
+        names: [{ operator: '^=', value: name, ignoreCase: false }],
+        not: [],
+        child: false,
+        ...(message ? { message } : {}),
+    })
+    const texts = {
+        kinds: ['text', 'markup'],
+        names: [],
+        not: [],
+        child: false,
+    }
+    const none = { box: {}, text: {}, image: {} }
+
+    test('the background goes to the row, and the colors to the text, the name and the time', () => {
+        const { rules, leftOut, messages } = rulesOf(`
+            message {
+                background: #102030;
+                color: #ff0000;
+                name-color: theme(TEXT_MUTED);
+                timestamp-color: blue;
+            }
+        `)
+
+        expect(leftOut).toBe(0)
+        expect(messages).toBe(0)
+        expect(rules).toEqual([
+            { ...none, compounds: [row()], box: { background: 0xff102030 } },
+            {
+                ...none,
+                compounds: [part('message.content:'), texts],
+                text: { color: 0xffff0000 },
+            },
+            {
+                ...none,
+                compounds: [part('message.author:')],
+                text: { color: 0xff102030 },
+            },
+            {
+                ...none,
+                compounds: [part('message.timestamp:')],
+                text: { color: 0xff0000ff },
+            },
+        ])
+    })
+
+    test('what a rule asks about the message goes with every view of it', () => {
+        const { rules } = rulesOf(
+            'message:self:not(:bot, [guild="5"])[author=@me][channel^="12"][guild] { background: red; color: blue }',
+        )
+
+        const message = {
+            flags: ['self'],
+            attributes: [
+                {
+                    key: 'author',
+                    operator: '=',
+                    value: '',
+                    me: true,
+                    ignoreCase: false,
+                },
+                {
+                    key: 'channel',
+                    operator: '^=',
+                    value: '12',
+                    me: false,
+                    ignoreCase: false,
+                },
+                { key: 'guild', value: '', me: false, ignoreCase: false },
+            ],
+            not: [
+                { flags: ['bot'], attributes: [], not: [] },
+                {
+                    flags: [],
+                    attributes: [
+                        {
+                            key: 'guild',
+                            operator: '=',
+                            value: '5',
+                            me: false,
+                            ignoreCase: false,
+                        },
+                    ],
+                    not: [],
+                },
+            ],
+        }
+        expect(rules.map(rule => rule.compounds)).toEqual([
+            [row(message)],
+            [part('message.content:', message), texts],
+        ])
+    })
+
+    test('a rule for every message asks nothing about a message', () => {
+        const { rules } = rulesOf('message { background: red }')
+
+        expect(rules[0]!.compounds[0]).not.toHaveProperty('message')
+    })
+
+    test('the line at the side of a message is the left border of its row', () => {
+        const { rules, messages } = rulesOf(
+            'message:mentioned { border-left-color: #f0b232 }',
+        )
+
+        expect(messages).toBe(0)
+        expect(rules).toEqual([
+            {
+                ...none,
+                compounds: [
+                    row({ flags: ['mentioned'], attributes: [], not: [] }),
+                ],
+                box: {
+                    borderSides: [null, null, null, 2],
+                    borderColor: 0xfff0b232,
+                },
+            },
+        ])
+    })
+
+    test('properties that Phoenix has no place for are counted, and the others still show', () => {
+        const { rules, leftOut, messages } = rulesOf(`
+            message:mentioned { link-color: yellow; background: red }
+            message:bot { link-color: red; attachment-opacity: 0.5 }
+            message:self { background: red }
+        `)
+
+        expect(rules).toHaveLength(2)
+        expect(leftOut).toBe(0)
+        expect(messages).toBe(2)
+    })
+
+    test('a color of the theme that is not there is left out', () => {
+        const { rules, messages } = rulesOf(
+            'message { background: theme(NOT_THERE); color: red }',
+        )
+
+        expect(rules).toHaveLength(1)
+        expect(rules[0]!.text).toEqual({ color: 0xffff0000 })
+        expect(messages).toBe(0)
+    })
+
+    test('message rules and rules for views win in one order', () => {
+        const { rules } = rulesOf(`
+            message:self { background: #000001 }
+            [accessibilityId="message-row"] { background: #000002 }
+            message { background: #000003 }
+            message:bot { background: #000004 !important }
+            message:self:bot { background: #000005 }
+        `)
+
+        // By what a selector asks for, then by the place in the sheet, and what is important last
+        expect(rules.map(rule => rule.box.background)).toEqual([
+            0xff000003, 0xff000002, 0xff000001, 0xff000005, 0xff000004,
         ])
     })
 })
@@ -310,6 +477,58 @@ describe('sending the rules to the app', () => {
             taken: 1,
         })
         error.mockRestore()
+    })
+
+    test('tells what the rules do on the screens, as the app answers', async () => {
+        const state = {
+            on: true,
+            rules: 1,
+            views: 3,
+            waiting: false,
+            off: false,
+        }
+        ;(globalThis as Record<string, unknown>).__DUSKCORD_PHOENIX_STYLE__ =
+            foreignProps
+        showPhoenixStyles(rules, context)
+        await settle()
+        expect(getPhoenixStylesStatus()!.state).toBeUndefined()
+
+        answer = async () => state
+        await askPhoenixStyles()
+
+        expect(calls.at(-1)).toEqual({
+            name: 'duskcord.phoenix.styles.state',
+            args: [],
+        })
+        expect(getPhoenixStylesStatus()).toMatchObject({ rules: 1, state })
+
+        // An app that can't tell takes the last answer with it
+        answer = async () => {
+            throw new Error('No such method')
+        }
+        await askPhoenixStyles()
+        expect(getPhoenixStylesStatus()!.state).toBeUndefined()
+    })
+
+    test("lists the names of Phoenix's views, and none where there are none", async () => {
+        answer = async () => [{ name: 'composer.gift', kind: 'view' }]
+        expect(await getPhoenixViewNames()).toEqual([])
+        await askPhoenixStyles()
+        expect(calls).toEqual([])
+
+        ;(globalThis as Record<string, unknown>).__DUSKCORD_PHOENIX_STYLE__ =
+            foreignProps
+        expect(await getPhoenixViewNames()).toEqual([
+            { name: 'composer.gift', kind: 'view' },
+        ])
+        expect(calls).toEqual([
+            { name: 'duskcord.phoenix.styles.names', args: [] },
+        ])
+
+        answer = async () => {
+            throw new Error('No such method')
+        }
+        expect(await getPhoenixViewNames()).toEqual([])
     })
 
     test('a layer that breaks leaves the rules as they are', () => {

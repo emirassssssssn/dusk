@@ -72,6 +72,18 @@ class StylePropTest {
     }
 
     @Test
+    fun `the widths of borders are four sides, each a width or left alone`() {
+        fun widths(vararg values: WireValue) = StyleProp.WIDTHS.takes(WireValue.Arr(values.toList()))
+        assertTrue(widths(WireValue.I32(0), WireValue.F64(0.5), WireValue.I32(1), WireValue.F64(3.0)))
+        assertFalse(widths(WireValue.I32(1), WireValue.I32(1), WireValue.I32(1)))
+        assertTrue(widths(WireValue.Null, WireValue.Null, WireValue.Null, WireValue.I32(2)))
+        assertFalse(widths(WireValue.I32(-1), WireValue.I32(1), WireValue.I32(1), WireValue.I32(1)))
+        assertFalse(widths(WireValue.F64(Double.NaN), WireValue.I32(1), WireValue.I32(1), WireValue.I32(1)))
+        assertFalse(StyleProp.WIDTHS.takes(WireValue.Rect(1f, 2f, 3f, 4f)))
+        assertFalse(StyleProp.WIDTHS.takes(WireValue.I32(1)))
+    }
+
+    @Test
     fun `the other kinds take only their own values`() {
         assertTrue(StyleProp.FLAG.takes(WireValue.Bool(false)))
         assertFalse(StyleProp.FLAG.takes(WireValue.I32(1)))

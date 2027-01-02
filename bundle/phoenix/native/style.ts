@@ -264,7 +264,6 @@ function boxProps(style: StyleObject, parent: Direction, props: Props) {
     if (margin) props.margin = margin
 
     color(props, 'background', style.backgroundColor)
-    color(props, 'borderColor', style.borderColor)
 
     const run = gradientOf(
         style.experimental_backgroundImage ?? style.backgroundImage,
@@ -274,8 +273,12 @@ function boxProps(style: StyleObject, parent: Direction, props: Props) {
         if (run.vertical) props.backgroundGradientAxis = 'vertical'
     }
 
-    const border = number(style.borderWidth)
-    if (border !== undefined) props.borderWidth = border
+    const border = borderOf(style)
+    color(props, 'borderColor', border.color)
+    const [top] = border.widths
+    if (border.widths.some(width => width !== top))
+        props.borderSides = border.widths.map(width => width ?? 0)
+    else if (top !== undefined) props.borderWidth = top
 
     const radius = number(style.borderRadius)
     if (radius !== undefined) props.radius = radius
@@ -321,6 +324,38 @@ function boxProps(style: StyleObject, parent: Direction, props: Props) {
                         : angle
             }
         }
+}
+
+/** The sides of a border in Phoenix's order, from the top on with the clock, each with the words of a style for it. */
+const BorderSides = [
+    ['Top', 'BlockStart'],
+    ['Right', 'End'],
+    ['Bottom', 'BlockEnd'],
+    ['Left', 'Start'],
+] as const
+
+/**
+ * The border that a style gives a view: the width of each side, if the style gives one, and the color. Phoenix has
+ * one color for the whole border, so the first side that shows decides.
+ */
+export function borderOf(style: StyleObject): {
+    widths: (number | undefined)[]
+    color: unknown
+} {
+    const of = (names: readonly string[], what: 'Width' | 'Color') => {
+        for (const name of names) {
+            const value = style[`border${name}${what}`]
+            if (value != null) return value
+        }
+        return style[`border${what}`]
+    }
+
+    const widths = BorderSides.map(names => number(of(names, 'Width')))
+    const shown = widths.findIndex(width => width !== undefined && width > 0)
+    return {
+        widths,
+        color: of(BorderSides[shown === -1 ? 0 : shown]!, 'Color'),
+    }
 }
 
 /**

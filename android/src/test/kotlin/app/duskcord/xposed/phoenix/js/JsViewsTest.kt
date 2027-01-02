@@ -45,6 +45,19 @@ class JsViewsTest {
     }
 
     @Test
+    fun `reads what a view does once`() {
+        val (scroll, focus, blur) = JsBatch.parse(
+            """{"s":3,"k":"page","o":[["s",4,{"index":0,"align":"start","animated":true}],["f",5],["f",null]]}""",
+        ).ops
+
+        assertIs<JsOp.Scroll>(scroll)
+        assertEquals(4, scroll.id)
+        assertEquals(mapOf("index" to 0.0, "align" to "start", "animated" to true), scroll.target)
+        assertEquals(5, assertIs<JsOp.Focus>(focus).id)
+        assertNull(assertIs<JsOp.Focus>(blur).id)
+    }
+
+    @Test
     fun `reads the end of a surface, with and without ops`() {
         val end = JsBatch.parse("""{"s":2,"k":"entry","x":true}""")
         assertTrue(end.closed)
@@ -52,6 +65,61 @@ class JsViewsTest {
         assertEquals(emptyList(), end.ops)
 
         assertFalse(JsBatch.parse("""{"s":2,"k":"entry","x":false,"o":[]}""").closed)
+    }
+
+    @Test
+    fun `reads where a graft goes`() {
+        val batch = JsBatch.parse(
+            """{"s":4,"k":"graft","e":3,"p":120,"a":125,"w":"after","pn":"composer.bar","an":"composer.gift","o":[["r",[1]]]}""",
+        )
+        assertTrue(batch.graft)
+        assertFalse(batch.page)
+        assertEquals(3, batch.epoch)
+        assertEquals(GraftPlace(120, 125, GraftPlace.Side.AFTER, "composer.bar", "composer.gift"), batch.place)
+        assertEquals(1, batch.ops.size)
+
+        // Every side, and the end for a place that names none
+        fun side(text: String) = JsBatch.parse("""{"s":4,"k":"graft","p":9$text}""").place
+        assertEquals(GraftPlace(9, 0, GraftPlace.Side.START), side(""","w":"start""""))
+        assertEquals(GraftPlace(9, 7, GraftPlace.Side.BEFORE), side(""","w":"before","a":7"""))
+        assertEquals(GraftPlace(9, 0, GraftPlace.Side.END), side(""","w":"end""""))
+        assertEquals(GraftPlace(9, 0, GraftPlace.Side.END), side(""))
+        // A view that the graft is tied to, with a name for it alone
+        assertEquals(GraftPlace(9, 7, GraftPlace.Side.END, anchorName = "a.b"), side(""","a":7,"an":"a.b""""))
+    }
+
+    @Test
+    fun `a graft names its place only when it has one to tell`() {
+        val later = JsBatch.parse("""{"s":4,"k":"graft","e":3,"o":[["u",1,{"text":"x"}]]}""")
+        assertTrue(later.graft)
+        assertNull(later.place)
+        assertEquals(3, later.epoch)
+
+        val end = JsBatch.parse("""{"s":4,"k":"graft","x":true}""")
+        assertTrue(end.graft)
+        assertTrue(end.closed)
+        assertEquals(0, end.epoch)
+
+        // What says where a graft goes means nothing for a page or for the section
+        val page = JsBatch.parse("""{"s":4,"k":"page","e":3,"p":120,"a":125,"w":"sideways","pn":7,"o":[]}""")
+        assertFalse(page.graft)
+        assertNull(page.place)
+        assertEquals(0, page.epoch)
+    }
+
+    @Test
+    fun `refuses a graft whose place it can't read`() {
+        val wrong = listOf(
+            // No view, or none that Phoenix counts
+            """{"s":1,"k":"graft","p":"120"}""", """{"s":1,"k":"graft","p":1.5}""", """{"s":1,"k":"graft","p":1,"a":"2"}""",
+            """{"s":1,"k":"graft","p":1,"a":1e12}""",
+            // No side, and names that are no text
+            """{"s":1,"k":"graft","p":1,"w":"above"}""", """{"s":1,"k":"graft","p":1,"w":1}""",
+            """{"s":1,"k":"graft","p":1,"pn":7}""", """{"s":1,"k":"graft","p":1,"an":["a"]}""",
+            // No time of the core's views
+            """{"s":1,"k":"graft","p":1,"e":"1"}""", """{"s":1,"k":"graft","p":1,"e":0.5}""",
+        )
+        for (text in wrong) assertFailsWith<JsonException>("for $text") { JsBatch.parse(text) }
     }
 
     @Test
@@ -70,6 +138,8 @@ class JsViewsTest {
             """{"s":1,"k":"page","o":[["u",1]]}""", """{"s":1,"k":"page","o":[["k",1]]}""",
             """{"s":1,"k":"page","o":[["k",1,[1.5]]]}""", """{"s":1,"k":"page","o":[["d"]]}""",
             """{"s":1,"k":"page","o":[["r",1]]}""",
+            """{"s":1,"k":"page","o":[["s",1]]}""", """{"s":1,"k":"page","o":[["s",null,{}]]}""",
+            """{"s":1,"k":"page","o":[["f","1"]]}""",
         )
         for (text in wrong) assertFailsWith<JsonException>("for $text") { JsBatch.parse(text) }
     }

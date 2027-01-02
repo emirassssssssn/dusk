@@ -23,6 +23,9 @@ internal interface JsLink {
     /** Phoenix can't show the pages of these surfaces, or stopped showing them. JS has to close them. */
     fun gone(surfaces: List<Int>)
 
+    /** Views that JS drew came into Phoenix's settings or onto a page, or the last of them left. Grafts don't count. */
+    fun showing(on: Boolean) = Unit
+
     /** Phoenix changed between its dark and its light theme. */
     fun theme(light: Boolean)
 
@@ -33,4 +36,10 @@ internal interface JsLink {
      * The app can't show what JS drew, for [reason]. JS stops drawing, see [failed].
      */
     fun broke(reason: String)
+
+    /**
+     * What changed of the views of Phoenix's own screens, for the scripts that change them: a list of items, see
+     * `PhoenixScreens` and `bundle/phoenix/screens/views.ts`.
+     */
+    fun views(items: List<Any?>) = Unit
 }

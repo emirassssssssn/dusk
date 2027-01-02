@@ -70,8 +70,16 @@ export interface DialogParts {
  */
 export const DialogContext = createContext<DialogParts | null>(null)
 
-/** What a button of an alert needs to close the alert it is in. */
-export const AlertContext = createContext<{ close(): void } | null>(null)
+/** What a button of an alert tells the alert it is in. */
+export interface AlertHandle {
+    close(): void
+    /** The user pressed the button with this text, so the alert closes after what the button does. */
+    pressed?(button: string): void
+    /** The text of the button that works. An alert that shows again is drawn anew, and knows it from here. */
+    readonly working?: string
+}
+
+export const AlertContext = createContext<AlertHandle | null>(null)
 
 export function Button(props: AnyProps) {
     const {
@@ -169,13 +177,10 @@ export function AlertActionButton(props: AnyProps) {
     const dialog = useContext(DialogContext)
     const [busy, setBusy] = useState(false)
     const { onPress, ...rest } = props
+    const text = String(props.text ?? '')
 
     if (dialog) {
-        dialog.buttons.push({
-            text: String(props.text ?? ''),
-            variant: props.variant,
-            onPress,
-        })
+        dialog.buttons.push({ text, variant: props.variant, onPress })
         return null
     }
 
@@ -184,8 +189,9 @@ export function AlertActionButton(props: AnyProps) {
             grow
             size="lg"
             {...rest}
-            loading={busy || props.loading}
+            loading={busy || alert?.working === text || props.loading}
             onPress={() => {
+                alert?.pressed?.(text)
                 let result: unknown
                 try {
                     result = onPress?.()

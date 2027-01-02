@@ -1,5 +1,7 @@
 package app.duskcord.xposed.phoenix.style
 
+import app.duskcord.xposed.phoenix.discord.MessageFact
+import app.duskcord.xposed.phoenix.discord.MessageFacts
 import app.duskcord.xposed.phoenix.ui.Prop
 import app.duskcord.xposed.phoenix.ui.PropTable
 import app.duskcord.xposed.phoenix.ui.UiOp
@@ -43,6 +45,23 @@ class PhoenixStylesTest {
     )
 
     private fun PhoenixStyles.restyle(vararg ops: UiOp) = batch(*ops).let { restyle(it, it.size) }
+
+    /** A rule for the messages of bots, which has to know who wrote a message. */
+    private val asksForBots = StyleRules.read(
+        mapOf(
+            "rules" to listOf(
+                mapOf(
+                    "compounds" to listOf(
+                        mapOf(
+                            "names" to listOf(mapOf("operator" to "^=", "value" to "message.content:")),
+                            "message" to mapOf("flags" to listOf("bot")),
+                        ),
+                    ),
+                    "box" to mapOf("opacity" to 0.5),
+                ),
+            ),
+        ),
+    )
 
     @AfterTest
     fun clean() {
@@ -214,6 +233,125 @@ class PhoenixStylesTest {
 
         assertEquals(0, styles.styledViews)
         assertNotNull(styles.restyle(named(1, "composer.gift")))
+    }
+
+    private fun state(on: Boolean, rules: Int, views: Int, waiting: Boolean = false, off: Boolean = false) =
+        mapOf<String, Any?>("on" to on, "rules" to rules, "views" to views, "waiting" to waiting, "off" to off)
+
+    @Test
+    fun `the page reads what the styles do`() {
+        val styles = styles()
+        assertEquals(state(on = false, rules = 0, views = 0), styles.state())
+
+        styles.show(rules("composer.gift"))
+        styles.start(table, guard(7))
+        assertEquals(state(on = true, rules = 1, views = 0), styles.state())
+
+        styles.restyle(named(1, "composer.gift"), named(2, "composer.gift"), named(3, "composer"))
+        assertEquals(state(on = true, rules = 1, views = 2), styles.state())
+
+        styles.show(StyleSet.NONE)
+        styles.refresh()
+        assertEquals(state(on = true, rules = 0, views = 0), styles.state())
+
+        styles.stop()
+        assertEquals(state(on = false, rules = 0, views = 0), styles.state())
+    }
+
+    @Test
+    fun `the page reads that rules stay off after a crash`() {
+        styles().apply {
+            start(table, guard(1))
+            show(rules("composer.gift"))
+            restyle(named(1, "composer.gift"))
+        }
+        ends[1] = true
+
+        val styles = styles()
+        styles.start(table, StyleGuard(dir, 2) { ends[it] }.also { it.start() })
+        styles.show(rules("composer.gift"))
+        styles.restyle(named(1, "composer.gift"))
+        assertEquals(state(on = true, rules = 0, views = 0, off = true), styles.state())
+
+        // Other rules show again
+        styles.show(rules("composer.gift", "opacity", 0.5))
+        styles.refresh()
+        assertEquals(state(on = true, rules = 1, views = 1), styles.state())
+    }
+
+    @Test
+    fun `the page reads that a message rule waits to hear who wrote a message`() {
+        val facts = MessageFacts()
+        val styles = styles()
+        styles.start(table, facts = facts)
+        styles.show(asksForBots)
+
+        styles.restyle(named(1, "message.content:100"))
+        assertEquals(state(on = true, rules = 1, views = 0, waiting = true), styles.state())
+
+        facts.put(100, MessageFact(8, 56, bot = true, everyone = false, mentions = longArrayOf()))
+        styles.refresh()
+        assertEquals(state(on = true, rules = 1, views = 1), styles.state())
+        assertTrue(notes.none { "wait" in it }, "It didn't take long")
+    }
+
+    @Test
+    fun `the log hears once that messages wait long, with what Duskcord knows`() {
+        val facts = MessageFacts()
+        val styles = styles()
+        styles.start(table, facts = facts)
+        styles.show(asksForBots)
+        fun waiting() = notes.filter { "wait for a message rule" in it }
+
+        styles.restyle(named(1, "message.content:100"), named(2, "message.content:101"))
+        now += PhoenixStyles.WAITING_MS - 1
+        styles.restyle(named(3, "composer"))
+        assertEquals(emptyList(), waiting())
+
+        now += 1
+        styles.restyle(named(4, "composer"))
+        assertTrue(waiting().single().startsWith("2 views wait"), waiting().toString())
+        assertTrue("knows 0 messages, and not who is signed in" in waiting().single())
+
+        now += PhoenixStyles.WAITING_MS * 10
+        facts.signedIn(7)
+        styles.restyle(named(5, "message.content:102"))
+        assertEquals(1, waiting().size, "Once is enough")
+    }
+
+    @Test
+    fun `messages that wait one after the other are not one long wait`() {
+        val facts = MessageFacts()
+        val styles = styles()
+        styles.start(table, facts = facts)
+        styles.show(asksForBots)
+
+        for (message in 100L..110L) {
+            styles.restyle(named(message.toInt(), "message.content:$message"))
+            now += PhoenixStyles.WAITING_MS - 1
+            facts.put(message, MessageFact(8, 56, bot = false, everyone = false, mentions = longArrayOf()))
+            styles.refresh()
+        }
+
+        assertTrue(notes.none { "wait" in it }, notes.toString())
+    }
+
+    @Test
+    fun `the page reads the names of the views that came`() {
+        val styles = styles()
+        styles.restyle(named(1, "main-screen"))
+        assertEquals(emptyList(), styles.names())
+
+        styles.start(table)
+        styles.restyle(named(2, "message.content:1234567890123456789"), UiOp.Create(3, "text", listOf(Prop(table.key("text"), WireValue.Str("hello")))))
+
+        assertEquals(
+            listOf(
+                mapOf<String, Any?>("name" to "main-screen", "kind" to "view"),
+                mapOf<String, Any?>("name" to "message.content:#", "kind" to "view"),
+            ),
+            styles.names(),
+        )
     }
 
     @Test

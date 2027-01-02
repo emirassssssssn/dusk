@@ -147,18 +147,24 @@ The page shows how the engine works on your phone:
 
 ## In Discord's Phoenix client
 
-Phoenix draws its screens without React, so a rule can't ask for a component or a prop there. It can ask for the kind of a view, such as `View`, `Text` or `Image`, for the views around it, and for the name that Discord gave the view:
+Phoenix draws its screens without React, so a rule can't ask for a component or a prop there. It can ask for the kind of a view, such as `View`, `Text` or `Image`, for the views around it, and for the name that Discord gave the view. Message rules work too:
 
 ```css
 [accessibilityId="composer.gift"] {
     display: none;
 }
+
+message:self {
+    background: theme(BACKGROUND_MOD_SUBTLE);
+}
 ```
 
-- The names are in Phoenix's log file, on **Settings > Duskcord > Log files**, while **Save logs to a file** is on.
-- A rule for a component, for another prop or for messages is left out there. The status on the page counts the rules that show and the ones that are left out.
-- Colors, corners, size, space, the look of text and hiding a view work. What places a view among its neighbors doesn't.
-- The countdown, **Undo** and recovery mode work as above.
+- **Pick a part** lists the names of the parts on the screens that you opened since Discord started. Open the screen first if a part is missing. A tap on a name adds a rule that colors the part red, so you see where it is. Write your own properties in its place.
+- There is no bar at the top. **Undo** and **Keep** are on the page, below the rules. Styles that you don't keep go with the next start.
+- A rule for a component or for another prop is left out there. The status on the page counts the rules that show and the ones that are left out, and the parts that have a style now.
+- Colors, borders, corners, size, space, the look of text and hiding a view work. What places a view among its neighbors doesn't.
+- Of the message rules, `link-color` and `attachment-opacity` have no place in Phoenix. `:mentioned` takes messages that mention you by name or everyone, but not one of your roles.
+- The countdown and recovery mode work as above.
 
 [phoenix.md](phoenix.md#styles-on-phoenixs-screens) has every selector and property that works there, and how it works.
 

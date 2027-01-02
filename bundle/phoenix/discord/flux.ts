@@ -6,7 +6,8 @@ import { hostLog, LogLevel } from '../host'
  *
  * Phoenix keeps its data in its Rust core, so nothing of Discord dispatches here by itself. Duskcord turns what it
  * sees at the border between Phoenix's core and its Java side into the same actions, see `gateway.ts`. Plugins
- * subscribe to them and read the stores as in the other client.
+ * subscribe to them and read the stores as in the other client. An action about a message that a plugin keeps back,
+ * changes or dispatches itself counts for Phoenix as well, see `incoming.ts`.
  */
 
 export interface Payload {
@@ -83,11 +84,27 @@ export class Dispatcher {
     _actionHandlers = new ActionHandlers()
     private nextToken = 1
 
+    /** Hears of every action that comes here, which is behind the patches of plugins. */
+    onArrival: ((payload: Payload) => void) | undefined
+
+    /**
+     * Duskcord's bundle calls this with the actions that a plugin can keep back or change, after that changed, or
+     * with nothing for every action. Discord's own dispatcher has no such function. See `lib/discord/src/patches/flux.ts`.
+     */
+    onPatches: ((types: readonly string[] | undefined) => void) | undefined
+
     isDispatching(): boolean {
         return this._currentDispatchActionType !== undefined
     }
 
     dispatch(payload: Payload): Promise<void> {
+        if (payload && this.onArrival)
+            try {
+                this.onArrival(payload)
+            } catch (error) {
+                report(`Phoenix didn't hear of ${payload.type}`, error)
+            }
+
         return new Promise((resolve, reject) => {
             this._waitQueue.push(() => {
                 try {

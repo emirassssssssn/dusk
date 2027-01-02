@@ -1,10 +1,11 @@
-// How this file finds Phoenix's settings, adds rows to them and pushes pages onto their navigator comes from Sunbird
-// (https://github.com/sunbird-tools/sunbird, crates/runtime-mobile/src/settings), Copyright (C) 2026 Sunbird
-// contributors, licensed under the EUPL-1.2. Duskcord distributes it under the GPL-3.0, as the compatibility clause of
-// the EUPL-1.2 allows.
+// How this file finds Phoenix's settings, adds rows to them and pushes pages onto their navigator, or onto the one of
+// the whole app, comes from Sunbird (https://github.com/sunbird-tools/sunbird, crates/runtime-mobile/src/settings and
+// crates/runtime-mobile/src/patches/pages.rs), Copyright (C) 2026 Sunbird contributors, licensed under the EUPL-1.2.
+// Duskcord distributes it under the GPL-3.0, as the compatibility clause of the EUPL-1.2 allows.
 
 package app.duskcord.xposed.phoenix.settings
 
+import app.duskcord.xposed.phoenix.HiddenViews
 import app.duskcord.xposed.phoenix.js.JsBatch
 import app.duskcord.xposed.phoenix.js.JsLink
 import app.duskcord.xposed.phoenix.js.JsOp
@@ -13,6 +14,8 @@ import app.duskcord.xposed.phoenix.js.JsSurface
 import app.duskcord.xposed.phoenix.js.JsView
 import app.duskcord.xposed.phoenix.js.JsViews
 import app.duskcord.xposed.phoenix.js.eventPayload
+import app.duskcord.xposed.phoenix.screens.AppPages
+import app.duskcord.xposed.phoenix.screens.BackTarget
 import app.duskcord.xposed.phoenix.ui.BatchBuilder
 import app.duskcord.xposed.phoenix.ui.BatchOp
 import app.duskcord.xposed.phoenix.ui.ChildEdit
@@ -43,7 +46,7 @@ internal sealed interface EventAction {
     data class NavigateTo(val index: Int) : EventAction
 }
 
-/** What of Duskcord is in Phoenix's settings. */
+/** What of Duskcord is on screen: in Phoenix's settings, or as a page over another screen. */
 internal enum class Shows {
     NOTHING,
 
@@ -64,6 +67,9 @@ internal enum class Shows {
  * Two things can draw Duskcord's views. With [js], the engine that runs Duskcord's bundle draws them, the same
  * section and pages as in the other client: [jsBatch] takes what it drew, and events on its views go back to it. Without
  * it, or after it failed, the pages of this package show.
+ *
+ * A page of JS can also open while the settings are closed, such as the window of a plugin over a chat. It goes onto the
+ * navigator of the whole app then, see [AppPages], on which Phoenix opens its settings too.
  *
  * [jsViews] keeps what JS drew. It outlives this screen, as JS goes on when Phoenix's core starts again.
  *
@@ -94,6 +100,7 @@ internal class SettingsScreen(
     private val uikitPush = table.key("uikitPush")
     private val stackHeader = table.key("stackHeader")
     private val navigate = table.key("navigate")
+    private val appeared = table.keyOrNull("appeared")
     private val indexKey = table.key("index")
     private val pressKey = table.key("press")
     private val padding = table.key("padding")
@@ -106,6 +113,12 @@ internal class SettingsScreen(
     private val presses = HashMap<Int, Press>()
     private val navigators = HashSet<Int>()
     private var screen: Screen? = null
+
+    /** The bar of Phoenix's own settings, as it was last seen. It stays known after they close. */
+    private var knownHeader: List<Prop>? = null
+
+    /** The windows of JS that Phoenix has open, such as sheets, by their ids there, with their kinds. The last one is on top. */
+    private val windows = LinkedHashMap<Int, String>()
 
     /** Batches that came to [rewrite], how many of them [note] got the settings ids of, and the ids it got last. */
     private var batches = 0
@@ -143,8 +156,44 @@ internal class SettingsScreen(
         override fun ids() = shown.values.toList()
     }
 
+    /**
+     * The children that Phoenix's core gave a view. One that the core deletes stays among them until the core sends the
+     * list again, as the core's edits still count it. But Phoenix has it no more, so Duskcord leaves it out while it
+     * writes the list. The last list before the core's own edits go on has to be the one that the core counts.
+     */
+    private class CoreList {
+        private var all = IntArray(0)
+        private val gone = HashSet<Int>()
+
+        /** The children as the core counts them. */
+        val counted: IntArray get() = all
+
+        /** The children that Phoenix has. */
+        val there: IntArray get() = if (gone.isEmpty()) all else all.filterNot(gone::contains).toIntArray()
+
+        fun set(ids: IntArray) {
+            all = ids
+            gone.clear()
+        }
+
+        fun edit(edits: List<ChildEdit>) {
+            all = applyEdits(all, edits)
+            if (gone.isEmpty()) return
+            for (edit in edits) edit.ins.forEach(gone::remove)
+            gone.retainAll(all.toHashSet())
+        }
+
+        fun deleted(ids: Set<Int>) {
+            all.filterTo(gone) { it in ids }
+        }
+    }
+
     /** The settings list: the core's rows, and Duskcord's section if it is drawn. */
-    private class Rows(var rust: IntArray, var search: Int?, var entry: Entry?)
+    private class Rows {
+        val rust = CoreList()
+        var search: Int? = null
+        var entry: Entry? = null
+    }
 
     /** A page of Duskcord on the navigator. */
     private sealed interface Page {
@@ -173,9 +222,15 @@ internal class SettingsScreen(
         override fun allIds() = shown.values.toList()
     }
 
-    private class Screen(var list: Int, val navigator: Int?, var header: List<Prop>?) {
+    /** [list] is null while the settings aren't on screen and only a page of JS is open, over another screen. */
+    private class Screen(var list: Int?, var navigator: Int?, var header: List<Prop>?) {
         var rows: Rows? = null
-        var rustPages: IntArray? = null
+
+        /** The core's pages on the navigator. Null until the core named them. */
+        var rustPages: CoreList? = null
+
+        /** The place of the page that the core turned the navigator to, among its own. Null while nothing told. */
+        var index: Int? = null
         val stack = ArrayList<Page>()
     }
 
@@ -187,11 +242,37 @@ internal class SettingsScreen(
     /** Whether JS draws Duskcord's views. */
     private fun usesJs() = js != null && !js.failed
 
-    /** Whether Duskcord's views are in Phoenix's settings: its section, or one of its pages. */
+    /**
+     * Whether this screen writes the children of the view [view] of the core itself: the settings list and its
+     * navigator. Nothing else of Duskcord may put views into them.
+     */
+    fun keeps(view: Int): Boolean = synchronized(lock) { screen?.let { it.list == view || it.navigator == view } == true }
+
+    /** Whether Duskcord's views are on screen: its section in Phoenix's settings, or one of its pages. */
     val showing: Boolean
         get() = shows != Shows.NOTHING
 
-    /** Whose views are in Phoenix's settings. A crash of Phoenix counts against the one that drew them. */
+    /** Whether a page of JS that opens now needs to know where the pages of the whole app are, see [jsBatch]. */
+    val wantsApp: Boolean
+        get() = synchronized(lock) { screen.let { it?.navigator == null || it.rustPages == null } }
+
+    /**
+     * What of Duskcord's pages the phone's back button closes, the lowest first: the page on top, then the windows on
+     * the pages. Phoenix's core knows nothing of them, so Duskcord has to tell Phoenix's Java side.
+     */
+    val open: List<BackTarget>
+        get() = synchronized(lock) {
+            val s = screen ?: return emptyList()
+            val page = s.stack.lastOrNull()?.root
+            val navigator = s.navigator
+            if (page == null && windows.isEmpty()) return emptyList()
+            buildList {
+                if (page != null && navigator != null) add(BackTarget(page, PAGE, navigator))
+                windows.mapTo(this) { (id, kind) -> BackTarget(id, kind) }
+            }
+        }
+
+    /** Whose views are on screen. A crash of Phoenix counts against the one that drew them. */
     val shows: Shows
         get() = synchronized(lock) {
             when {
@@ -211,7 +292,7 @@ internal class SettingsScreen(
     /** The padding and the height of the bar on top of Phoenix's own pages, which the pages of JS copy. */
     val headerMeasures: Pair<List<Float>, Double>?
         get() = synchronized(lock) {
-            val header = screen?.header ?: return null
+            val header = screen?.header ?: knownHeader ?: return null
             val insets = header.firstOrNull { it.key == padding }?.value as? WireValue.Rect ?: return null
             val tall = decimal(header.firstOrNull { it.key == height }?.value) ?: return null
             listOf(insets.left, insets.top, insets.right, insets.bottom) to tall
@@ -234,7 +315,8 @@ internal class SettingsScreen(
         if (screen == null && !contains(bytes, length, LOGOUT_ROW) && !contains(bytes, length, NAVIGATOR)) return null
 
         val ops = UiOps.decode(bytes, length)
-        val themeChanged = observeTheme(ops)
+        // Not from a chat below a page: the colors of names there say nothing of the theme
+        val themeChanged = screen.let { it == null || it.list != null } && observeTheme(ops)
 
         val creates = HashMap<Int, UiOp.Create>()
         val parents = HashMap<Int, Int>()
@@ -256,8 +338,13 @@ internal class SettingsScreen(
         if (screen == null) return null
         val stacks = creates.values.filter { it.kind == "stack" }.mapTo(HashSet()) { it.id }
 
+        // Phoenix's Java side still has the pages that left, so the core's edits of its own pages don't fit there
+        val left = screen?.takeIf { opensOwnPage(it, ops) }?.let(::leavePages).orEmpty()
+        retired += left
+
         val out = BatchBuilder(bytes)
         var changed = false
+        var pagesMoved = false
         for (batchOp in ops) {
             val s = screen
             if (s == null) {
@@ -268,18 +355,43 @@ internal class SettingsScreen(
             val rows = s.rows
             val rustPages = s.rustPages
             when {
-                op is UiOp.Children && op.id == s.list ->
-                    changed = listChanged(s, batchOp, op.ids, op.ids.firstOrNull()?.takeIf { it in stacks }, out) || changed
+                op is UiOp.Update && op.id == s.navigator -> op.props
+                op is UiOp.Create && op.id == s.navigator -> op.props
+                else -> null
+            }?.firstOrNull { it.key == indexKey }?.let { index -> number(index.value)?.let { s.index = it } }
+            when {
+                op is UiOp.Children && op.id == s.list -> {
+                    val known = rows ?: Rows().also { s.rows = it }
+                    known.rust.set(op.ids)
+                    changed = listChanged(op.id, known, batchOp, op.ids.firstOrNull()?.takeIf { it in stacks }, out) || changed
+                }
 
-                op is UiOp.ChildEdits && op.id == s.list && rows != null ->
-                    changed = listChanged(s, batchOp, applyEdits(rows.rust, op.edits), rows.search, out) || changed
+                op is UiOp.ChildEdits && op.id == s.list && rows != null -> {
+                    rows.rust.edit(op.edits)
+                    changed = listChanged(op.id, rows, batchOp, rows.search, out) || changed
+                }
 
-                op is UiOp.Children && op.id == s.navigator -> changed = navigatorChanged(s, batchOp, op.ids, out) || changed
+                op is UiOp.Children && op.id == s.navigator -> {
+                    (rustPages ?: CoreList().also { s.rustPages = it }).set(op.ids)
+                    pagesMoved = true
+                    changed = navigatorChanged(s, batchOp, left.isNotEmpty(), out) || changed
+                }
 
-                op is UiOp.ChildEdits && op.id == s.navigator && rustPages != null ->
-                    changed = navigatorChanged(s, batchOp, applyEdits(rustPages, op.edits), out) || changed
+                op is UiOp.ChildEdits && op.id == s.navigator && rustPages != null -> {
+                    rustPages.edit(op.edits)
+                    pagesMoved = true
+                    changed = navigatorChanged(s, batchOp, left.isNotEmpty(), out) || changed
+                }
 
-                op is UiOp.Delete && (s.list in op.ids || s.navigator?.let { it in op.ids } == true) -> {
+                op is UiOp.Update && op.id == s.navigator && s.stack.isNotEmpty() && op.props.any { it.key == indexKey } -> {
+                    // The core turned to another of its pages below Duskcord's, which stays on top, see below
+                    val rest = op.props.filterNot { it.key == indexKey }
+                    if (rest.isNotEmpty()) out.add(UiOp.Update(op.id, rest))
+                    pagesMoved = true
+                    changed = true
+                }
+
+                op is UiOp.Delete && listOfNotNull(s.list, s.navigator).any { it in op.ids } -> {
                     val deleted = op.ids.toMutableList()
                     deleteScreenNodes(deleted)
                     out.add(UiOp.Delete(deleted.toIntArray()))
@@ -287,12 +399,18 @@ internal class SettingsScreen(
                 }
 
                 op is UiOp.Delete -> {
-                    forgetCoreViews(s, op.ids)
+                    forgetCoreViews(s, op.ids.asList())
                     out.keep(batchOp)
                 }
 
                 else -> out.keep(batchOp)
             }
+        }
+
+        // The core counts its own pages only, so the page of Duskcord on top has another place now
+        screen?.takeIf { pagesMoved && it.stack.isNotEmpty() }?.let { s ->
+            out.add(indexOp(s))
+            changed = true
         }
 
         if (retired.isNotEmpty()) {
@@ -308,8 +426,44 @@ internal class SettingsScreen(
             changed = changed || redrawn.isNotEmpty()
         }
         missingProps += jsProps.missing
+        leaveIfEmpty()
 
         return if (changed) out.build() else null
+    }
+
+    /** Without the settings and without a page there is nothing to follow, so batches pass unread again. */
+    private fun leaveIfEmpty() {
+        if (screen?.let { it.list == null && it.stack.isEmpty() } == true) screen = null
+    }
+
+    /**
+     * Whether the core opens a page of its own in this batch, while pages of Duskcord are on top. Then that is the page
+     * to see, as in the other client, where a page opens above the ones before it.
+     */
+    private fun opensOwnPage(s: Screen, ops: List<BatchOp>): Boolean {
+        val before = s.rustPages?.counted ?: return false
+        if (s.stack.isEmpty()) return false
+        var pages = before
+        var index: Int? = null
+        for (batchOp in ops) {
+            val op = batchOp.op
+            when {
+                op is UiOp.Children && op.id == s.navigator -> pages = op.ids
+                op is UiOp.ChildEdits && op.id == s.navigator -> pages = applyEdits(pages, op.edits)
+                op is UiOp.Update && op.id == s.navigator -> number(op.props.firstOrNull { it.key == indexKey }?.value)?.let { index = it }
+            }
+        }
+        val shown = pages.getOrNull(index ?: return false) ?: return false
+        return shown !in before
+    }
+
+    /** Every page of Duskcord leaves. Returns the views that have to leave Phoenix. */
+    private fun leavePages(s: Screen): List<Int> {
+        note("Phoenix opened a page of its own, so Duskcord's pages close")
+        val gone = s.stack.flatMap { it.allIds() }
+        leave(s.stack.filterIsInstance<JsPage>().map { it.surface })
+        s.stack.clear()
+        return gone
     }
 
     /** Learns the settings list from its logout row, which sits 3 views below it, and the navigator above it. */
@@ -344,6 +498,7 @@ internal class SettingsScreen(
                 cursor = parents[cursor]
             }
             val header = creates.values.firstOrNull { c -> c.props.any { it.key == stackHeader } }?.props
+            if (header != null) knownHeader = header
             val on = navigator?.let { "on navigator $it" } ?: "on no navigator that Duskcord knows"
             note("The settings list is ${creates[list]?.kind ?: "?"} $list, $on")
 
@@ -375,31 +530,29 @@ internal class SettingsScreen(
     }
 
     /**
-     * The core set the rows of the settings list to [ids]. Writes them with Duskcord's section, or keeps [original]
+     * The core changed the [rows] of the settings list [list]. Writes them with Duskcord's section, or keeps [original]
      * while there is no section to show. Returns whether it wrote something else than [original].
      */
-    private fun listChanged(s: Screen, original: BatchOp, ids: IntArray, search: Int?, out: BatchBuilder): Boolean {
-        val rows = s.rows ?: Rows(IntArray(0), null, null).also { s.rows = it }
+    private fun listChanged(list: Int, rows: Rows, original: BatchOp, search: Int?, out: BatchBuilder): Boolean {
         if (rows.search == null) rows.search = search
-        rows.rust = ids
         if (rows.entry == null) {
             val (entry, ops) = newEntry()
             ops.forEach(out::add)
             rows.entry = entry
-            if (entry != null) note("Duskcord's section goes into the settings list. Views of the core in the list: ${ids.size}")
+            if (entry != null) note("Duskcord's section goes into the settings list. Views of the core in the list: ${rows.rust.there.size}")
         }
         if (rows.entry == null) {
             out.keep(original)
             return false
         }
-        out.add(UiOp.Children(s.list, withEntry(rows)))
+        out.add(UiOp.Children(list, withEntry(rows)))
         return true
     }
 
     /** The children of the list with Duskcord's section first, after the search field if there is one. */
     private fun withEntry(rows: Rows): IntArray {
-        val entry = rows.entry ?: return rows.rust
-        val ids = rows.rust.toMutableList()
+        val entry = rows.entry ?: return rows.rust.counted
+        val ids = rows.rust.there.toMutableList()
         val at = if (rows.search != null && ids.firstOrNull() == rows.search) 1 else 0
         ids.addAll(at, entry.roots)
         return ids.toIntArray()
@@ -420,11 +573,13 @@ internal class SettingsScreen(
         return ids
     }
 
-    /** Keeps the core's pages on the navigator. While Duskcord has pages open, they stay on top of the core's. */
-    private fun navigatorChanged(s: Screen, original: BatchOp, ids: IntArray, out: BatchBuilder): Boolean {
+    /**
+     * The core changed its pages on the navigator. While Duskcord has pages open, they stay on top of the core's. With
+     * [full], they just left, and Phoenix's Java side gets the core's pages by their names and not by the core's edits.
+     */
+    private fun navigatorChanged(s: Screen, original: BatchOp, full: Boolean, out: BatchBuilder): Boolean {
         val navigator = s.navigator
-        s.rustPages = ids
-        if (navigator == null || s.stack.isEmpty()) {
+        if (navigator == null || s.stack.isEmpty() && !full) {
             out.keep(original)
             return false
         }
@@ -436,12 +591,14 @@ internal class SettingsScreen(
     private fun deleteScreenNodes(deleted: MutableList<Int>) {
         val s = screen ?: return
         screen = null
-        note("The settings list went away")
+        if (s.list?.let { it in deleted } == true) note("The settings list went away")
+        forgetCoreViews(s, deleted)
         val start = deleted.size
         s.rows?.entry?.let { deleted += retire(it) }
         s.rows = null
+        s.list = null
         if (s.stack.isNotEmpty()) {
-            if (s.navigator != null && s.navigator !in deleted) {
+            if (s.navigator?.let { it !in deleted } == true) {
                 screen = s
             } else {
                 s.stack.forEach { deleted += it.allIds() }
@@ -465,11 +622,11 @@ internal class SettingsScreen(
         js?.gone(surfaces.map { it.id })
     }
 
-    /** Views that the core deletes leave the children that Duskcord keeps of the list and the navigator. */
-    private fun forgetCoreViews(s: Screen, deleted: IntArray) {
+    /** The core deletes views that can be among its rows of the list or its pages on the navigator. */
+    private fun forgetCoreViews(s: Screen, deleted: Collection<Int>) {
         val gone = deleted.toHashSet()
-        s.rows?.let { rows -> if (rows.rust.any(gone::contains)) rows.rust = rows.rust.filterNot(gone::contains).toIntArray() }
-        s.rustPages?.let { pages -> if (pages.any(gone::contains)) s.rustPages = pages.filterNot(gone::contains).toIntArray() }
+        s.rows?.rust?.deleted(gone)
+        s.rustPages?.deleted(gone)
     }
 
     private fun observeTheme(ops: List<BatchOp>): Boolean {
@@ -511,10 +668,18 @@ internal class SettingsScreen(
 
     private fun takeLocked(event: ViewEvent): EventAction {
         val s = screen
-        if (s != null && s.stack.isNotEmpty() && event.event == navigate && event.node == s.navigator) {
-            val index = number(event.payload.field(indexKey)) ?: (pageIndex(s) - 1)
-            note("Phoenix goes back to page $index")
-            return EventAction.NavigateTo(index)
+        if (s != null && event.node == s.navigator && s.stack.isEmpty()) {
+            // Phoenix went back by itself on the core's own pages, and the core hears of it
+            if (event.event == navigate) number(event.payload.field(indexKey))?.let { s.index = it }
+        } else if (s != null && event.node == s.navigator) {
+            val page = number(event.payload.field(indexKey))
+            if (event.event == navigate) {
+                val index = page ?: (pageIndex(s) - 1)
+                note("Phoenix goes back to page $index")
+                return EventAction.NavigateTo(index)
+            }
+            // A page of Duskcord is on screen now. The core counts its own pages only, and has none at that place.
+            if (event.event == appeared && page != null && page >= (s.rustPages?.there?.size ?: 0)) return EventAction.Swallow
         }
         // The core doesn't know Duskcord's views, so no event on them may reach it.
         if (!NodeIds.isOurs(event.node)) return EventAction.Pass
@@ -537,11 +702,13 @@ internal class SettingsScreen(
 
     /** The ops that answer [action]. Runs on the thread of Phoenix's core, so no batch of the core comes in between. */
     fun perform(action: EventAction): List<UiOp> = synchronized(lock) {
-        when (action) {
+        val ops = when (action) {
             is EventAction.Pressed -> press(action.press)
             is EventAction.NavigateTo -> wentBack(action.index)
             EventAction.Pass, EventAction.Swallow -> emptyList()
         }
+        leaveIfEmpty()
+        ops
     }
 
     /**
@@ -578,19 +745,26 @@ internal class SettingsScreen(
     // region Pages
 
     /** The pages on the navigator: the core's, then Duskcord's on top of them. */
-    private fun pagesOf(s: Screen): IntArray = (s.rustPages ?: IntArray(0)) + s.stack.mapNotNull { it.root }
+    private fun pagesOf(s: Screen): IntArray {
+        val core = s.rustPages ?: CoreList()
+        return if (s.stack.isEmpty()) core.counted else core.there + s.stack.mapNotNull { it.root }
+    }
 
-    /** The place of the page on top, which the navigator shows. */
-    private fun pageIndex(s: Screen) = (pagesOf(s).size - 1).coerceAtLeast(0)
+    /** The place of the page that the navigator shows: Duskcord's on top, else the page that the core turned to. */
+    private fun pageIndex(s: Screen): Int {
+        val last = (s.rustPages?.there?.size ?: 0) + s.stack.count { it.root != null } - 1
+        val wanted = s.index?.takeIf { s.stack.isEmpty() } ?: last
+        return wanted.coerceIn(0, last.coerceAtLeast(0))
+    }
 
     private fun navigatorOps(s: Screen): List<UiOp> {
         val navigator = s.navigator ?: return emptyList()
-        val pages = pagesOf(s)
-        return listOf(
-            UiOp.Children(navigator, pages),
-            UiOp.Update(navigator, listOf(Prop(indexKey, WireValue.I32((pages.size - 1).coerceAtLeast(0))))),
-        )
+        return listOf(UiOp.Children(navigator, pagesOf(s)), indexOp(s))
     }
+
+    /** Lets the navigator show the page on top. */
+    private fun indexOp(s: Screen): UiOp =
+        UiOp.Update(checkNotNull(s.navigator), listOf(Prop(indexKey, WireValue.I32(pageIndex(s)))))
 
     private fun openPage(id: PageId): List<UiOp> {
         val s = screen ?: return emptyList()
@@ -607,8 +781,9 @@ internal class SettingsScreen(
 
     private fun buildPage(s: Screen, id: PageId): List<UiOp> {
         val (title, sections) = render(id)
-        val headerPadding = s.header?.firstOrNull { it.key == padding }?.value
-        val headerHeight = s.header?.firstOrNull { it.key == height }?.value
+        val header = s.header ?: knownHeader
+        val headerPadding = header?.firstOrNull { it.key == padding }?.value
+        val headerHeight = header?.firstOrNull { it.key == height }?.value
         val page = Layouts(table, light).page(title, host.texts.back, sections, SettingsPress.Back, headerPadding, headerHeight)
 
         val ops = ArrayList<UiOp>()
@@ -693,13 +868,14 @@ internal class SettingsScreen(
     /** Draws the section of this package again. The one of JS draws itself. */
     private fun replaceEntry(): List<UiOp> {
         val s = screen ?: return emptyList()
+        val list = s.list ?: return emptyList()
         val rows = s.rows ?: return emptyList()
         val current = rows.entry as? OwnEntry ?: return emptyList()
         val (entry, made) = entryOps()
         val ops = made.toMutableList()
         val old = current.ids()
         rows.entry = entry
-        ops += UiOp.Children(s.list, withEntry(rows))
+        ops += UiOp.Children(list, withEntry(rows))
         forget(old)
         ops += UiOp.Delete(old.toIntArray())
         return ops
@@ -726,9 +902,10 @@ internal class SettingsScreen(
 
     /**
      * Views that JS drew or changed. Runs on the thread of Phoenix's core. Returns the ops that show the change, none
-     * while the place of the views isn't on screen.
+     * while the place of the views isn't on screen. [app] is where a page opens while the settings are closed. It only
+     * counts while [wantsApp] is true.
      */
-    fun jsBatch(batch: JsBatch): List<UiOp> = synchronized(lock) {
+    fun jsBatch(batch: JsBatch, app: AppPages? = null): List<UiOp> = synchronized(lock) {
         val surface = jsViews.surfaceOf(batch)
         // Null while Phoenix has nothing of the surface. Then the batch only changes what is kept of it.
         val shown = drawn[surface.id]
@@ -746,10 +923,10 @@ internal class SettingsScreen(
                 is JsOp.Create -> {
                     // JS never makes a view twice. If it did, Phoenix would keep the first one forever.
                     shown[op.id]?.let { old ->
-                        jsViewOf -= old
+                        drop(old)
                         deleted += old
                     }
-                    out += UiOp.Create(show(shown, op.id), jsProps.kind(op.kind), jsProps.create(op.kind, op.props))
+                    out += UiOp.Create(show(shown, op.id, op.kind), jsProps.kind(op.kind), jsProps.create(op.kind, op.props))
                 }
 
                 is JsOp.Update -> {
@@ -759,19 +936,22 @@ internal class SettingsScreen(
 
                 is JsOp.Children -> shown[op.id]?.let { id -> out += UiOp.Children(id, known(shown, op.ids)) }
                 is JsOp.Delete -> shown.remove(op.id)?.let { id ->
-                    jsViewOf -= id
+                    drop(id)
                     deleted += id
                 }
 
                 is JsOp.Roots -> Unit
+                is JsOp.Scroll -> shown[op.id]?.let { id -> out += UiOp.Scroll(id, jsProps.record(op.target)) }
+                is JsOp.Focus -> focus(shown, op)?.let(out::add)
             }
         }
 
-        if (newRoots || shown == null) out += if (surface.page) placePage(surface) else placeEntry(surface)
+        if (newRoots || shown == null) out += if (surface.page) placePage(surface, app) else placeEntry(surface)
         if (deleted.isNotEmpty()) out += UiOp.Delete(deleted.toIntArray())
         if (batch.closed) out += closeSurface(surface)
 
         missingProps += jsProps.missing
+        leaveIfEmpty()
         out
     }
 
@@ -804,21 +984,36 @@ internal class SettingsScreen(
         if (loose.isNotEmpty()) ops += UiOp.Delete(loose.toIntArray())
         drawn.clear()
         jsViewOf.clear()
+        windows.clear()
         jsViews.clear()
+        leaveIfEmpty()
         ops
     }
 
     /** Gives the view [view] of JS an id for Phoenix, in [shown], the ids of its surface. */
-    private fun show(shown: HashMap<Int, Int>, view: Int): Int {
+    private fun show(shown: HashMap<Int, Int>, view: Int, kind: String): Int {
         val id = jsViews.takeId()
         shown[view] = id
         jsViewOf[id] = view
+        if (kind in HiddenViews.WINDOW_KINDS) windows[id] = kind
         return id
+    }
+
+    /** Phoenix has the view [id] of JS no more. */
+    private fun drop(id: Int) {
+        jsViewOf -= id
+        windows -= id
     }
 
     /** Phoenix has the views of [surface] no more. */
     private fun hide(surface: JsSurface) {
-        drawn.remove(surface.id)?.values?.forEach(jsViewOf::remove)
+        drawn.remove(surface.id)?.values?.forEach(::drop)
+    }
+
+    /** The op that moves the focus. None for a view that Phoenix doesn't have. */
+    private fun focus(shown: Map<Int, Int>, op: JsOp.Focus): UiOp? {
+        val view = op.id ?: return UiOp.Focus(null)
+        return shown[view]?.let { UiOp.Focus(it) }
     }
 
     /** The ids that Phoenix knows [views] by, without the ones it doesn't have. */
@@ -840,8 +1035,8 @@ internal class SettingsScreen(
         val reachedIds = reached.mapTo(HashSet()) { it.id }
         // Views that hang nowhere yet. JS may still name them, so Phoenix has to know them.
         val loose = surface.views.values.filter { it.id !in reachedIds }
-        for (view in loose) show(shown, view.id)
-        for (view in reached) show(shown, view.id)
+        for (view in loose) show(shown, view.id, view.kind)
+        for (view in reached) show(shown, view.id, view.kind)
 
         fun create(view: JsView) {
             ops += UiOp.Create(shown.getValue(view.id), jsProps.kind(view.kind), jsProps.create(view.kind, view.props))
@@ -862,16 +1057,18 @@ internal class SettingsScreen(
     /** JS drew its section, or changed the views on top of it. */
     private fun placeEntry(surface: JsSurface): List<UiOp> {
         val s = screen ?: return emptyList()
+        val list = s.list ?: return emptyList()
         val rows = s.rows ?: return emptyList()
         val current = rows.entry
         if (current is JsEntry && current.surface === surface && surface.hasRoots) {
-            return listOf(UiOp.Children(s.list, withEntry(rows)))
+            return listOf(UiOp.Children(list, withEntry(rows)))
         }
         return syncEntry(s)
     }
 
     /** Makes Duskcord's section the one that should show now: the one of JS while JS runs, else the one of this package. */
     private fun syncEntry(s: Screen): List<UiOp> {
+        val list = s.list ?: return emptyList()
         val rows = s.rows ?: return emptyList()
         val current = rows.entry
         val wanted = if (usesJs()) jsViews.entry?.takeIf { it.hasRoots } else null
@@ -897,9 +1094,9 @@ internal class SettingsScreen(
             }
         }
         if (current == null && rows.entry != null) {
-            note("Duskcord's section goes into the settings list. Views of the core in the list: ${rows.rust.size}")
+            note("Duskcord's section goes into the settings list. Views of the core in the list: ${rows.rust.there.size}")
         }
-        ops += UiOp.Children(s.list, withEntry(rows))
+        ops += UiOp.Children(list, withEntry(rows))
         if (old.isNotEmpty()) {
             forget(old)
             ops += UiOp.Delete(old.toIntArray())
@@ -908,7 +1105,7 @@ internal class SettingsScreen(
     }
 
     /** JS opened a page, changed the view on top of one, or took the views of one away. */
-    private fun placePage(surface: JsSurface): List<UiOp> {
+    private fun placePage(surface: JsSurface, app: AppPages?): List<UiOp> {
         // JS was told to close the page, and nothing of it shows until it does
         if (surface.leaving) return emptyList()
         val s = screen
@@ -920,15 +1117,34 @@ internal class SettingsScreen(
         }
         if (s != null && page != null) return navigatorOps(s)
 
-        // Without the core's pages, Duskcord's page would replace them
-        if (s == null || s.navigator == null || s.rustPages == null || !usesJs()) {
-            note("A page of Duskcord can't open, as Phoenix's settings aren't on screen")
+        val place = if (usesJs()) placeFor(app) else null
+        if (place == null) {
+            note("A page of Duskcord can't open, as the pages of Phoenix below it aren't known")
             leave(listOf(surface))
             return emptyList()
         }
         val ops = if (surface.id in drawn) emptyList() else draw(surface)
-        s.stack += JsPage(surface, drawn.getValue(surface.id))
-        return ops + navigatorOps(s)
+        place.stack += JsPage(surface, drawn.getValue(surface.id))
+        return ops + navigatorOps(place)
+    }
+
+    /**
+     * Where a page of JS opens: on the navigator of Phoenix's settings, or on the one of the whole app, [app], while
+     * the settings are closed. Null while the core's pages there aren't known, as Duskcord's page would replace them.
+     */
+    private fun placeFor(app: AppPages?): Screen? {
+        screen?.let { if (it.navigator != null && it.rustPages != null) return it }
+        if (app == null || screen?.navigator.let { it != null && it != app.navigator }) return null
+
+        val s = screen ?: Screen(null, app.navigator, knownHeader).also { screen = it }
+        s.navigator = app.navigator
+        s.index = app.index
+        s.rustPages = CoreList().apply {
+            set(app.pages)
+            deleted(app.gone)
+        }
+        note("A page of Duskcord opens on the navigator of the app, ${app.navigator}. Pages of the core on it: ${app.pages.size}")
+        return s
     }
 
     /** JS ended [surface]. It deleted the views before, so only what it left goes here. */
@@ -945,9 +1161,10 @@ internal class SettingsScreen(
                     ops += navigatorOps(s)
                 }
                 val rows = s.rows
-                if (rows != null && (rows.entry as? JsEntry)?.surface === surface) {
+                val list = s.list
+                if (rows != null && list != null && (rows.entry as? JsEntry)?.surface === surface) {
                     rows.entry = null
-                    ops += UiOp.Children(s.list, withEntry(rows))
+                    ops += UiOp.Children(list, withEntry(rows))
                 }
             }
             if (left.isNotEmpty()) ops += UiOp.Delete(left)
@@ -979,6 +1196,9 @@ internal class SettingsScreen(
     companion object {
         const val LOGOUT_ROW = "settings.row.logout"
         const val NAVIGATOR = "navigator"
+
+        /** What the page of Duskcord on top is called among what the back button closes. */
+        private const val PAGE = "page"
 
         /** What the ids of the settings' views start with. */
         private const val SETTINGS_IDS = "settings."

@@ -1,14 +1,20 @@
 import './env/install'
 import './modules'
 
-import { showEntry } from './discord/entry'
+import { isEntry, showEntry } from './discord/entry'
 import { FluxDispatcher } from './discord/flux'
+import { channels } from './discord/gateway'
 import { tellWants } from './discord/messages'
 import { closePage } from './discord/navigation'
-import { closeOverlaysOfUser, closeTopOverlay } from './discord/overlays'
+import {
+    closeOverlaysOfUser,
+    closeTopOverlay,
+    viewsShown,
+} from './discord/overlays'
 import { pageOfSurface } from './discord/pages'
 import {
     callJSMethod,
+    onBridgeCall,
     receiveBridgeAnswer,
     registerCallable,
 } from './env/bridge'
@@ -25,7 +31,17 @@ import {
 } from './native/apis'
 import { receiveAppAnswer } from './native/app'
 import { setLightTheme, setThemeBase } from './native/theme'
+import { graftLost } from './render/nodes'
 import { dispatchViewEvent } from './render/reconciler'
+import { startChannelRows } from './screens/channel'
+import { redrawComposers, startComposers } from './screens/composer'
+import { startMarks } from './screens/marks'
+import { startMenu } from './screens/menu'
+import { startMessageMenu } from './screens/message-menu'
+import { startSheets } from './screens/sheets'
+import { startSurvey } from './screens/survey'
+import { startTaps } from './screens/taps'
+import { receiveViews } from './screens/views'
 
 /** What the app sends in. Each message is a list that starts with its kind. */
 type Message =
@@ -40,8 +56,15 @@ type Message =
     | ['base', name: string]
     /** The user went back from a page in Phoenix's own way, which closed it on screen. */
     | ['back', surface: number]
-    /** Phoenix stopped showing a page, as when its settings close. Nothing is asked, the page closes. */
+    /**
+     * Phoenix stopped showing a page, as when its settings close. Nothing is asked, the page closes. Also for views
+     * of a plugin among Phoenix's own, when their place is gone.
+     */
     | ['gone', surface: number]
+    /** Views of Duskcord's pages or of its section in the settings came onto the screen, or the last of them left. */
+    | ['showing', on: boolean]
+    /** What happened on Phoenix's own screens, see `screens/views.ts`. */
+    | ['views', items: unknown[]]
     /** Discord came to the screen (`active`) or left it (`background`). */
     | ['appState', state: string]
 
@@ -69,9 +92,11 @@ function wentBack(surface: number): boolean {
 
 /** The page left the screen without a press of the user, so what hangs on it goes with it. */
 function pageGone(surface: number) {
-    closeOverlaysOfUser()
-
     const page = pageOfSurface(surface)
+    // Something that closed here in the meantime, such as views of a plugin among Phoenix's own
+    if (!page && !isEntry(surface)) return
+
+    closeOverlaysOfUser()
     if (page) closePage(page)
 }
 
@@ -98,7 +123,12 @@ function receive(message: Message) {
             wentBack(message[1])
             return
         case 'gone':
-            return pageGone(message[1])
+            if (!graftLost(message[1])) pageGone(message[1])
+            return
+        case 'showing':
+            return viewsShown()
+        case 'views':
+            return receiveViews(message[1])
         case 'appState':
             if (setAppState(message[1])) tellAppState()
             return
@@ -143,15 +173,42 @@ exposed.__phoenixBack = (surface: number): boolean => {
     }
 }
 
+/** The kinds of channel whose row opens no chat: voice, category, stage, forum and media. */
+const NoChat = new Set([2, 4, 13, 15, 16])
+
+/** Whether a press on the row of a channel opens its chat. A channel that the gateway never told of counts as one. */
+function opensChat(channel: string): boolean {
+    const type = channels.get(channel)?.type
+    return type === undefined || !NoChat.has(type)
+}
+
+/** How long after a plugin was turned on or off the parts of Phoenix's screens ask the hooks of the plugins again. */
+const RedrawDelays = [100, 1500]
+let redraws: Array<ReturnType<typeof setTimeout>> = []
+
+/**
+ * A plugin starts or stops. Discord's own code draws its screens often, so a hook of a plugin counts soon after.
+ * The stand-ins for Phoenix's screens only draw when something changed, so they are drawn again here.
+ */
+function redrawSoon() {
+    for (const timer of redraws) clearTimeout(timer)
+    redraws = RedrawDelays.map(delay =>
+        setTimeout(() => attempt(redrawComposers), delay),
+    )
+}
+
+/** What fails in one step doesn't stop what comes after it. */
+function attempt(step: () => void) {
+    try {
+        step()
+    } catch (error) {
+        report(error)
+    }
+}
+
 /** Runs a step of the start in a turn of its own, so the promises of the step before are settled, as in React Native. */
 function later(step: () => void) {
-    setTimeout(() => {
-        try {
-            step()
-        } catch (error) {
-            report(error)
-        }
-    }, 0)
+    setTimeout(() => attempt(step), 0)
 }
 
 /**
@@ -159,6 +216,9 @@ function later(step: () => void) {
  * the app has to keep calling the pump.
  */
 exposed.__phoenixBoot = () => {
+    // Before any plugin, as one can ask the user for something while it starts
+    attempt(startSheets)
+
     // The first two stages of the bundle, as when Discord's own bundle is evaluated
     bootBundle()
     // From here on the app passes on what Discord's gateway tells. Each patch on a message tells for itself.
@@ -176,6 +236,19 @@ exposed.__phoenixBoot = () => {
             // them from its last stage on.
             runLateModules()
             showEntry()
+
+            // Phoenix's own screens, for plugins. From here on, as the modules that plugins look for are there.
+            startComposers()
+            startChannelRows(opensChat)
+            startMenu()
+            startMessageMenu()
+            startTaps()
+            startMarks()
+            startSurvey()
+            onBridgeCall(method => {
+                if (method.startsWith('duskcord.plugins.')) redrawSoon()
+            })
+            redrawSoon()
 
             // Discord sends this once it runs. Duskcord takes it as the sign that the start went well.
             later(tellAppState)

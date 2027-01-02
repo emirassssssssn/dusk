@@ -1,17 +1,24 @@
 import { registerCallable } from '../env/bridge'
 import { describe } from '../env/console'
 import { hostLog, LogLevel } from '../host'
+import { hintChannel } from '../screens/channel'
 import { FluxDispatcher } from './flux'
+import { chatOpened, forgetChats, forgetMessages, toUser } from './history'
+import { expect as expectAction } from './incoming'
 import { outgoing } from './messages'
+import { presencesChanged } from './presences'
 import type { Payload } from './flux'
+import type { RawMessage, User } from './history'
 
 /**
  * What Discord's gateway tells Phoenix, as the actions that Discord's React Native client dispatches for it.
  *
  * Duskcord's Kotlin side stands where Phoenix's Java side hands the gateway's messages to the core. It passes on
  * the ones about messages, channels and servers as they are, and of the first message of a connection only the
- * user's name and the names of servers and channels, see `GatewayFeed.kt`. Plugins listen to the actions and ask
- * the stores, as in the other client.
+ * user's name and the names of servers and channels, see `GatewayFeed.kt`. It also passes on the messages that
+ * Phoenix loads for a chat, see `MessageReplies.kt`, the voice channel that this phone is in, see `OwnVoice.kt`,
+ * and who is online on what kind of device, see `Presences.kt`. Plugins listen to the actions and ask the stores,
+ * as in the other client.
  *
  * Discord's action for an open connection, `CONNECTION_OPEN`, is not dispatched yet. Duskcord opens its setup guide
  * and its window with what changed after that action, and both can only show in Phoenix's settings. The stores get
@@ -31,26 +38,8 @@ interface RawGuild {
     member_count?: number | null
     properties?: { name?: string | null }
     channels?: RawChannel[]
+    threads?: RawChannel[]
     unavailable?: boolean
-}
-
-interface RawUser {
-    id: string
-    username?: string
-    global_name?: string | null
-    discriminator?: string
-    avatar?: string | null
-    bot?: boolean
-}
-
-/** A user as Discord's own record names the fields. */
-export interface User {
-    id: string
-    username: string
-    globalName: string | null
-    discriminator: string
-    avatar: string | null
-    bot: boolean
 }
 
 /** A channel with the questions that Discord's own record of a channel answers. */
@@ -97,6 +86,10 @@ export class Channel {
     }
 }
 
+/** The channel, or one with nothing but its id if Discord's gateway didn't tell of it, such as an old thread. */
+export const channelOf = (id: string): Channel =>
+    channels.get(id) ?? new Channel({ id })
+
 export interface Guild {
     id: string
     name: string
@@ -134,7 +127,7 @@ export function onGatewayReady(listener: () => void) {
 function rememberUser(raw: unknown) {
     if (!isRecord(raw) || typeof raw.id !== 'string') return
 
-    const user = raw as RawUser
+    const user = toUser(raw)
     if (users.size >= MaxUsers && !users.has(user.id))
         for (const id of users.keys())
             if (id !== currentUser) {
@@ -142,14 +135,7 @@ function rememberUser(raw: unknown) {
                 break
             }
 
-    users.set(user.id, {
-        id: user.id,
-        username: user.username ?? '',
-        globalName: user.global_name ?? null,
-        discriminator: user.discriminator ?? '0',
-        avatar: user.avatar ?? null,
-        bot: user.bot === true,
-    })
+    users.set(user.id, user)
     version++
 }
 
@@ -173,8 +159,13 @@ function rememberGuild(raw: unknown) {
     guilds.set(id, { id, name: raw.name ?? properties?.name ?? '' })
     version++
     if (typeof count === 'number') memberCounts.set(id, count)
-    if (Array.isArray(raw.channels))
-        for (const channel of raw.channels) rememberChannel(channel, id)
+    rememberChannels(raw.channels, id)
+    rememberChannels(raw.threads, id)
+}
+
+function rememberChannels(raw: unknown, guildId: string) {
+    if (Array.isArray(raw))
+        for (const channel of raw) rememberChannel(channel, guildId)
 }
 
 function forgetGuild(id: unknown) {
@@ -183,6 +174,7 @@ function forgetGuild(id: unknown) {
     guilds.delete(id)
     memberCounts.delete(id)
     version++
+    forgetChats(channel => channels.get(channel)?.guild_id === id)
     for (const channel of [...channels.values()])
         if (channel.guild_id === id) channels.delete(channel.id)
 }
@@ -199,7 +191,7 @@ function dispatch(payload: Payload) {
 
 /** The first message of a connection: who the user is, and the servers and channels there are. */
 function ready(
-    user: RawUser | null,
+    user: Record<string, unknown> | null,
     rawGuilds: RawGuild[] | null,
     rawChannels: RawChannel[] | null,
 ) {
@@ -211,6 +203,9 @@ function ready(
     for (const guild of rawGuilds ?? []) rememberGuild(guild)
     for (const channel of rawChannels ?? []) rememberChannel(channel)
     if (user && typeof user.id === 'string') {
+        // Another account knows other chats
+        if (currentUser !== undefined && currentUser !== user.id)
+            forgetMessages()
         currentUser = user.id
         rememberUser(user)
     }
@@ -227,18 +222,33 @@ function ready(
         }
 }
 
-/** One message of the gateway, as the text that Discord sent. */
-function event(kind: string, text: string) {
+/**
+ * One message of the gateway, as the text that Discord sent. With a number, Phoenix waits for it until the patches
+ * of plugins had their say, see `incoming.ts`.
+ */
+function event(kind: string, text: string, waits?: number | null) {
     let data: unknown
     try {
         data = (JSON.parse(text) as { d?: unknown }).d
     } catch {
         // Without the reason, which could quote the message
         hostLog(LogLevel.Warn, `A ${kind} of Discord's gateway is no JSON`)
-        return
     }
-    if (!isRecord(data)) return
 
+    const settle = expectAction(
+        kind,
+        isRecord(data) ? data : undefined,
+        waits ?? undefined,
+    )
+    try {
+        if (isRecord(data)) act(kind, data)
+    } finally {
+        settle()
+    }
+}
+
+/** Dispatches Discord's action for a message of the gateway. */
+function act(kind: string, data: Record<string, any>) {
     const guildId: string | undefined = data.guild_id ?? undefined
 
     switch (kind) {
@@ -280,12 +290,41 @@ function event(kind: string, text: string) {
                 dispatch({ type: 'CHANNEL_UPDATES', channels: [channel] })
             )
         }
-        case 'CHANNEL_DELETE': {
+        case 'CHANNEL_DELETE':
+        case 'THREAD_DELETE': {
             const channel = channels.get(data.id) ?? rememberChannel(data)
             channels.delete(data.id)
             version++
+            forgetChats(id => id === data.id)
             return channel && dispatch({ type: kind, channel })
         }
+        case 'THREAD_CREATE': {
+            const channel = rememberChannel(data)
+            return (
+                channel &&
+                dispatch({
+                    type: kind,
+                    channel,
+                    isNewlyCreated: data.newly_created === true,
+                })
+            )
+        }
+        case 'THREAD_UPDATE': {
+            const channel = rememberChannel(data)
+            return channel && dispatch({ type: kind, channel })
+        }
+        // The open threads of a server that the user opened
+        case 'THREAD_LIST_SYNC':
+            if (!guildId) return
+            rememberChannels(data.threads, guildId)
+            return dispatch({
+                type: kind,
+                guildId,
+                channelIds: data.channel_ids,
+                threads: data.threads,
+                mostRecentMessages: data.most_recent_messages,
+                members: data.members,
+            })
         case 'GUILD_CREATE':
             rememberGuild(data)
             return dispatch({ type: kind, guild: data })
@@ -298,5 +337,103 @@ function event(kind: string, text: string) {
     }
 }
 
+/** Which messages Phoenix asked for: how many, and the message before, after or around which they are. */
+interface Page {
+    limit?: number | null
+    before?: string | null
+    after?: string | null
+    around?: string | null
+}
+
+/** Discord gives this many messages when nothing else was asked for. */
+const DefaultLimit = 50
+
+/**
+ * Messages of a chat that Phoenix loaded, as the text that Discord sent: a page of messages (`load`), the newest
+ * first, or the message that the user just sent (`send`).
+ */
+function loaded(
+    kind: string,
+    channel: string,
+    text: string,
+    page?: Page | null,
+) {
+    let data: unknown
+    try {
+        data = JSON.parse(text)
+    } catch {
+        // Without the reason, which could quote a message
+        hostLog(LogLevel.Warn, `The messages that Phoenix loaded are no JSON`)
+        return
+    }
+
+    const messages = (Array.isArray(data) ? data : [data]).filter(
+        (raw): raw is RawMessage =>
+            isRecord(raw) &&
+            typeof raw.id === 'string' &&
+            raw.channel_id === channel,
+    )
+    for (const raw of messages) rememberUser(raw.author)
+    chatOpened(channel)
+
+    if (kind !== 'load') {
+        // The gateway tells about a sent message as well, and plugins hear of it from there. The store has it now.
+        for (const message of messages)
+            dispatch({ type: SentMessage, channelId: channel, message })
+        return
+    }
+
+    const isBefore = page?.before != null
+    const isAfter = page?.after != null
+    const isAround = page?.around != null
+    const limit = page?.limit ?? DefaultLimit
+    const isFull = messages.length >= limit
+    dispatch({
+        type: 'LOAD_MESSAGES_SUCCESS',
+        channelId: channel,
+        messages,
+        isBefore,
+        isAfter,
+        // A page that isn't full is the last one on its side
+        hasMoreBefore: isAfter ? false : isAround || isFull,
+        hasMoreAfter: isBefore ? false : isAround || (isAfter && isFull),
+        limit,
+        isStale: false,
+        ...(isAround && { jump: { messageId: page?.around } }),
+    })
+}
+
+/** The voice channel that this device is in, or null. */
+let voiceChannel: string | null = null
+
+/** This device joined a voice channel, or left voice with null. The app works it out, see `OwnVoice.kt`. */
+function voice(channel: unknown) {
+    const before = voiceChannel
+    voiceChannel = typeof channel === 'string' ? channel : null
+    if (voiceChannel === before) return
+
+    dispatch({
+        type: 'VOICE_CHANNEL_SELECT',
+        channelId: voiceChannel,
+        guildId: (voiceChannel && channels.get(voiceChannel)?.guild_id) || null,
+        currentVoiceChannelId: before,
+    })
+}
+
+/** Duskcord's own action for the store: the message that the user sent, as Discord answered. */
+export const SentMessage = 'DUSKCORD_PHOENIX_MESSAGE_SENT'
+
 // The app calls these, see `PhoenixMessages.kt`
-registerCallable('DuskcordPhoenixDiscord', () => ({ outgoing, event, ready }))
+registerCallable('DuskcordPhoenixDiscord', () => ({
+    outgoing(...args: Parameters<typeof outgoing>) {
+        // The app tells the same when it can, see `ChannelHints.kt`. What it is worth says `screens/channel.ts`.
+        hintChannel('send', args[2])
+        outgoing(...args)
+    },
+    event,
+    ready,
+    loaded,
+    channel: hintChannel,
+    voice,
+    presences: presencesChanged,
+}))

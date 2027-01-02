@@ -30,6 +30,7 @@ const {
     ParentDirection: _direction,
     pressEvent: _event,
     directionOf: _directionOf,
+    FlashList: _flashList,
     Image: BareImage,
     ...components
 } = Components
@@ -54,7 +55,7 @@ export const ReactNative: Record<string, unknown> = {
     ...apis,
     Animated,
     Easing,
-    VirtualizedList: Components.FlatList,
+    VirtualizedSectionList: Components.SectionList,
     Modal: Components.View,
     DrawerLayoutAndroid: Components.View,
     requireNativeComponent: () => Components.View,

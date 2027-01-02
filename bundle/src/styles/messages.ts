@@ -18,6 +18,8 @@ export const en = {
 
     // Page
     intro: 'Rules pick parts of the app and change how they look: space, corners, size, colors, or hide them. A change shows at once, and the bar at the top keeps it.',
+    introNoBar:
+        'Rules pick parts of the app and change how they look: space, corners, size, colors, or hide them. A change shows at once. To keep it after a restart, tap Keep below the rules.',
     enabled: 'Use styles',
     enabledDescription: 'Off, Discord looks as always.',
     recovery:
@@ -34,6 +36,8 @@ export const en = {
     pasteEmpty: 'There is no text to paste.',
     clearTitle: 'Clear all rules?',
     clearBody: 'Until you keep it, the bar at the top can still undo it.',
+    clearBodyNoBar:
+        'Until you keep it, Undo below the rules still brings them back.',
     cancel: 'Cancel',
     problems: 'Problems',
     problemAt: (line: number, column: number, text: string) =>
@@ -54,6 +58,7 @@ export const en = {
     exampleMentioned:
         'Messages that mention you, with a yellow line at the side',
     exampleBots: 'Names of bots in the color of the brand',
+    exampleGift: 'The gift button of the chat box, hidden',
 
     // Help
     howTo: 'How to write rules',
@@ -98,15 +103,38 @@ export const en = {
         leftOut
             ? `Rules on Phoenix's screens: ${rules}, left out: ${leftOut}`
             : `Rules on Phoenix's screens: ${rules}`,
+    phoenixParts: (count: number) => `Parts with a style now: ${count}`,
+    phoenixWaiting:
+        "Some messages wait for their style, as Duskcord doesn't know yet who wrote them.",
+    phoenixStopped:
+        "Styles can't change Phoenix's screens until the next start. The Phoenix log file says why.",
+    phoenixOff:
+        'Phoenix closed by a crash while these rules were new, so they stay off. Change a rule to try again.',
     phoenixLeftOut:
-        'A rule is left out when it names a component or a prop. In Phoenix a rule picks a view by its kind, such as View, Text or Image, and by its name, such as [accessibilityId="composer.gift"].',
-    phoenixMessages: "Message rules don't work in Phoenix.",
+        'A rule is left out when it names a component or a prop. In Phoenix a rule picks a part by its kind, such as View, Text or Image, and by its name, such as [accessibilityId="composer.gift"].',
+    phoenixMessages:
+        'Phoenix has no place for the color of the links in a message and the opacity of its files, so message rules leave these out.',
     phoenixFailed: "The app didn't take the rules.",
     howToPhoenix:
-        'In Phoenix, a rule picks a view by its kind, such as View, Text or Image, and by its name: [accessibilityId="composer.gift"] { display: none }. The Phoenix log file lists the names of the views on your screens.',
+        'In Phoenix, a rule picks a part by its kind, such as View, Text or Image, and by its name: [accessibilityId="composer.gift"] { display: none }. "Pick a part" lists the names.',
+    howToPhoenixMessages:
+        'message rules change messages in the chat: background, border-left-color, color, name-color and timestamp-color. Add :self, :mentioned, :bot, [author="ID"], [channel="ID"] or [guild="ID"].',
+
+    // Parts of Phoenix's screens
+    partsTitle: "Parts of Phoenix's screens",
+    partsHint:
+        'The list has the parts of the screens that you opened since Discord started. If a part is missing, open its screen first.',
+    partKind: (kind: string) => `Kind: ${kind}`,
+    moreParts: (count: number) => `And ${count} more. Search to find them.`,
+    noParts: 'No part found.',
+    partComment:
+        'Red shows where this part is. Write your own properties in its place.',
+    partAdded: 'Added the rule. The part is red now.',
 
     // Bar and question at the top
     unkept: 'Styles not kept',
+    unkeptReminder:
+        'Your styles go with the next start. To keep them, tap Keep on the Styles page.',
     keep: 'Keep',
     undo: 'Undo',
     keepTitle: 'Keep these styles?',

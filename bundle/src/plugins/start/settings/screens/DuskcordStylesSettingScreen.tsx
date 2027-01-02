@@ -13,12 +13,14 @@ import { useEffect, useRef, useState } from 'react'
 import { Keyboard, Platform, ScrollView, TextInput, View } from 'react-native'
 import { useStore } from 'zustand/react'
 import defer * as Inspector from '~/inspector'
-import { addToSheet, getExampleSheet } from '~/styles/actions'
+import { addToSheet, getExampleSheet, styleNamedViews } from '~/styles/actions'
 import { useSecondsLeft } from '~/styles/countdown'
 import { setStyleScope } from '~/styles/fibers'
 import { askToKeep, keep, undo } from '~/styles/keep'
 import { describeHook, describeSheetErrorAt } from '~/styles/labels'
 import { t } from '~/styles/messages'
+import { PhoenixParts } from '~/styles/PhoenixParts'
+import { askPhoenixStyles, isPhoenix } from '~/styles/phoenix'
 import { getStylesStatus } from '~/styles/runtime'
 import { MaxRules } from '~/styles/sheet/parse'
 import {
@@ -78,10 +80,30 @@ function countKinds(compiled: CompiledSheet) {
 function useStatus(): StylesStatus {
     const [status, setStatus] = useState(getStylesStatus)
     useEffect(() => {
-        const timer = setInterval(() => setStatus(getStylesStatus()), 1000)
-        return () => clearInterval(timer)
+        let isMounted = true
+        const update = async () => {
+            await askPhoenixStyles()
+            if (isMounted) setStatus(getStylesStatus())
+        }
+        update()
+        const timer = setInterval(update, 1000)
+        return () => {
+            isMounted = false
+            clearInterval(timer)
+        }
     }, [])
     return status
+}
+
+/** Without the bar at the top, nothing but this page tells that the styles go with the next start. */
+function useUnkeptReminder() {
+    useEffect(
+        () => () => {
+            if (!canShowRootLayers() && hasUnkeptStyles())
+                showToast({ text: t.unkeptReminder })
+        },
+        [],
+    )
 }
 
 /** The text in the editor, which shows a little after the last key, and follows changes from elsewhere. */
@@ -117,7 +139,9 @@ export default function DuskcordStylesSettingScreen() {
     const state = useStore(stylesStore)
     const status = useStatus()
     const [draft, change] = useDraft(state.sheet)
+    const [isPicking, setPicking] = useState(false)
     const editorStyles = useEditorStyles()
+    useUnkeptReminder()
 
     const { view, message } = countKinds(state.compiled)
     const problems = state.compiled.errors
@@ -135,7 +159,7 @@ export default function DuskcordStylesSettingScreen() {
     async function clear() {
         const isSure = await confirm({
             title: t.clearTitle,
-            content: t.clearBody,
+            content: canShowRootLayers() ? t.clearBody : t.clearBodyNoBar,
             confirmText: t.clear,
             cancelText: t.cancel,
             isDangerous: true,
@@ -145,14 +169,15 @@ export default function DuskcordStylesSettingScreen() {
 
     function pick() {
         Keyboard.dismiss()
-        Inspector.openInspector()
+        if (isPhoenix()) setPicking(!isPicking)
+        else Inspector.openInspector()
     }
 
     return (
         <Page spacing={0}>
             <ScrollView keyboardShouldPersistTaps="handled" style={styles.flex}>
                 <Stack spacing={16} style={{ paddingBottom: 32 }}>
-                    <Hint>{t.intro}</Hint>
+                    <Hint>{canShowRootLayers() ? t.intro : t.introNoBar}</Hint>
                     {isDefaultsOnlyBoot && (
                         <Text
                             color="text-feedback-warning"
@@ -266,6 +291,14 @@ export default function DuskcordStylesSettingScreen() {
                             )
                         }
                     </Stack>
+                    {isPicking && (
+                        <PhoenixParts
+                            onPick={part => {
+                                setPicking(false)
+                                styleNamedViews(part)
+                            }}
+                        />
+                    )}
                     {problems.length > 0 && (
                         <TableRowGroup title={t.problems}>
                             {problems
@@ -323,7 +356,12 @@ export default function DuskcordStylesSettingScreen() {
                     <Stack spacing={6}>
                         <Text variant="text-md/semibold">{t.howTo}</Text>
                         {(status.phoenix
-                            ? [t.howToPhoenix, t.howToProps, t.howToColors]
+                            ? [
+                                  t.howToPhoenix,
+                                  t.howToProps,
+                                  t.howToPhoenixMessages,
+                                  t.howToColors,
+                              ]
                             : [
                                   t.howToParts,
                                   t.howToProps,
@@ -356,13 +394,22 @@ function StatusRows({
     // Phoenix has no React Native and no chat that the rules could reach. The app shows the rules there.
     const phoenix = status.phoenix
     if (phoenix) {
+        const shown = phoenix.state
+        const isStopped = shown?.on === false
         rows.push({
-            label: t.phoenixReady,
+            label: isStopped ? t.phoenixStopped : t.phoenixReady,
             subLabel: t.phoenixRules(
                 phoenix.taken ?? phoenix.rules,
                 phoenix.leftOut,
             ),
+            danger: isStopped,
         })
+        if (shown?.off) rows.push({ label: t.phoenixOff, danger: true })
+        else if (shown?.on && shown.rules)
+            rows.push({
+                label: t.phoenixParts(shown.views),
+                subLabel: shown.waiting ? t.phoenixWaiting : undefined,
+            })
         if (phoenix.leftOut) rows.push({ label: t.phoenixLeftOut })
         if (phoenix.messages) rows.push({ label: t.phoenixMessages })
         if (phoenix.failed) rows.push({ label: t.phoenixFailed, danger: true })

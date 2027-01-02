@@ -1,5 +1,7 @@
 package app.duskcord.xposed.phoenix.style
 
+import app.duskcord.xposed.phoenix.discord.MessageFact
+import app.duskcord.xposed.phoenix.discord.MessageFacts
 import java.security.MessageDigest
 
 /**
@@ -26,16 +28,91 @@ internal class StyleRule(
 
 /**
  * One step of a selector: the kinds a view may have, tests on its name, what it must not be, and whether the step
- * before must be the parent itself.
+ * before must be the parent itself. With [message], the view also has to show a message that passes that test, see
+ * [MessageTest].
  */
 internal class StyleCompound(
     val kinds: Set<String>?,
     val names: List<NameTest>,
     val not: List<StyleCompound>,
     val child: Boolean,
+    val message: MessageTest? = null,
 ) {
+    /** Whether the kind and the name of a view pass. The message is the styler's to ask about. */
     fun holds(kind: String, name: String?): Boolean =
         (kinds == null || kind in kinds) && names.all { it.holds(name) } && not.none { it.holds(kind, name) }
+}
+
+/**
+ * What a message rule asks about a message, as `message:self`, `message[author="..."]` and `message:not(:bot)` do in
+ * the other client: the [flags] `self`, `mentioned` and `bot` that must hold, tests on the ids of its author, its
+ * channel and its server, and tests that must fail.
+ */
+internal class MessageTest(val flags: Set<String>, val attributes: List<FactTest>, val not: List<MessageTest>) {
+    /** Whether the answer depends on the user who is signed in. */
+    val asksMe: Boolean = SELF in flags || MENTIONED in flags || attributes.any { it.me } || not.any { it.asksMe }
+
+    /** Whether the answer depends on more of the message than who wrote it. */
+    val asksMore: Boolean =
+        MENTIONED in flags || BOT in flags || attributes.any { it.key != FactTest.AUTHOR } || not.any { it.asksMore }
+
+    /** Whether the answer depends on the server of the message's channel. */
+    val asksGuild: Boolean = attributes.any { it.key == FactTest.GUILD } || not.any { it.asksGuild }
+
+    fun holds(fact: MessageFact, facts: MessageFacts): Boolean {
+        for (flag in flags) {
+            val on = when (flag) {
+                SELF -> facts.wrote(fact)
+                MENTIONED -> facts.mentions(fact)
+                BOT -> fact.bot
+                else -> false
+            }
+            if (!on) return false
+        }
+        return attributes.all { it.holds(fact, facts) } && not.none { it.holds(fact, facts) }
+    }
+
+    companion object {
+        const val SELF = "self"
+        const val MENTIONED = "mentioned"
+        const val BOT = "bot"
+        val FLAGS = setOf(SELF, MENTIONED, BOT)
+    }
+}
+
+/**
+ * A test on an id of a message: of its author, its channel or its server, as CSS tests an attribute. Without an
+ * operator the message only needs to have that id. With [me] the id of the user who is signed in is asked for.
+ */
+internal class FactTest(val key: String, val operator: String?, val value: String, val me: Boolean, val ignoreCase: Boolean) {
+    fun holds(fact: MessageFact, facts: MessageFacts): Boolean {
+        val actual = when (key) {
+            AUTHOR -> fact.author.toString()
+            CHANNEL -> fact.channel.toString()
+            // A chat that is in no server has none
+            GUILD -> facts.guildOf(fact.channel)?.takeIf { it != 0L }?.toString()
+            else -> null
+        }
+        if (operator == null) return actual != null
+        val expected = if (me) facts.me.takeIf { it != 0L }?.toString() else value
+        if (actual == null || expected == null) return false
+        return when (operator) {
+            "=" -> actual.equals(expected, ignoreCase)
+            "^=" -> expected.isNotEmpty() && actual.startsWith(expected, ignoreCase)
+            "$=" -> expected.isNotEmpty() && actual.endsWith(expected, ignoreCase)
+            "*=" -> expected.isNotEmpty() && actual.contains(expected, ignoreCase)
+            // An id holds no space, so it is one word
+            "~=" -> expected.isNotEmpty() && actual.equals(expected, ignoreCase)
+            else -> false
+        }
+    }
+
+    companion object {
+        const val AUTHOR = "author"
+        const val CHANNEL = "channel"
+        const val GUILD = "guild"
+        val KEYS = setOf(AUTHOR, CHANNEL, GUILD)
+    }
 }
 
 /** A test on the name of a view, as CSS tests an attribute. Without an operator, the view only needs a name. */
@@ -69,13 +146,14 @@ internal object StyleRules {
     private const val MAX_PROPS = 64
     private const val MAX_TEXT = 200
     private const val MAX_DEPTH = 12
+    private const val MAX_MESSAGE_DEPTH = 4
 
     private val OPERATORS = setOf("=", "^=", "$=", "*=", "~=")
 
     /**
      * Reads what the bundle hands over: `{ rules: [{ compounds: [{ kinds, names: [{ operator, value, ignoreCase }],
-     * not, child }], box, text, image }] }`. A rule that isn't in this form is left out, and so is everything past
-     * the limits.
+     * not, child, message: { flags, attributes: [{ key, operator, value, me, ignoreCase }], not } }], box, text,
+     * image }] }`. A rule that isn't in this form is left out, and so is everything past the limits.
      */
     fun read(value: Any?): StyleSet {
         val rules = (value as? Map<*, *>)?.get("rules") as? List<*> ?: return StyleSet.NONE
@@ -136,7 +214,32 @@ internal object StyleRules {
             names.map { test(it) ?: return null },
             not.map { compound(it, depth + 1) ?: return null },
             compound["child"] == true,
+            compound["message"]?.let { message(it, 0) ?: return null },
         )
+    }
+
+    private fun message(value: Any?, depth: Int): MessageTest? {
+        if (depth > MAX_MESSAGE_DEPTH) return null
+        val test = value as? Map<*, *> ?: return null
+        val flags = test["flags"] as? List<*> ?: emptyList<Any?>()
+        val attributes = test["attributes"] as? List<*> ?: emptyList<Any?>()
+        val not = test["not"] as? List<*> ?: emptyList<Any?>()
+        if (flags.size > MAX_TESTS || attributes.size > MAX_TESTS || not.size > MAX_TESTS) return null
+        return MessageTest(
+            flags.map { flag -> (flag as? String)?.takeIf { it in MessageTest.FLAGS } ?: return null }.toSet(),
+            attributes.map { fact(it) ?: return null },
+            not.map { message(it, depth + 1) ?: return null },
+        )
+    }
+
+    private fun fact(value: Any?): FactTest? {
+        val test = value as? Map<*, *> ?: return null
+        val key = (test["key"] as? String)?.takeIf { it in FactTest.KEYS } ?: return null
+        val operator = test["operator"]
+        if (operator != null && operator !in OPERATORS) return null
+        val text = test["value"] ?: ""
+        if (text !is String || text.length > MAX_TEXT) return null
+        return FactTest(key, operator as String?, text, test["me"] == true, test["ignoreCase"] == true)
     }
 
     private fun test(value: Any?): NameTest? {

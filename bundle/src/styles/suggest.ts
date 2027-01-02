@@ -1,5 +1,5 @@
 /**
- * Selectors for parts that the user picks with the element inspector.
+ * Selectors for parts that the user picks with the element inspector, or from the names of Phoenix's views.
  */
 
 import { FiberTag, getComponentName, HostNames } from '~/inspector/fiber'
@@ -83,8 +83,38 @@ export function suggestSelector(
     return selector
 }
 
-/** Returns the sheet with an empty rule for a selector at its end, ready for properties. */
-export function appendRule(sheet: string, selector: string): string {
+/**
+ * Returns a selector for the views of Phoenix with a name.
+ *
+ * The app puts `#` for a long number in a name, such as the ID of a message. So the selector takes every view whose
+ * name is the same around the numbers: `[accessibilityId^="message.content:"]`.
+ */
+export function suggestNameSelector(name: string): string {
+    const pieces = name.split('#')
+    if (pieces.length === 1) return `[accessibilityId="${name}"]`
+
+    const start = pieces[0]!
+    const end = pieces.at(-1)!
+    const selector =
+        (start && `[accessibilityId^="${start}"]`) +
+        (end && `[accessibilityId$="${end}"]`)
+    // A number at both ends leaves the text between them
+    return selector || `[accessibilityId*="${pieces.find(Boolean) ?? name}"]`
+}
+
+/**
+ * Returns the sheet with a rule for a selector at its end, ready for properties.
+ *
+ * @param declarations What the rule does, without `{ }`. Empty when left out.
+ * @param comment Text for the user above the rule.
+ */
+export function appendRule(
+    sheet: string,
+    selector: string,
+    declarations = '',
+    comment?: string,
+): string {
     const rest = sheet.trimEnd()
-    return `${rest ? `${rest}\n\n` : ''}${selector} {\n    \n}\n`
+    const note = comment ? `/* ${comment} */\n` : ''
+    return `${rest ? `${rest}\n\n` : ''}${note}${selector} {\n    ${declarations}\n}\n`
 }

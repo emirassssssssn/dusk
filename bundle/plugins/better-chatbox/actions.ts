@@ -170,7 +170,8 @@ export const QuickActions: readonly QuickAction[] = [
     {
         id: 'quick:command',
         label: 'Command',
-        description: 'Writes / if the text box is empty, and shows the commands',
+        description:
+            'Writes / if the text box is empty, and shows the commands',
         icon: 'SlashBoxIcon',
         isAvailable: canWrite,
         press(context) {

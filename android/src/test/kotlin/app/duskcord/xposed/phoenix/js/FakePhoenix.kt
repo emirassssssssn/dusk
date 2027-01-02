@@ -1,8 +1,10 @@
 package app.duskcord.xposed.phoenix.js
 
+import app.duskcord.xposed.phoenix.screens.AppPages
 import app.duskcord.xposed.phoenix.settings.EventAction
 import app.duskcord.xposed.phoenix.settings.PageHost
 import app.duskcord.xposed.phoenix.settings.SettingsScreen
+import app.duskcord.xposed.phoenix.settings.Shows
 import app.duskcord.xposed.phoenix.ui.NodeIds
 import app.duskcord.xposed.phoenix.ui.Prop
 import app.duskcord.xposed.phoenix.ui.PropTable
@@ -22,7 +24,8 @@ internal class FakeView(val id: Int, val kind: String) {
  * views. It does what `PhoenixBridge` does in the app, on the thread of the test.
  *
  * It fails for everything that would break the real Phoenix: a view that is created twice, a view that is named
- * before it exists or after it was deleted, and a view that is deleted twice.
+ * before it exists or after it was deleted, and a view that is deleted twice. Only a list may go on naming a view that
+ * the core took away. Phoenix leaves it out of what shows, and the core's edits still count it.
  */
 internal class FakePhoenix(
     host: PageHost,
@@ -41,10 +44,25 @@ internal class FakePhoenix(
 
     val screen = SettingsScreen(table, host, notes::add, js, jsViews)
 
+    /** Where a page opens while the settings are closed, as `PhoenixScreens` tells it in the app. */
+    var app: AppPages? = null
+
+    /** The view that got the focus last, if none took it away. */
+    var focused: Int? = null
+
+    /** Every time that a view was told to scroll: its id, and where to. */
+    val scrolls = ArrayList<Pair<Int, Map<String, Any?>>>()
+
     fun key(name: String) = table.key(name)
 
-    /** Applies ops as Phoenix's Java side does. */
+    private var showed = false
+
+    /** Applies ops as Phoenix's Java side does. Before that, the scripts hear whether their views come or left, as in the app. */
     fun apply(ops: List<UiOp>) {
+        val shows = screen.shows == Shows.JS
+        if (shows != showed) js?.showing(shows)
+        showed = shows
+
         for (op in ops) {
             when (op) {
                 is UiOp.Create -> {
@@ -63,7 +81,7 @@ internal class FakePhoenix(
 
                 is UiOp.Children -> {
                     val view = views[op.id] ?: error("View ${op.id} gets children, but doesn't exist")
-                    for (child in op.ids) check(child in views) { "View ${op.id} gets the child $child, which doesn't exist" }
+                    for (child in op.ids) check(mayName(child)) { "View ${op.id} gets the child $child, which doesn't exist" }
                     check(op.ids.toSet().size == op.ids.size) { "View ${op.id} gets a child twice" }
                     view.children = op.ids
                 }
@@ -78,11 +96,34 @@ internal class FakePhoenix(
                     deleted += id
                 }
 
-                is UiOp.Other -> Unit
+                is UiOp.Focus -> {
+                    op.id?.let { check(it in views) { "View $it gets the focus, but doesn't exist" } }
+                    focused = op.id
+                }
+
+                is UiOp.Scroll -> {
+                    check(op.id in views) { "View ${op.id} is told to scroll, but doesn't exist" }
+                    scrolls += op.id to target(op.target)
+                }
+
+                is UiOp.BackEntries, is UiOp.Other -> Unit
             }
         }
         // A deleted view may not stay the child of a view that lives on
-        for (view in views.values) for (child in view.children) check(child in views) { "View ${view.id} keeps the deleted child $child" }
+        for (view in views.values) for (child in view.children) check(mayName(child)) { "View ${view.id} keeps the deleted child $child" }
+    }
+
+    private fun mayName(child: Int) = child in views || !NodeIds.isOurs(child) && child in deleted
+
+    /** Where a view is told to scroll, by the names of the fields. */
+    private fun target(value: WireValue): Map<String, Any?> = (value as WireValue.Obj).fields.associate { (key, field) ->
+        checkNotNull(table.name(key)) to when (field) {
+            is WireValue.I32 -> field.value
+            is WireValue.F64 -> field.value
+            is WireValue.Str -> field.value
+            is WireValue.Bool -> field.value
+            else -> error("A target has no field like $field")
+        }
     }
 
     /** A batch of Phoenix's core. Duskcord's screen changes it first, as in the app. */
@@ -123,7 +164,7 @@ internal class FakePhoenix(
 
     // region What JS draws, as `PhoenixBridge` passes it on
 
-    override fun batch(batch: JsBatch) = apply(screen.jsBatch(batch))
+    override fun batch(batch: JsBatch) = apply(screen.jsBatch(batch, app?.takeIf { batch.page && screen.wantsApp }))
 
     override fun settled() = apply(screen.jsSettled())
 
@@ -146,8 +187,14 @@ internal class FakePhoenix(
 
     // region What shows
 
+    /** The view that the navigator shows. */
+    val shownPage: Int get() = pages[pageIndex]
+
     /** The pages on the navigator, the one on top last. */
-    val pages: IntArray get() = views.getValue(NAVIGATOR).children
+    val pages: IntArray get() = counted.filter(views::containsKey).toIntArray()
+
+    /** The same with the ones that the core took away and still counts. */
+    val counted: IntArray get() = views.getValue(NAVIGATOR).children
 
     val pageIndex: Int get() = (views.getValue(NAVIGATOR).props[key("index")] as WireValue.I32).value
 

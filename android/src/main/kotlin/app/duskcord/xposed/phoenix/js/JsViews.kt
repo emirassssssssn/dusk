@@ -13,31 +13,91 @@ internal sealed interface JsOp {
 
     /** The views at the top of the surface. */
     class Roots(val ids: IntArray) : JsOp
+
+    /** Scrolls a row that scrolls sideways, once. [target] has the fields that Phoenix reads, see `UiOp.Scroll`. */
+    class Scroll(val id: Int, val target: Map<String, Any?>) : JsOp
+
+    /** Gives a view the focus, once. Without one, no view has it anymore. */
+    class Focus(val id: Int?) : JsOp
+}
+
+/**
+ * Where the views of a graft go among the views of Phoenix's own screens: into the children of [parent], at its
+ * start or end, or right before or after [anchor], which is one of those children. Both are ids of Phoenix's core.
+ *
+ * A place at the start or the end can name an [anchor] too, or none with 0. The graft then only stays while that
+ * child is there, so a script can tie it to the view that it found the place by.
+ *
+ * [parentName] and [anchorName] are the names that JS saw on the two views. With one of them, the place only counts
+ * while the view has that name, as Phoenix can use a view again for something else before JS hears of it.
+ */
+internal data class GraftPlace(
+    val parent: Int,
+    val anchor: Int,
+    val side: Side,
+    val parentName: String? = null,
+    val anchorName: String? = null,
+) {
+    enum class Side { START, BEFORE, AFTER, END }
 }
 
 /**
  * What JS sends when the views of a surface change. A surface is a place that the app gives to a tree of views:
- * Duskcord's section in Phoenix's settings, or one page on Phoenix's navigator.
+ * Duskcord's section in Phoenix's settings, one page on Phoenix's navigator, or a graft, which is a spot among the
+ * views of one of Phoenix's own screens.
  *
  * The ids are the ones that JS counts. Phoenix never sees them: the app gives every view that it hands to Phoenix
  * an id of its own, see [JsViews.takeId].
  *
- * [closed] ends the surface. Its views were deleted by the ops before.
+ * [closed] ends the surface. Its views were deleted by the ops before. [place] is where a graft goes. JS sends it
+ * with the first batch of a graft, and again when the place changes. [epoch] counts the times that Phoenix's core
+ * started its views anew, as JS knew it when it chose the place: the ids of an earlier time mean nothing now.
  */
-internal class JsBatch(val surface: Int, val page: Boolean, val ops: List<JsOp>, val closed: Boolean) {
+internal class JsBatch(
+    val surface: Int,
+    val page: Boolean,
+    val ops: List<JsOp>,
+    val closed: Boolean,
+    val graft: Boolean = false,
+    val place: GraftPlace? = null,
+    val epoch: Int = 0,
+) {
     companion object {
         /** Reads a batch. Throws [JsonException] for anything else. */
         fun parse(text: String): JsBatch {
             val batch = PlainJson.parse(text) as? Map<*, *> ?: throw JsonException("A batch is no object")
             val surface = int(batch["s"])
             if (surface <= 0) throw JsonException("No surface $surface")
-            val page = when (batch["k"]) {
+            val kind = batch["k"]
+            val page = when (kind) {
                 "page" -> true
-                "entry" -> false
+                "entry", "graft" -> false
                 else -> throw JsonException("Unknown kind of surface")
             }
             val ops = (batch["o"] as? List<*>).orEmpty().map(::op)
-            return JsBatch(surface, page, ops, batch["x"] == true)
+            val graft = kind == "graft"
+            val epoch = if (graft && batch["e"] != null) int(batch["e"]) else 0
+            return JsBatch(surface, page, ops, batch["x"] == true, graft, if (graft) place(batch) else null, epoch)
+        }
+
+        /** The place of a graft, if the batch names one. */
+        private fun place(batch: Map<*, *>): GraftPlace? {
+            if (batch["p"] == null) return null
+            val side = when (batch["w"]) {
+                "start" -> GraftPlace.Side.START
+                "before" -> GraftPlace.Side.BEFORE
+                "after" -> GraftPlace.Side.AFTER
+                "end", null -> GraftPlace.Side.END
+                else -> throw JsonException("Unknown side of a graft")
+            }
+            val anchor = if (batch["a"] == null) 0 else int(batch["a"])
+            return GraftPlace(int(batch["p"]), anchor, side, name(batch["pn"]), name(batch["an"]))
+        }
+
+        private fun name(value: Any?): String? = when (value) {
+            null -> null
+            is String -> value
+            else -> throw JsonException("A name is no text")
         }
 
         private fun op(value: Any?): JsOp {
@@ -48,6 +108,8 @@ internal class JsBatch(val surface: Int, val page: Boolean, val ops: List<JsOp>,
                 "k" -> JsOp.Children(view(op.getOrNull(1)), views(op.getOrNull(2)))
                 "d" -> JsOp.Delete(view(op.getOrNull(1)))
                 "r" -> JsOp.Roots(views(op.getOrNull(1)))
+                "s" -> JsOp.Scroll(view(op.getOrNull(1)), props(op.getOrNull(2)))
+                "f" -> JsOp.Focus(op.getOrNull(1)?.let(::view))
                 else -> throw JsonException("Unknown op")
             }
         }
@@ -122,6 +184,7 @@ internal class JsViews {
      * draws itself. So nothing that Phoenix still keeps of an id it deleted can meet a new view, and an event of a view
      * that is gone finds nothing.
      */
+    @Synchronized
     fun takeId(): Int {
         if (nextId == Int.MAX_VALUE) nextId = FIRST_ID
         return nextId++
@@ -156,6 +219,8 @@ internal class JsViews {
             is JsOp.Children -> surface.views[op.id]?.children = op.ids
             is JsOp.Delete -> surface.views.remove(op.id)
             is JsOp.Roots -> surface.roots = op.ids
+            // These happen once. Nothing of them is left for a later time.
+            is JsOp.Scroll, is JsOp.Focus -> Unit
         }
     }
 

@@ -26,6 +26,7 @@ class EngineBootTest {
         assertNull(app.stoppedFor)
         assertEquals(emptySet(), app.missing, "JS called methods that the test doesn't know")
         assertEquals(emptyList(), app.alerts, "Duskcord showed an error at its start")
+        assertEquals(emptyList(), app.logs.map { it.second }.filter { it.startsWith("A promise failed") })
 
         val entry = app.batches.filter { !it.page }
         assertTrue(entry.isNotEmpty(), "The section wasn't drawn")

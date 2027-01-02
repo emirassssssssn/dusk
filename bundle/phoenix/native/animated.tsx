@@ -324,6 +324,33 @@ export function createAnimatedComponent<P extends object>(
     return Animated
 }
 
+/** Moves the values that stand where an event has numbers. */
+function take(mapping: unknown, value: unknown) {
+    if (mapping instanceof AnimatedValue) {
+        if (typeof value === 'number') mapping.setValue(value)
+        return
+    }
+    if (mapping instanceof AnimatedValueXY) {
+        take(mapping.x, (value as { x?: unknown })?.x)
+        take(mapping.y, (value as { y?: unknown })?.y)
+        return
+    }
+    if (!mapping || typeof mapping !== 'object') return
+    for (const [key, inner] of Object.entries(mapping))
+        take(inner, (value as Record<string, unknown> | undefined)?.[key])
+}
+
+/** A listener that moves values with an event, such as how far a list is scrolled. */
+function event(
+    mappings: unknown[],
+    config?: { listener?: (...args: unknown[]) => void },
+) {
+    return (...args: unknown[]) => {
+        mappings.forEach((mapping, place) => take(mapping, args[place]))
+        config?.listener?.(...args)
+    }
+}
+
 const identity = (value: number) => value
 
 /** Curves of motion. Nothing moves here, so each one is a straight line. */
@@ -379,7 +406,7 @@ export const Animated = {
     diffClamp: (a: AnimatedNode | number, min: number, max: number) =>
         new AnimatedCombination([a], ([x]) => Math.min(Math.max(x!, min), max)),
 
-    event: () => () => {},
+    event,
     forkEvent: (event: unknown) => event,
     unforkEvent() {},
 }

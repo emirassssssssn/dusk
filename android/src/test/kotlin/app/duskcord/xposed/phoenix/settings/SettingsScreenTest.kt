@@ -289,7 +289,45 @@ class SettingsScreenTest {
 
         val closed = pressOn(opened, "Back")
         assertContentEquals(intArrayOf(MAIN_PAGE, SETTINGS_PAGE, 60), closed.childrenOf(NAVIGATOR))
-        assertEquals(2, closed.navigatorIndex())
+        assertEquals(1, closed.navigatorIndex(), "The core didn't turn to its new page")
+    }
+
+    private fun turnTo(index: Int) = UiOp.Update(NAVIGATOR, listOf(Prop(key("index"), WireValue.I32(index))))
+
+    @Test
+    fun `Duskcord's last page closes to the page that the core turned to below it`() {
+        val opened = pressOn(openSettings(), "duskcord-entry-main")
+
+        assertEquals(2, assertNotNull(rewrite(turnTo(0))).navigatorIndex(), "Duskcord's page stays on top")
+
+        assertEquals(0, pressOn(opened, "Back").navigatorIndex())
+    }
+
+    @Test
+    fun `after Duskcord's last page, Phoenix has the list that the core's edits count on`() {
+        val out = openSettings()
+        rewrite(create(60, "view"), UiOp.Children(NAVIGATOR, intArrayOf(MAIN_PAGE, 60, SETTINGS_PAGE)), turnTo(2))
+        val opened = pressOn(out, "duskcord-entry-main")
+        assertEquals(3, opened.navigatorIndex())
+
+        // The core takes a page away, and says so of its list only later
+        assertNull(rewrite(UiOp.Delete(intArrayOf(60))))
+        val closed = pressOn(opened, "Back")
+        assertContentEquals(intArrayOf(MAIN_PAGE, 60, SETTINGS_PAGE), closed.childrenOf(NAVIGATOR))
+        assertEquals(1, closed.navigatorIndex(), "Phoenix has only two of the pages")
+        assertNull(rewrite(UiOp.ChildEdits(NAVIGATOR, listOf(ChildEdit(1, 1, IntArray(0))))), "The edit passes as it came")
+    }
+
+    @Test
+    fun `a page that Phoenix left by itself doesn't come back after Duskcord's`() {
+        val out = openSettings()
+        rewrite(create(60, "view"), UiOp.Children(NAVIGATOR, intArrayOf(MAIN_PAGE, SETTINGS_PAGE, 60)), turnTo(2))
+        // The back button, which Phoenix answers before its core does
+        val navigate = ViewEvent(NAVIGATOR, key("navigate"), WireValue.Obj(listOf(key("index") to WireValue.I32(1))))
+        assertEquals(EventAction.Pass, screen.take(navigate))
+
+        val opened = pressOn(out, "duskcord-entry-main")
+        assertEquals(1, pressOn(opened, "Back").navigatorIndex())
     }
 
     @Test

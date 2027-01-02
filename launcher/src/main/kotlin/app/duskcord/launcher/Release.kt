@@ -150,6 +150,36 @@ internal fun chooseRelease(stable: String?, test: String?, certificate: String):
     return if (testCode > stableCode) ReleaseText(test, Channel.TEST) else latest
 }
 
+/** What an installation does once the look for updates before it is over. */
+internal enum class AfterLook {
+    /** It goes on, and brings the newer Duskcord if there is one. */
+    GO_ON,
+
+    /** It ends before it changed anything, as the user decides first. The first screen shows what was found. */
+    SHOW,
+}
+
+/**
+ * [known] is the update that the launcher knew of when the user started the installation, and [found] is the one
+ * after the look. A new launcher comes first, as it brings its own Duskcord with it. Not with [isChosen], which
+ * says that the user chose the Discord version themselves, on a screen that has no word about a new launcher.
+ *
+ * [asksFirst] says that the user is on mobile data, wants a question before a download over it, and got none, as
+ * this installation had nothing to download. It has now if the look found a Duskcord, or if [isNewDiscord] says
+ * that the newest Discord changed with it.
+ */
+internal fun afterLook(
+    known: Update?,
+    found: Update?,
+    isNewDiscord: Boolean,
+    asksFirst: Boolean,
+    isChosen: Boolean = false,
+): AfterLook = when {
+    found is Update.Launcher && known !is Update.Launcher && !isChosen -> AfterLook.SHOW
+    asksFirst && (isNewDiscord || found is Update.Parts && known !is Update.Parts) -> AfterLook.SHOW
+    else -> AfterLook.GO_ON
+}
+
 /** Gets update.json of the latest release of [repository]. Returns null if there is no release yet. */
 internal fun Opener.fetchRelease(repository: String): String? =
     fetchUpdateFile("https://github.com/$repository/releases/latest/download/update.json")

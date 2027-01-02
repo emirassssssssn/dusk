@@ -548,6 +548,9 @@ internal object EnglishPageTexts : PageTexts {
     override val messagesOff =
         "Phoenix closed while plugins looked at your messages there. Plugins leave messages alone in Phoenix until " +
             "the next Duskcord update."
+    override val screensOff =
+        "Phoenix closed while plugins changed its screens. Plugins leave Phoenix's own screens alone until the next " +
+            "Duskcord update."
     override val engineOff =
         "Phoenix closed while Duskcord ran its plugins, so plugins are off in Phoenix now. You can turn them on again " +
             "in Settings > Duskcord."

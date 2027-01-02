@@ -1,4 +1,9 @@
-import { getHeaderTextButton, Modal } from '../modals'
+import {
+    getHeaderCloseButton,
+    getHeaderTextButton,
+    HeaderActionButton,
+    Modal,
+} from '../modals'
 import {
     ActionSheet,
     AlertModal,
@@ -41,6 +46,7 @@ import { Text, TextStyleSheet } from './text'
  */
 export const Design = {
     createStyles,
+    getHeaderCloseButton,
     getHeaderTextButton,
     useSegmentedControlState,
     useTooltip,
@@ -61,6 +67,7 @@ export const Design = {
     Checkbox,
     ContextMenu,
     FloatingActionButton,
+    HeaderActionButton,
     IconButton,
     ImageButton,
     LayerScope,

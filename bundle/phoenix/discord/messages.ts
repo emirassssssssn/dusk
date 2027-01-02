@@ -159,18 +159,40 @@ function editOriginal(
 let send: typeof sendOriginal = sendOriginal
 let edit: typeof editOriginal = editOriginal
 
-/** Tells the app which messages have to wait for the scripts: only those that a patch looks at. */
+/** The kinds of the gateway's messages that have to wait for the scripts, see `incoming.ts`. */
+let holds: readonly string[] = []
+
+/** From now on the app waits with messages of the gateway of these kinds until the scripts looked at them. */
+export function holdEvents(kinds: readonly string[]) {
+    if (
+        holds.length === kinds.length &&
+        kinds.every(kind => holds.includes(kind))
+    )
+        return
+    holds = kinds
+    tellWants()
+}
+
+/**
+ * Tells the app which messages have to wait for the scripts: only those that a patch looks at. The events of the
+ * gateway, the messages that Phoenix loads and the hints of the open chat are always wanted, see `gateway.ts` and
+ * `screens/channel.ts`.
+ */
 export function tellWants() {
     callApp('discord.want', {
         sent: send !== sendOriginal,
         edits: edit !== editOriginal,
         events: true,
+        loaded: true,
+        channel: true,
+        holds,
     })
 }
 
 /**
  * Discord's module with the two functions, which the bundle and plugins find by these names. A patch replaces a
- * function on it, and takes its own away again when the plugin stops. Both tell the app.
+ * function on it, and takes its own away again when the plugin stops. Both tell the app. The functions that go to a
+ * message join them in `modules/discord.ts`.
  */
 export const MessageActions = Object.defineProperties(
     {},

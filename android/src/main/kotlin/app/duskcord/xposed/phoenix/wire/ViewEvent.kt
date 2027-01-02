@@ -27,5 +27,16 @@ internal data class ViewEvent(val node: Int, val event: Int, val payload: WireVa
                 null
             }
         }
+
+        /** The body of an event as [decode] reads it, for an event that Duskcord hands to the core itself. */
+        fun encode(node: Int, event: Int, payload: WireValue): ByteArray {
+            val writer = WireWriter(32)
+            writer.u8(1)
+            writer.u8(1)
+            writer.i32(node)
+            writer.u16(event)
+            writer.value(payload)
+            return writer.toByteArray()
+        }
     }
 }

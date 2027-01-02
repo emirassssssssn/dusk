@@ -126,6 +126,7 @@ internal fun Context.describeWork(run: Run): String =
 
 internal fun Context.describe(operation: Operation): String = when (operation) {
     Operation.Starting -> getString(R.string.operation_starting)
+    Operation.LookingForUpdates -> getString(R.string.operation_looking)
     is Operation.CheckingKept -> getString(R.string.operation_checking_kept, operation.file)
     is Operation.Connecting -> getString(R.string.operation_connecting, operation.host)
     Operation.Receiving -> getString(R.string.operation_receiving)

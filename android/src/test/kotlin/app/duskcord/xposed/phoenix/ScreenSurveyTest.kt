@@ -46,6 +46,32 @@ class ScreenSurveyTest {
     }
 
     @Test
+    fun `takes the names that carry an id behind a colon, without the id`() {
+        val bytes = batch(
+            named(1, "message.content:1234567890123456789"),
+            named(2, "alert-action:0"),
+            named(3, "dm.row:987654321098765432"),
+            // Only digits and a colon name nothing
+            named(4, ":1234"),
+        )
+
+        assertEquals(listOf("message.content:#", "alert-action:0", "dm.row:#") to 1, names(bytes))
+    }
+
+    @Test
+    fun `a name goes to the log by the same rule as the list of names`() {
+        assertEquals("composer.gift", ScreenSurvey.printable("composer.gift"))
+        assertEquals("message.content:#", ScreenSurvey.printable("message.content:1234567890123456789"))
+        assertEquals("tab_2", ScreenSurvey.printable("tab_2"))
+        assertEquals("row-123", ScreenSurvey.printable("row-123"))
+
+        // What could be a text of the user, or the name of a person
+        for (name in listOf("Look Here", "Ağ", "someone's name", "12345", ":1", "", "x".repeat(81), "UPPER")) {
+            assertEquals(null, ScreenSurvey.printable(name), "for $name")
+        }
+    }
+
+    @Test
     fun `hides long numbers and refuses names with other letters`() {
         val bytes = batch(
             named(1, "channel-row-123456789012345678"),

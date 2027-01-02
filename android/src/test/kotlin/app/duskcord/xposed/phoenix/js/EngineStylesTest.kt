@@ -132,7 +132,7 @@ class EngineStylesTest {
     }
 
     @Test
-    fun `rules for components and for messages stay in the bundle`() = FakeApp.onEngineThread {
+    fun `rules for components stay in the bundle, and message rules hold only for messages`() = FakeApp.onEngineThread {
         val world = World()
         world.keepSheet(
             """
@@ -144,7 +144,7 @@ class EngineStylesTest {
         )
         world.start()
 
-        assertEquals(1, world.rules.rules.size)
+        assertEquals(2, world.rules.rules.size)
         assertEquals(setOf(3, 5), world.screen().keys)
         world.assertHealthy()
     }

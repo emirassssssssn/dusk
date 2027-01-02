@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from 'vitest'
 import { FiberTag } from '../../inspector/fiber'
 import { fiber, host } from '../../inspector/tests/fibers'
 import { compileSheet } from '../sheet/compile'
-import { appendRule, suggestSelector } from '../suggest'
+import { appendRule, suggestNameSelector, suggestSelector } from '../suggest'
 
 vi.mock('~/inspector/fiber', () => import('../../inspector/fiber'))
 
@@ -124,11 +124,56 @@ describe('selectors for picked parts', () => {
     })
 })
 
+describe("selectors for the names of Phoenix's views", () => {
+    test('a name as it is', () => {
+        expect(suggestNameSelector('composer.gift')).toBe(
+            '[accessibilityId="composer.gift"]',
+        )
+        expect(suggestNameSelector('connection-domain-0')).toBe(
+            '[accessibilityId="connection-domain-0"]',
+        )
+    })
+
+    test('a name with an ID takes every view of its kind', () => {
+        expect(suggestNameSelector('message.content:#')).toBe(
+            '[accessibilityId^="message.content:"]',
+        )
+        expect(suggestNameSelector('guild:#:icon')).toBe(
+            '[accessibilityId^="guild:"][accessibilityId$=":icon"]',
+        )
+        expect(suggestNameSelector('#-menu')).toBe('[accessibilityId$="-menu"]')
+        expect(suggestNameSelector('a:#:b:#')).toBe('[accessibilityId^="a:"]')
+        expect(suggestNameSelector('#:role:#')).toBe(
+            '[accessibilityId*=":role:"]',
+        )
+    })
+
+    test('every one is a selector that compiles', () => {
+        for (const name of [
+            'composer.gift',
+            'message.content:#',
+            'guild:#:icon',
+            '#:role:#',
+            'you_bar_profile_button',
+        ])
+            expect(
+                compileSheet(`${suggestNameSelector(name)} { opacity: 0.5 }`)
+                    .errors,
+            ).toStrictEqual([])
+    })
+})
+
 describe('rules added to a sheet', () => {
     test('at the end, after a blank line', () => {
         expect(appendRule('', 'Row')).toBe('Row {\n    \n}\n')
         expect(appendRule('A { margin: 1 }\n\n\n', 'Row')).toBe(
             'A { margin: 1 }\n\nRow {\n    \n}\n',
+        )
+    })
+
+    test('with a note and something in them', () => {
+        expect(appendRule('A { margin: 1 }', 'Row', 'margin: 4;', 'Mine')).toBe(
+            'A { margin: 1 }\n\n/* Mine */\nRow {\n    margin: 4;\n}\n',
         )
     })
 

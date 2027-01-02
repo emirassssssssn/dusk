@@ -34,6 +34,7 @@ import app.duskcord.xposed.phoenix.js.PhoenixEngine
 import app.duskcord.xposed.phoenix.js.PhoenixMethods
 import app.duskcord.xposed.phoenix.js.ThemeMemory
 import app.duskcord.xposed.phoenix.savesLogs
+import app.duskcord.xposed.phoenix.screens.ScreensGuard
 import app.duskcord.xposed.phoenix.settings.AndroidPageHost
 import app.duskcord.xposed.phoenix.settings.PageTexts
 import app.duskcord.xposed.phoenix.settings.PagesGuard
@@ -166,6 +167,7 @@ private fun Tweak.startPages(bridge: PhoenixBridge?, context: Context, plog: Pho
     Thread({
         var styles = false
         var messages = false
+        var screens = false
         try {
             val files = File(appInfo.dataDir, DuskcordConstants.FILES_DIR)
             val logs = LogFiles(File(files, "logs"), Process.myPid())
@@ -230,6 +232,7 @@ private fun Tweak.startPages(bridge: PhoenixBridge?, context: Context, plog: Pho
             if (engine != null) {
                 styles = startStyles(bridge, app, files, crashes, table, plog)
                 messages = startMessages(bridge, app, files, crashes, engine, plog)
+                screens = startScreens(bridge, app, files, crashes, table, plog)
                 engine.start()
                 jsSession = engine.session
             }
@@ -240,6 +243,8 @@ private fun Tweak.startPages(bridge: PhoenixBridge?, context: Context, plog: Pho
             if (!styles) bridge?.styles?.stop()
             // And no scripts want messages
             if (!messages) bridge?.messages?.stop()
+            // And no plugins change Phoenix's own screens, so its batches needn't be kept for them
+            if (!screens) bridge?.screens?.stop()
         }
     }, "Duskcord Phoenix").apply { isDaemon = true }.start()
 }
@@ -321,7 +326,7 @@ private fun startStyles(
         plog.w("Phoenix closed by a crash while style rules were new on its screens, so those rules stay off them now")
         tell(context, files) { it.styleRulesOff }
     }
-    bridge.styles.start(table, guard)
+    bridge.styles.start(table, guard, bridge.messages.facts)
     return true
 }
 
@@ -363,6 +368,39 @@ private fun startMessages(
         true
     }
     return true
+}
+
+/**
+ * Lets Duskcord's plugins change the screens that Phoenix draws itself, see
+ * [app.duskcord.xposed.phoenix.screens.PhoenixScreens]: their own views among Phoenix's, views of Phoenix that they
+ * hide, and the events of both. Tells the user when a crash turned that off.
+ */
+private fun startScreens(
+    bridge: PhoenixBridge,
+    context: Context,
+    files: File,
+    crashes: CrashStore,
+    table: PropTable,
+    plog: PhoenixLogger,
+): Boolean {
+    val guard = ScreensGuard(File(files, "phoenix"), DuskcordConstants.LOADER_VERSION, Process.myPid()) { pid ->
+        processCrashed(context, pid, crashes)
+    }
+    val off = when (guard.start()) {
+        ScreensGuard.Start.ALLOWED -> false
+        ScreensGuard.Start.TURNED_OFF -> {
+            plog.w("Phoenix closed by a crash while plugins changed its own screens, so they leave them alone now")
+            tell(context, files) { it.screensOff }
+            true
+        }
+
+        ScreensGuard.Start.OFF -> {
+            plog.w("Plugins leave Phoenix's own screens alone until the next version, after a crash")
+            true
+        }
+    }
+    bridge.startScreens(table, guard, off)
+    return !off
 }
 
 /**

@@ -1,5 +1,6 @@
 import { isThemedColor } from '../../native/color'
 import { Text as NativeText } from '../../native/components'
+import { AsText } from '../../native/text'
 import { semanticColor, semanticColorByAnyName } from '../tokens'
 
 /**
@@ -125,7 +126,8 @@ export function colorOf(color: unknown, fallback = 'TEXT_DEFAULT'): unknown {
     return color
 }
 
-export function Text(props: AnyProps) {
+/** The props of Discord's text as React Native's text takes them. */
+function plain(props: AnyProps): AnyProps {
     const {
         variant = 'text-md/normal',
         color,
@@ -135,16 +137,20 @@ export function Text(props: AnyProps) {
         ...rest
     } = props
 
-    return (
-        <NativeText
-            {...rest}
-            numberOfLines={lineClamp ?? rest.numberOfLines}
-            style={[
-                TextStyleSheet[variant as string] ??
-                    TextStyleSheet['text-md/normal'],
-                { color: colorOf(color) },
-                style,
-            ]}
-        />
-    )
+    return {
+        ...rest,
+        numberOfLines: lineClamp ?? rest.numberOfLines,
+        style: [
+            TextStyleSheet[variant as string] ??
+                TextStyleSheet['text-md/normal'],
+            { color: colorOf(color) },
+            style,
+        ],
+    }
 }
+
+export const Text = Object.assign(
+    (props: AnyProps) => <NativeText {...plain(props)} />,
+    // Inside another text it is a part of that text
+    { [AsText]: plain },
+)

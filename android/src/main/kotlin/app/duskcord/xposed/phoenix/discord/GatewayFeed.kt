@@ -13,17 +13,25 @@ import java.nio.charset.StandardCharsets
  *
  * Phoenix's Java side reads the gateway and gives every message to the core as text. Duskcord looks at the kind of
  * each one, which stands at its start, and passes on the few kinds in [PASSED]. Everything else goes by unread, and
- * nothing here ever changes what the core gets.
+ * nothing here ever changes what the core gets. A message that waits for the scripts goes to them with a number, see
+ * [IncomingMessages].
  *
  * The first message of a connection, `READY`, has megabytes and holds much about the account. [ReadyReader] takes
  * only the user's name and the names of servers and channels out of it, away from the thread that brought it. It
  * comes once, often before the scripts run, so what was taken out of it waits here for them.
+ *
+ * [noted] gets the kinds in [NOTED] as they came, and [learned] what the first message told, both whether scripts ask
+ * or not. The rules of style sheets need them, see [MessageFacts], and so does [OwnVoice]. [seen] gets who is online,
+ * away from the thread that brought it, see [Presences].
  */
 internal class GatewayFeed(
-    private val toScripts: (kind: String, text: String) -> Boolean,
+    private val toScripts: (kind: String, text: String, waits: Int) -> Boolean,
     private val ready: (Ready) -> Unit,
     private val work: (() -> Unit) -> Unit,
     private val info: (String) -> Unit,
+    private val noted: (kind: String, body: ByteArray) -> Unit = { _, _ -> },
+    private val learned: (Ready) -> Unit = {},
+    private val seen: (kind: String, body: ByteArray) -> Unit = { _, _ -> },
 ) {
     /** Whether the first message of a connection is read, also while no scripts ask yet. */
     @Volatile
@@ -55,10 +63,13 @@ internal class GatewayFeed(
     var passed = 0
         private set
 
-    /** Looks at a message of the gateway. Returns whether it went to the scripts or to [ReadyReader]. */
-    fun take(body: ByteArray): Boolean {
+    /**
+     * Looks at a message of the gateway. [waits] is the number by which the scripts answer for it, or 0 for one that
+     * doesn't wait for them. Returns whether it went to the scripts or to [ReadyReader].
+     */
+    fun take(body: ByteArray, waits: Int = 0, kind: String? = kindOf(body)): Boolean {
         if (!asked && !watching) return false
-        val kind = kindOf(body) ?: return false
+        if (kind == null) return false
         if (!toldFirst) {
             toldFirst = true
             info("The first message of Discord's gateway came by, so Duskcord's scripts can hear of messages")
@@ -69,6 +80,7 @@ internal class GatewayFeed(
             val copy = body.copyOf()
             work {
                 val read = ReadyReader.read(copy) ?: return@work
+                learned(read)
                 if (!toldReady) {
                     toldReady = true
                     val user = if (read.user == null) "no user" else "the user"
@@ -83,8 +95,16 @@ internal class GatewayFeed(
             return true
         }
 
-        if (!asked || kind !in PASSED || body.size > MAX_BYTES) return false
-        if (!toScripts(kind, String(body, StandardCharsets.UTF_8))) return false
+        if (kind in Presences.KINDS) {
+            val copy = body.copyOf()
+            work { seen(kind, copy) }
+            return false
+        }
+
+        if (body.size > MAX_BYTES) return false
+        if (kind in NOTED) noted(kind, body)
+        if (!asked || kind !in PASSED) return false
+        if (!toScripts(kind, String(body, StandardCharsets.UTF_8), waits)) return false
         passed++
         return true
     }
@@ -101,9 +121,19 @@ internal class GatewayFeed(
             "CHANNEL_CREATE",
             "CHANNEL_UPDATE",
             "CHANNEL_DELETE",
+            "THREAD_CREATE",
+            "THREAD_UPDATE",
+            "THREAD_DELETE",
+            "THREAD_LIST_SYNC",
             "GUILD_CREATE",
             "GUILD_DELETE",
         )
+
+        /** Somebody joined or left voice, or changed something there. */
+        const val VOICE = "VOICE_STATE_UPDATE"
+
+        /** The kinds that tell who wrote a message, and whom it mentions, and [VOICE]. */
+        val NOTED = setOf("MESSAGE_CREATE", "MESSAGE_UPDATE", VOICE)
 
         /** A message about a message is small. A bigger one is something else. */
         const val MAX_BYTES = 256 * 1024
@@ -154,12 +184,18 @@ internal class Ready(
     val user: Map<String, Any?>?,
     val guilds: List<Map<String, Any?>>,
     val channels: List<Map<String, Any?>>,
+    /** The id of the connection, for [OwnVoice] alone. No script gets it. */
+    val session: String? = null,
+    /** The devices on which the user is online, for [Presences]: the kind and the status of each. */
+    val devices: List<Pair<String, String>> = emptyList(),
 )
 
 /**
  * Reads the gateway's first message without building it. Of the user it takes the id, the names and the avatar, of a
- * server the id, the name and how many members it has, and of a channel the id, the kind, the name and its server.
- * It passes everything else by, such as the user's mail address, phone number, settings, sessions and friends.
+ * server the id, the name and how many members it has, and of a channel or a thread the id, the kind, the name and its
+ * server.
+ * It also takes the id of the connection, which stays in the app, and the kinds of devices on which the user is online.
+ * It passes everything else by, such as the user's mail address, phone number, settings and friends.
  */
 internal object ReadyReader {
     private val USER = setOf("id", "username", "global_name", "discriminator", "avatar", "bot")
@@ -191,10 +227,14 @@ internal object ReadyReader {
 
     private fun data(scan: JsonScan): Ready {
         var user: Map<String, Any?>? = null
+        var session: String? = null
+        var devices = emptyList<Pair<String, String>>()
         val guilds = ArrayList<Map<String, Any?>>()
         val channels = ArrayList<Map<String, Any?>>()
         scan.members { name ->
             when (name) {
+                "session_id" -> session = scan.stringOrNull()
+                "sessions" -> devices = Presences.devices(scan)
                 "user" -> if (scan.atObject) user = members(scan, USER).takeIf { it["id"] is String } else scan.skip()
                 "guilds" -> if (scan.atArray) {
                     scan.items { if (scan.atObject && guilds.size < MAX_GUILDS) guild(scan, guilds, channels) else scan.skip() }
@@ -213,7 +253,7 @@ internal object ReadyReader {
                 else -> scan.skip()
             }
         }
-        return Ready(user, guilds, channels)
+        return Ready(user, guilds, channels, session, devices)
     }
 
     private fun guild(scan: JsonScan, guilds: MutableList<Map<String, Any?>>, channels: MutableList<Map<String, Any?>>) {
@@ -233,7 +273,8 @@ internal object ReadyReader {
                     scan.skip()
                 }
 
-                "channels" -> if (scan.atArray) {
+                // A thread is a channel too
+                "channels", "threads" -> if (scan.atArray) {
                     scan.items {
                         if (scan.atObject && channels.size + own.size < MAX_CHANNELS) channel(scan, null)?.let(own::add) else scan.skip()
                     }

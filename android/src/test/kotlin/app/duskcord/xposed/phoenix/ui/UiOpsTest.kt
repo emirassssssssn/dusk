@@ -62,7 +62,14 @@ class UiOpsTest {
         assertEquals(0, edits.edits.single().del)
         assertContentEquals(intArrayOf(10), edits.edits.single().ins)
 
-        assertEquals(listOf(5, 6, 6, 7, 8, 9, 11, 12, 13), ops.filterIsInstance<UiOp.Other>().map { it.code })
+        assertEquals(listOf(null, 7), ops.filterIsInstance<UiOp.Focus>().map { it.id }.sortedBy { it != null })
+        val scroll = ops.filterIsInstance<UiOp.Scroll>().single()
+        assertEquals(1 to WireValue.F64(3.0), scroll.id to scroll.target)
+        assertEquals(listOf(5, 8, 9, 11, 12), ops.filterIsInstance<UiOp.Other>().map { it.code })
+
+        val back = ops.filterIsInstance<UiOp.BackEntries>().single()
+        assertEquals(4, back.version)
+        assertEquals(listOf("back"), back.entries.map { it.name })
     }
 
     @Test
@@ -88,6 +95,10 @@ class UiOpsTest {
             UiOp.Children(1, intArrayOf(2, 0x5000_0000)),
             UiOp.Delete(intArrayOf(0x5000_0000)),
             UiOp.ChildEdits(1, listOf(ChildEdit(1, 2, intArrayOf(3)))),
+            UiOp.BackEntries(9, listOf(BackEntry(0x5000_0000, 0x5000_0000, 3, "sheet"), BackEntry(4, 0, 1, "chat"))),
+            UiOp.Focus(0x5000_0000),
+            UiOp.Focus(null),
+            UiOp.Scroll(0x5000_0000, WireValue.Obj(listOf(1 to WireValue.I32(0), 2 to WireValue.Str("start")))),
         )
         val again = UiOps.decode(UiOps.encode(ops)).map { it.op }
         assertEquals(0x5000_0000, assertIs<UiOp.Create>(again[0]).id)
@@ -96,12 +107,22 @@ class UiOpsTest {
         assertContentEquals(intArrayOf(2, 0x5000_0000), (again[2] as UiOp.Children).ids)
         assertContentEquals(intArrayOf(0x5000_0000), (again[3] as UiOp.Delete).ids)
         assertEquals(2, (again[4] as UiOp.ChildEdits).edits.single().del)
+        val back = again[5] as UiOp.BackEntries
+        assertEquals(9, back.version)
+        assertEquals(
+            listOf(listOf(0x5000_0000, 0x5000_0000, 3, "sheet"), listOf(4, 0, 1, "chat")),
+            back.entries.map { listOf(it.id, it.view, it.flags, it.name) },
+        )
+        assertEquals(listOf(0x5000_0000, null), again.subList(6, 8).map { assertIs<UiOp.Focus>(it).id })
+        val scroll = assertIs<UiOp.Scroll>(again[8])
+        assertEquals(0x5000_0000 to (ops[8] as UiOp.Scroll).target, scroll.id to scroll.target)
     }
 
     @Test
     fun `Duskcord's ops carry no word lists`() {
         val words = UiOp.Create(1, "view", listOf(Prop(1, WireValue.Arr(listOf(WireValue.Words(intArrayOf(1)))))))
         assertFailsWith<IllegalArgumentException> { UiOps.encode(listOf(words)) }
+        assertFailsWith<IllegalArgumentException> { UiOps.encode(listOf(UiOp.Scroll(1, WireValue.Words(intArrayOf(1))))) }
         assertFailsWith<IllegalArgumentException> { UiOps.encode(listOf(UiOp.Other(8))) }
     }
 

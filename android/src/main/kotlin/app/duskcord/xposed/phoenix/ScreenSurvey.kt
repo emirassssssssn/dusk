@@ -8,9 +8,10 @@ package app.duskcord.xposed.phoenix
  * by. Which names its screens have is only known on a phone. So Duskcord writes each name once to Phoenix's log
  * file, which the user can share.
  *
- * A name comes out of Discord's code. Still, only names of small letters, digits, dots, dashes and underscores
- * count, with a letter in them, and a long number becomes `#`. A text that the user wrote or sees is never read: in
- * a batch a prop is its key, then its value, and only a text behind the key of the name counts.
+ * A name comes out of Discord's code. Still, only names of small letters, digits, dots, dashes, underscores and
+ * colons count, with a letter in them, and a long number becomes `#`. So the name of a part of a message, which ends
+ * with a colon and the id of the message, shows as `message.content:#`. A text that the user wrote or sees is never
+ * read: in a batch a prop is its key, then its value, and only a text behind the key of the name counts.
  */
 internal class ScreenSurvey(private val accessibilityId: Int, private val note: (String) -> Unit) {
     private val seen = HashSet<String>()
@@ -85,15 +86,32 @@ internal class ScreenSurvey(private val accessibilityId: Int, private val note: 
             return refused
         }
 
-        /** Whether the bytes hold only small letters, digits, dots, dashes and underscores, and at least one letter. */
+        /**
+         * Whether the bytes hold only small letters, digits, dots, dashes, underscores and colons, and at least one
+         * letter.
+         */
         private fun plain(bytes: ByteArray, at: Int, size: Int): Boolean {
             var letters = 0
             for (i in at until at + size) {
                 val char = bytes[i].toInt().toChar()
-                if (char in 'a'..'z') letters++
-                else if (char !in '0'..'9' && char != '.' && char != '-' && char != '_') return false
+                if (char in 'a'..'z') letters++ else if (!other(char)) return false
             }
             return letters > 0
+        }
+
+        private fun other(char: Char) = char in '0'..'9' || char == '.' || char == '-' || char == '_' || char == ':'
+
+        /**
+         * The name as it may go to the log, by the same rule as the list of names: with long numbers as `#`, or null
+         * for a name with other letters, which could be a text of the user.
+         */
+        fun printable(name: String): String? {
+            if (name.isEmpty() || name.length > MAX_LENGTH) return null
+            var letters = 0
+            for (char in name) {
+                if (char in 'a'..'z') letters++ else if (!other(char)) return null
+            }
+            return if (letters > 0) name.replace(LONG_NUMBER, "#") else null
         }
     }
 }

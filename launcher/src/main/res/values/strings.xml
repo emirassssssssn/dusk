@@ -228,6 +228,7 @@
     <string name="now_building">Preparing the installation</string>
     <string name="now_confirming">Waiting for Android</string>
     <string name="operation_starting">This takes a moment.</string>
+    <string name="operation_looking">Looking for the newest Duskcord first.</string>
     <string name="operation_checking_kept">%1$s is here already. Checking it again.</string>
     <string name="operation_connecting">Asking %1$s for the files.</string>
     <string name="operation_receiving">Keep the launcher open. If the connection breaks, the download continues from there.</string>

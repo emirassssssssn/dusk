@@ -9,13 +9,17 @@ import kotlin.test.assertTrue
 
 class GatewayFeedTest {
     private val passed = ArrayList<Pair<String, String>>()
+    private val waits = ArrayList<Int>()
     private val readies = ArrayList<Ready>()
     private val lines = ArrayList<String>()
     private var reachable = true
 
     private val feed = GatewayFeed(
-        toScripts = { kind, text ->
-            if (reachable) passed += kind to text
+        toScripts = { kind, text, number ->
+            if (reachable) {
+                passed += kind to text
+                waits += number
+            }
             reachable
         },
         ready = { readies += it },
@@ -31,17 +35,62 @@ class GatewayFeedTest {
         "READY",
         """{"v":9,"user":{"id":"1","username":"dusk","global_name":"Dusk","discriminator":"0","avatar":null,"bot":false,
             "email":"$mail","phone":"+900000","mfa_enabled":true},
-            "sessions":[{"session_id":"abc"}],"session_id":"abc","analytics_token":"tok","auth_session_id_hash":"hash",
+            "sessions":[{"session_id":"abc"},{"session_id":"def","status":"online","client_info":{"client":"desktop"}}],"session_id":"abc","analytics_token":"tok","auth_session_id_hash":"hash",
             "user_settings_proto":"AAAA","relationships":[{"id":"9","type":1}],
             "guilds":[
               {"id":"10","properties":{"name":"Home","icon":null},"member_count":42,
                "channels":[{"id":"100","type":0,"name":"general","topic":"private topic"},{"id":"101","type":2,"name":"voice"}],
-               "threads":[{"id":"900"}]},
+               "threads":[{"id":"900","type":11,"name":"help","parent_id":"100","member":{"user_id":"1","flags":1}}]},
               {"id":"11","name":"Old shape","channels":[{"id":"110","type":0,"name":"chat"}]},
               {"unavailable":true}
             ],
             "private_channels":[{"id":"200","type":1,"recipient_ids":["9"]},{"id":"201","type":3,"name":"group"}]}""",
     )
+
+    @Test
+    fun `a message that waits goes to the scripts with its number`() {
+        assertTrue(feed.take(message("MESSAGE_DELETE", "{}").toByteArray(), waits = 4))
+        assertTrue(feed.take(message("MESSAGE_DELETE", "{}").toByteArray()))
+
+        assertEquals(listOf(4, 0), waits)
+    }
+
+    @Test
+    fun `messages about messages and the first message are noted whether scripts ask or not`() {
+        val noted = ArrayList<String>()
+        val learned = ArrayList<Ready>()
+        val quiet = GatewayFeed(
+            toScripts = { _, _, _ -> error("Nobody asked") },
+            ready = { error("Nobody asked") },
+            work = { it() },
+            info = { lines += it },
+            noted = { kind, body -> noted += kind + " " + String(body) },
+            learned = { learned += it },
+        ).apply { watching = true }
+
+        val created = message("MESSAGE_CREATE", """{"id":"5"}""")
+        assertFalse(quiet.take(created.toByteArray()))
+        assertFalse(quiet.take(message("MESSAGE_UPDATE", """{"id":"5"}""").toByteArray()))
+        assertFalse(quiet.take(message("MESSAGE_DELETE", """{"id":"5"}""").toByteArray()))
+        assertFalse(quiet.take(message("TYPING_START", "{}").toByteArray()))
+        assertFalse(quiet.take(message("VOICE_STATE_UPDATE", "{}").toByteArray()))
+        assertTrue(quiet.take(ready.toByteArray()))
+
+        assertEquals(
+            listOf(
+                "MESSAGE_CREATE $created",
+                "MESSAGE_UPDATE " + message("MESSAGE_UPDATE", """{"id":"5"}"""),
+                "VOICE_STATE_UPDATE " + message("VOICE_STATE_UPDATE", "{}"),
+            ),
+            noted,
+        )
+        assertEquals("1", learned.single().user?.get("id"))
+
+        // A message that is far too big for a message is passed by
+        val big = message("MESSAGE_CREATE", """{"content":"${"x".repeat(GatewayFeed.MAX_BYTES)}"}""")
+        quiet.take(big.toByteArray())
+        assertEquals(3, noted.size)
+    }
 
     @Test
     fun `finds the kind at the start of a message`() {
@@ -94,6 +143,29 @@ class GatewayFeedTest {
     }
 
     @Test
+    fun `who is online is read away from the gateway's thread, however long the message is`() {
+        val seen = ArrayList<Pair<String, Int>>()
+        val later = ArrayList<() -> Unit>()
+        val quiet = GatewayFeed(
+            toScripts = { _, _, _ -> error("Nobody asked") },
+            ready = { error("Nobody asked") },
+            work = { later += it },
+            info = {},
+            seen = { kind, body -> seen += kind to String(body).trimEnd('\u0000').length },
+        ).apply { watching = true }
+        val long = message("READY_SUPPLEMENTAL", """{"x":"${"x".repeat(GatewayFeed.MAX_BYTES)}"}""").toByteArray()
+        val size = long.size
+
+        assertFalse(quiet.take(long))
+        assertFalse(quiet.take(message("PRESENCE_UPDATE", "{}").toByteArray()))
+        // The array belongs to Phoenix again
+        long.fill(0)
+        assertEquals(emptyList(), seen)
+        later.forEach { it() }
+        assertEquals(listOf("READY_SUPPLEMENTAL" to size, "PRESENCE_UPDATE" to message("PRESENCE_UPDATE", "{}").length), seen)
+    }
+
+    @Test
     fun `nothing is taken while no scripts run, or when they can't be reached`() {
         feed.on = false
         assertFalse(feed.take(message("MESSAGE_CREATE", "{}").toByteArray()))
@@ -135,20 +207,23 @@ class GatewayFeedTest {
                 mapOf("id" to "100", "type" to 0.0, "name" to "general", "guild_id" to "10"),
                 mapOf("id" to "101", "type" to 2.0, "name" to "voice", "guild_id" to "10"),
                 mapOf("id" to "110", "type" to 0.0, "name" to "chat", "guild_id" to "11"),
+                mapOf("id" to "900", "type" to 11.0, "name" to "help", "guild_id" to "10"),
             ).sortedBy { it["id"] as String },
             read.channels.sortedBy { it["id"] as String },
         )
 
         val all = (listOf(read.user) + read.guilds + read.channels).toString()
-        for (private in listOf(mail, "+900000", "abc", "tok", "hash", "AAAA", "private topic", "mfa", "900")) {
+        for (private in listOf(mail, "+900000", "abc", "tok", "hash", "AAAA", "private topic", "mfa", "user_id")) {
             assertFalse(private in all, private)
         }
+        assertEquals("abc", read.session, "Only for OwnVoice")
+        assertEquals(listOf("desktop" to "online"), read.devices)
     }
 
     @Test
     fun `the array of the first message can change after it was taken`() {
         var later: (() -> Unit)? = null
-        val slow = GatewayFeed({ _, _ -> true }, { readies += it }, { later = it }, {}).apply { on = true }
+        val slow = GatewayFeed({ _, _, _ -> true }, { readies += it }, { later = it }, {}).apply { on = true }
         val bytes = ready.toByteArray()
 
         slow.take(bytes)
@@ -194,7 +269,7 @@ class GatewayFeedTest {
         feed.take(ready.toByteArray())
 
         val all = lines.joinToString("\n")
-        assertTrue("2 servers and 5 channels" in all, all)
+        assertTrue("2 servers and 6 channels" in all, all)
         for (private in listOf("secret words", "dusk", "Home", "general", mail)) assertFalse(private in all, private)
     }
 }

@@ -17,11 +17,24 @@ let nextCall = 1
 /** Methods that this side answers by itself, before the app is asked. */
 const local = new Map<string, Local>()
 
+const callListeners = new Set<(method: string) => void>()
+
+/** Hears the name of every method that the bundle calls on the bridge. */
+export function onBridgeCall(listener: (method: string) => void) {
+    callListeners.add(listener)
+}
+
+function tell(method: string) {
+    for (const listener of callListeners) listener(method)
+}
+
 export function answerLocally(method: string, answer: Local) {
     local.set(method, answer)
 }
 
 function callSync(payload: Payload): Answer {
+    tell(payload.duskcord.method)
+
     const answer = local.get(payload.duskcord.method)
     if (answer) {
         try {
@@ -37,6 +50,8 @@ function callSync(payload: Payload): Answer {
 function callAsync(payload: Payload): Promise<Answer> {
     if (local.has(payload.duskcord.method))
         return Promise.resolve(callSync(payload))
+
+    tell(payload.duskcord.method)
 
     return new Promise(resolve => {
         const id = nextCall++

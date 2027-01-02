@@ -102,7 +102,7 @@ describe('styles for the views that Phoenix draws itself', () => {
         ).toEqual({ radiusTopLeft: 4, radiusTopRight: 6 })
     })
 
-    it('draws a border only where all sides agree', () => {
+    it('draws one border where all sides agree, and else the sides of it', () => {
         const sides = (width: number, color: string) => ({
             borderTopWidth: width,
             borderRightWidth: width,
@@ -121,11 +121,31 @@ describe('styles for the views that Phoenix draws itself', () => {
         expect(
             foreignProps({ borderWidth: 1, borderColor: '#00ff00' }).box,
         ).toEqual({ borderWidth: 1, borderColor: 0xff00ff00 })
-        // Phoenix has one border around a view
         expect(
             foreignProps({ ...sides(2, '#ff0000'), borderTopWidth: 0 }).box,
-        ).toEqual({ borderColor: 0xffff0000 })
-        expect(foreignProps({ borderLeftWidth: 2 }).box).toEqual({})
+        ).toEqual({ borderSides: [0, 2, 2, 2], borderColor: 0xffff0000 })
+        // The view keeps the sides that the style leaves alone
+        expect(foreignProps({ borderLeftWidth: 2 }).box).toEqual({
+            borderSides: [null, null, null, 2],
+        })
+    })
+
+    it('gives the whole border the color of the first side that shows', () => {
+        expect(
+            foreignProps({
+                borderTopWidth: 0,
+                borderTopColor: '#0000ff',
+                borderLeftWidth: 3,
+                borderLeftColor: '#ff0000',
+            }).box,
+        ).toEqual({
+            borderSides: [0, null, null, 3],
+            borderColor: 0xffff0000,
+        })
+        // A color alone, for a border that an earlier rule or Phoenix gave
+        expect(foreignProps({ borderColor: '#00ff00' }).box).toEqual({
+            borderColor: 0xff00ff00,
+        })
     })
 
     it('keeps the look of text apart from the look of the box', () => {

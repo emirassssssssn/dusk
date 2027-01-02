@@ -89,6 +89,13 @@ let engine: ThemeEngine | undefined
 export interface FixedTheme {
     get(): DiscordTheme
     subscribe(listener: () => void): () => void
+    /** The theme of Discord that Discord's code shows. A plugin with themes of its own can make it another one. */
+    getShown(): DiscordTheme
+    /**
+     * Hears when anything sends colors to the parts of the app that aren't JavaScript. A plugin with themes of its
+     * own does that after it changed Discord's colors, and the app then needs them for its own screens.
+     */
+    onColorsSent(listener: () => void): () => void
 }
 
 let fixed: FixedTheme | undefined
@@ -158,10 +165,54 @@ export function startThemes(
             )
         }
     })
-    // The app paints its own screens with these, so they can't wait
-    sendNativeColors().catch(e =>
-        console.error('Failed to send the colors to the app', e),
-    )
+    fixed.onColorsSent(() => void sendPhoenixColors(true))
+    // The app paints its own screens with these, so they can't wait for the start of Duskcord to end. A plugin with
+    // themes of its own changes Discord's colors right after this, so they wait for that. Until then the app shows
+    // the ones it kept.
+    Promise.resolve()
+        .then(sendNativeColors)
+        .catch(e => console.error('Failed to send the colors to the app', e))
+}
+
+/** The colors that the app has for the screens of Phoenix, and whether it keeps them. */
+let phoenixColors: string | undefined
+
+/**
+ * Discord's Phoenix client draws without JavaScript, so the app replaces its colors there. Without a theme it still
+ * needs Discord's own colors, which tell it the theme of Discord that shows.
+ *
+ * @param isByOthers Whether something else than Duskcord's themes changed the colors. What Duskcord itself draws
+ * there then has to be drawn again.
+ */
+async function sendPhoenixColors(isByOthers = false) {
+    if (!engine) return
+
+    const state = themesStore.getState()
+    const { active, values } = state
+    const theme = active && resolveTheme(active, values[active.id])
+    const isKept = !hasUnkeptTheme(state)
+
+    try {
+        const colors = JSON.stringify(
+            engine.getPhoenixColors(
+                showing ? theme : null,
+                showing ? fixed?.getShown() : undefined,
+            ),
+        )
+        const sent = `${isKept} ${colors}`
+        if (sent === phoenixColors) return
+
+        phoenixColors = sent
+        if (isByOthers)
+            themesStore.setState(({ revision }) => ({ revision: revision + 1 }))
+        await callNativeMethod('duskcord.themes.setPhoenixColors', [
+            colors,
+            isKept,
+        ])
+    } catch (e) {
+        phoenixColors = undefined
+        console.error('Failed to send the colors for Phoenix', e)
+    }
 }
 
 export const areThemesShown = () => showing
@@ -478,13 +529,7 @@ export async function sendNativeColors() {
     const theme = active && resolveTheme(active, values[active.id])
     const isKept = !hasUnkeptTheme(state)
 
-    // Discord's Phoenix client draws without JavaScript, so the app replaces its colors there. Without a theme it
-    // still needs Discord's own colors, which tell it the theme of Discord that shows.
-    const phoenix = callNativeMethod('duskcord.themes.setPhoenixColors', [
-        JSON.stringify(engine.getPhoenixColors(showing ? theme : null)),
-        isKept,
-    ]).catch(e => console.error('Failed to send the colors for Phoenix', e))
-
+    const phoenix = sendPhoenixColors()
     await callNativeMethod('duskcord.themes.setColors', [
         active && theme
             ? JSON.stringify({

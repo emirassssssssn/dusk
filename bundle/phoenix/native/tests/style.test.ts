@@ -98,6 +98,40 @@ describe('touches', () => {
     })
 })
 
+describe('borders', () => {
+    it('gives one width for a border around the view', () => {
+        expect(
+            viewProps({ borderWidth: 1, borderColor: '#ff0000' }, 'column'),
+        ).toMatchObject({ borderWidth: 1, borderColor: 0xffff0000 })
+    })
+
+    it('gives the sides from the top on with the clock where they differ', () => {
+        const props = viewProps(
+            { borderLeftWidth: 3, borderLeftColor: '#ff0000' },
+            'column',
+        )
+        expect(props).toMatchObject({
+            borderSides: [0, 0, 0, 3],
+            borderColor: 0xffff0000,
+        })
+        expect('borderWidth' in props).toBe(false)
+
+        expect(
+            viewProps(
+                { borderWidth: 1, borderBottomWidth: 0, borderEndWidth: 2 },
+                'column',
+            ).borderSides,
+        ).toEqual([1, 2, 0, 1])
+    })
+
+    it('gives nothing without a border', () => {
+        const props = viewProps({ backgroundColor: '#000000' }, 'column')
+        expect('borderWidth' in props).toBe(false)
+        expect('borderSides' in props).toBe(false)
+        expect('borderColor' in props).toBe(false)
+    })
+})
+
 describe('sizes', () => {
     it('takes a width as a share of the parent', () => {
         expect(viewProps({ width: '48.5%' }, 'column').width).toBe('48.5%')

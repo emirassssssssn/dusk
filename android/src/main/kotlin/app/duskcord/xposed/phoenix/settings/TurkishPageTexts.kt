@@ -561,6 +561,9 @@ internal object TurkishPageTexts : PageTexts {
     override val messagesOff =
         "Eklentiler mesajlarına bakarken Phoenix kapandı. Eklentiler, Duskcord'un bir sonraki güncellemesine kadar " +
             "Phoenix'te mesajlara dokunmayacak."
+    override val screensOff =
+        "Eklentiler ekranları değiştirirken Phoenix kapandı. Eklentiler, Duskcord'un bir sonraki güncellemesine " +
+            "kadar Phoenix'in kendi ekranlarına dokunmayacak."
     override val engineOff =
         "Duskcord eklentileri çalıştırırken Phoenix kapandı, bu yüzden eklentiler Phoenix'te şimdi kapalı. " +
             "Ayarlar > Duskcord bölümünden yeniden açabilirsin."

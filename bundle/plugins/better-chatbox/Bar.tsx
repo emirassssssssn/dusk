@@ -9,10 +9,9 @@ import {
     useState,
 } from 'react'
 import { View } from 'react-native'
-import { getTextAction, QuickActions } from './actions'
+import { getAddedButtons } from './added'
 import { parts } from './discord'
-import { getIconComponent } from './icons'
-import { arrange, findSide } from './layout'
+import { arrange } from './layout'
 import {
     changeElement,
     changeTextBox,
@@ -124,8 +123,12 @@ function Bar({
             textBox: withChildren(
                 textBox,
                 <TextColors>
-                    {changeTextBox(textBox, getTextBoxProps(settings, textBox))
-                        .props.children}
+                    {
+                        changeTextBox(
+                            textBox,
+                            getTextBoxProps(settings, textBox),
+                        ).props.children
+                    }
                 </TextColors>,
                 // Discord moves the text closer to the button that is gone
                 drawn && !drawn.left.length
@@ -308,27 +311,13 @@ function getDrawn(
     const actions = pieces.find(piece => piece.actions)?.actions
     const rightActions = pieces.find(piece => piece.rightActions)?.rightActions
 
-    if (actions && parts.Button && !(isTyping && settings.hidesAdded)) {
-        const context = { actions, rightActions, textBox }
-        const own = [
-            ...QuickActions,
-            ...settings.textButtons.map(getTextAction),
-        ]
-        for (const action of own) {
-            if (!findSide(layout, action.id) || !action.isAvailable(context))
-                continue
-
-            add(
-                action.id,
-                'left',
-                createElement(parts.ButtonPiece, {
-                    accessibilityLabel: action.label,
-                    IconComponent: getIconComponent(action.icon),
-                    onPress: () => action.press(context),
-                }),
-            )
-        }
-    }
+    if (actions && parts.Button && !(isTyping && settings.hidesAdded))
+        for (const { id, element } of getAddedButtons(settings, {
+            actions,
+            rightActions,
+            textBox,
+        }))
+            add(id, 'left', element)
 
     const { left, right } = arrange(layout, present)
     const draw = (ids: string[]) =>

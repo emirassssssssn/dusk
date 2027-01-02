@@ -198,7 +198,10 @@ export interface SizeContext {
 
 export interface TokenTables {
     /** Discord's sizes, which can depend on an experiment. */
-    sizes: Record<string, { resolve(context: SizeContext): unknown } | undefined>
+    sizes: Record<
+        string,
+        { resolve(context: SizeContext): unknown } | undefined
+    >
     raw: Record<string, string>
     /** Colors that only count while an experiment is on. Discord has no more than this for it. */
     colors?: Record<string, Record<string, object> | undefined>

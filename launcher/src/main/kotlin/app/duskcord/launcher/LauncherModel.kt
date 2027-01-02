@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Does the launcher's work, one thing at a time.
@@ -72,6 +73,14 @@ internal class LauncherModel(private val context: Context) {
     private var job: Job? = null
     private var checkJob: Job? = null
     private var lastCheck: Long? = null
+
+    private var newsJob: Job? = null
+
+    /** Whether the installation that runs waits for the look for updates, to go by what it finds. */
+    private var awaitsLook = false
+
+    /** Whether the user knew that the last installation downloads, so that the same goes for another try. */
+    private var mayDownload = true
     private var latestJob: Job? = null
     private var lastLatest: Long? = null
     private var pickedFiles = emptyList<Uri>()
@@ -97,7 +106,8 @@ internal class LauncherModel(private val context: Context) {
         if (canUpdate && isDue(lastCheck)) checkForUpdates() else if (isDue(lastLatest)) checkLatest()
     }
 
-    private fun isDue(last: Long?) = last?.let { SystemClock.elapsedRealtime() - it < CHECK_INTERVAL } != true
+    private fun isDue(last: Long?, interval: Long = CHECK_INTERVAL) =
+        last?.let { SystemClock.elapsedRealtime() - it < interval } != true
 
     /** Looks for a new Duskcord and a new launcher, and for the newest Discord versions. */
     fun checkForUpdates() {
@@ -108,13 +118,13 @@ internal class LauncherModel(private val context: Context) {
         checkJob = scope.launch {
             val testBuilds = preferences.testBuilds
             // The notes of a test build are in its own release, which is only known after the look.
-            if (!testBuilds) launch { loadNews() }
+            if (!testBuilds) loadNewsBeside()
             val check = try {
                 val found = findUpdate(testBuilds)
                 val update = found.update
-                if (testBuilds) launch { loadNews(found.testTag) }
-                // An installation that started in the meantime may have used the update already.
-                if (_state.value.run?.isRunning == true) lastCheck = null
+                if (testBuilds) loadNewsBeside(found.testTag)
+                // An installation that didn't wait for this look may have used the update already.
+                if (_state.value.run?.isRunning == true && !awaitsLook) lastCheck = null
                 else _state.update { it.copy(update = update) }
                 val result = update?.run { versionName + if (channel == Channel.TEST) " (test build)" else "" }
                 journal.add("Update check: ${result ?: if (found.hasRelease) "up to date" else "no release yet"}")
@@ -126,7 +136,7 @@ internal class LauncherModel(private val context: Context) {
                 throw e
             } catch (e: Exception) {
                 Log.i(TAG, "Couldn't look for updates", e)
-                if (testBuilds) launch { loadNews() }
+                if (testBuilds) loadNewsBeside()
                 // The next look at the launcher tries again.
                 lastCheck = null
                 val failure = e.toFailure()
@@ -135,6 +145,15 @@ internal class LauncherModel(private val context: Context) {
             }
             _state.update { it.copy(check = check) }
         }
+    }
+
+    /**
+     * Loads what is new beside the look for updates and not as a part of it, so that an installation that waits for
+     * the look doesn't wait for this too, and a new look can start while it loads. [tag] is as for [loadNews].
+     */
+    private fun loadNewsBeside(tag: String? = null) {
+        newsJob?.cancel()
+        newsJob = scope.launch { loadNews(tag) }
     }
 
     /** Looks for an update without changing anything on the screen. */
@@ -223,10 +242,33 @@ internal class LauncherModel(private val context: Context) {
     /**
      * Downloads Discord, puts the newest Duskcord into it, and installs it. Also updates and repairs.
      * [version] is a Discord version that the user chose. Without it, it's the one that the main button says.
+     * [mayDownload] says that the user knew that this downloads, and was asked about mobile data if they want that.
      */
-    fun install(version: DiscordVersion? = null) = run(Run(Run.Kind.DOWNLOAD, Instant.now())) {
-        val update = _state.value.update as? Update.Parts
+    fun install(version: DiscordVersion? = null, mayDownload: Boolean = true) {
+        if (job?.isActive == true) return
+        this.mayDownload = mayDownload
+        run(Run(Run.Kind.DOWNLOAD, Instant.now())) { installNewest(version, mayDownload) }
+    }
+
+    /** Returns null if the look for updates found something that the user decides about first. Nothing changed then. */
+    private suspend fun installNewest(version: DiscordVersion?, mayDownload: Boolean): Run.Status? {
+        val known = _state.value.update
+        val target = _state.value.target?.discord
+        lookFirst()
+        val found = _state.value.update
         val discord = version ?: _state.value.target?.discord ?: onIo(parts::current).discord
+        val isNewDiscord = version == null && discord != target
+        val asksFirst = !mayDownload && preferences.askOnMobileData && isMetered
+        if (afterLook(known, found, isNewDiscord, asksFirst, isChosen = version != null) == AfterLook.SHOW) {
+            val what = when {
+                found is Update.Launcher && known !is Update.Launcher -> "launcher ${found.versionName}"
+                found is Update.Parts && known !is Update.Parts -> "Duskcord ${found.versionName}"
+                else -> "Discord ${discord.name}"
+            }
+            journal.add("Found $what, which the user decides about first")
+            return null
+        }
+        val update = found as? Update.Parts
         _state.update { it.copy(building = discord) }
         journal.add("Discord ${discord.name}")
         val extraFiles = if (update == null) 0 else 2
@@ -253,7 +295,34 @@ internal class LauncherModel(private val context: Context) {
             onIo(plan::verify)
         }
         build(onIo(parts::current), plan.files)
-        handOver()
+        return handOver()
+    }
+
+    /**
+     * Waits for a look for updates before an installation, so that it brings the newest Duskcord. The main button is
+     * there before the look at the launcher's start is over, and it says "Update" for a newer Discord alone too.
+     * A look of the last minute counts. Without an answer after [LOOK_WAIT], or if GitHub can't be reached, the
+     * installation goes on with the Duskcord that is here.
+     */
+    private suspend fun lookFirst() {
+        if (!canUpdate) return
+        change { it.copy(operation = Operation.LookingForUpdates) }
+        awaitsLook = true
+        try {
+            if (isDue(lastCheck, FRESH_LOOK)) checkForUpdates()
+            if (checkJob?.joinWithin(LOOK_WAIT) == false) {
+                journal.add("No answer about updates after ${LOOK_WAIT / 1000} s, so the installation goes on")
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // The look is only there to find something newer. It never stops an installation.
+            Log.w(TAG, "Couldn't wait for the look for updates", e)
+            journal.add("Couldn't wait for the look for updates: ${e.toFailure().details}")
+        } finally {
+            awaitsLook = false
+            change { it.copy(operation = Operation.Starting) }
+        }
     }
 
     /** Same as [install], with original Discord files of the user. */
@@ -327,7 +396,7 @@ internal class LauncherModel(private val context: Context) {
             state.isPrepared -> installReady()
             state.run?.kind == Run.Kind.FILES -> installFiles(pickedFiles)
             // The same Discord as the last time, also if the newest has changed since then.
-            else -> install(state.building)
+            else -> install(state.building, mayDownload)
         }
     }
 
@@ -688,14 +757,17 @@ internal class LauncherModel(private val context: Context) {
 
     private fun change(block: (Run) -> Run) = _state.update { it.copy(run = it.run?.let(block)) }
 
-    /** Runs an installation, unless something else is going on. */
-    private fun run(run: Run, block: suspend () -> Run.Status) {
+    /**
+     * Runs an installation, unless something else is going on. Without a status from [block], it is over before it
+     * changed anything, and nothing of it stays on the screens.
+     */
+    private fun run(run: Run, block: suspend () -> Run.Status?) {
         if (job?.isActive == true) return
         connections.reset()
         journal.add("Started an installation (${run.kind.name.lowercase()}), launcher ${BuildConfig.VERSION_NAME}")
         _state.update { it.copy(run = run, failure = null) }
         job = scope.launch {
-            var status = Run.Status.STOPPED
+            var status: Run.Status? = Run.Status.STOPPED
             var failure: Failure? = null
             try {
                 status = block()
@@ -709,8 +781,13 @@ internal class LauncherModel(private val context: Context) {
                 // Saying no to Android's question isn't an error.
                 if (failure.problem != Problem.INSTALL_ABORTED) status = Run.Status.FAILED
             } finally {
-                journal.add(listOfNotNull("Ended: ${status.name.lowercase()}", failure?.describe()).joinToString(", "))
-                cleanUp { it.copy(run = it.run?.copy(status = status, failure = failure, isStopping = false)) }
+                val ended = status
+                val result = ended?.name?.lowercase() ?: "left to the user"
+                journal.add(listOfNotNull("Ended: $result", failure?.describe()).joinToString(", "))
+                cleanUp { state ->
+                    if (ended == null) state.copy(run = null, building = null)
+                    else state.copy(run = state.run?.copy(status = ended, failure = failure, isStopping = false))
+                }
             }
         }
     }
@@ -819,6 +896,12 @@ internal class LauncherModel(private val context: Context) {
         const val TAG = "Duskcord"
         const val CHECK_INTERVAL = 15 * 60 * 1000L
 
+        /** How old a look for updates may be for an installation to go by it without another one. */
+        const val FRESH_LOOK = 60 * 1000L
+
+        /** How long an installation waits for the look for updates. Two small files take a second or two. */
+        const val LOOK_WAIT = 10_000L
+
         /** How long the Git log is new enough without asking GitHub again, which allows 60 requests an hour. */
         const val KEEP_HISTORY = 5 * 60 * 1000L
         const val KEEP_REPOSITORY = 60 * 60 * 1000L
@@ -836,6 +919,9 @@ internal class LauncherModel(private val context: Context) {
         val ABIS: List<String> = Build.SUPPORTED_ABIS.toList()
     }
 }
+
+/** Waits for this job, but not longer than [millis]. Returns whether it ended in that time. It runs on either way. */
+internal suspend fun Job.joinWithin(millis: Long): Boolean = withTimeoutOrNull(millis) { join() } != null
 
 internal fun Exception.toFailure(): Failure {
     val problem = (this as? ProblemException)?.problem ?: Problem.UNEXPECTED

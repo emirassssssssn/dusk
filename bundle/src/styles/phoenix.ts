@@ -7,11 +7,17 @@
  * such as `composer.gift`. So the rules that ask for nothing else go to the app, in the order in which they win,
  * and the app finds the views. Nothing of a view comes back here.
  *
+ * Message rules go to the app too. Phoenix names the views of a message after the message, and the app knows who
+ * wrote a message that it saw on its way to Phoenix. So a message rule becomes rules for the views of a message,
+ * with what the rule asks about the message beside them.
+ *
  * @see {@link file://../../../docs/phoenix.md}
  */
 
 import { callNativeMethod } from '@duskcord/modules/native'
-import { resolveStyle } from './resolve'
+import { resolveColor, resolveStyle } from './resolve'
+import { MessageAttributes, MessagePseudos } from './sheet/compile'
+import { MessageKeys } from './sheet/properties'
 import type { ResolveContext } from './resolve'
 import type { CompiledRule } from './sheet/compile'
 import type {
@@ -42,6 +48,24 @@ export interface PhoenixNameTest {
     ignoreCase: boolean
 }
 
+/** A test on an ID of a message: of its author, its channel or its server. */
+export interface PhoenixFactTest {
+    key: string
+    /** Without one, the message only has to have the ID */
+    operator?: AttributeOperator
+    value: string
+    /** Whether the ID of the user who is signed in is asked for, as `@me` does */
+    me: boolean
+    ignoreCase: boolean
+}
+
+/** What a message rule asks about a message: `:self` and the like, IDs, and what the message must not be. */
+export interface PhoenixMessageTest {
+    flags: string[]
+    attributes: PhoenixFactTest[]
+    not: PhoenixMessageTest[]
+}
+
 export interface PhoenixCompound {
     /** The kinds of view that pass, or `null` for all of them */
     kinds: string[] | null
@@ -49,6 +73,8 @@ export interface PhoenixCompound {
     not: PhoenixCompound[]
     /** Whether the compound before this one must be the view right above */
     child: boolean
+    /** What the message that the view shows has to pass. Not there when nothing is asked about a message. */
+    message?: PhoenixMessageTest
 }
 
 export interface PhoenixRule extends PhoenixProps {
@@ -60,9 +86,23 @@ export interface PhoenixRules {
     rules: PhoenixRule[]
     /** Rules that ask for what Phoenix doesn't have, such as a component or a prop */
     leftOut: number
-    /** Message rules, which need the chat of the other client */
+    /** Message rules with a property that Phoenix has no place for, such as the color of links */
     messages: number
 }
+
+/**
+ * The views that Phoenix draws a message with, by the names that it gives them. The row has one name for every
+ * message. The name of a part ends with the ID of its message.
+ */
+export const PhoenixMessageViews = {
+    row: 'message-row',
+    content: 'message.content:',
+    author: 'message.author:',
+    timestamp: 'message.timestamp:',
+} as const
+
+/** The kinds of view that show the text of a message. */
+const MessageTextKinds: readonly string[] = ['text', 'markup']
 
 /** The kinds of view that Phoenix has. A rule can name one of them as it is. */
 export const PhoenixKinds: readonly string[] = [
@@ -184,6 +224,167 @@ const isEmpty = (props: PhoenixProps) =>
     !Object.keys(props.text).length &&
     !Object.keys(props.image).length
 
+/** What a message rule asks about a message, or nothing for a selector that is no message rule's. */
+export function toPhoenixMessageTest(
+    compound: Compound,
+): PhoenixMessageTest | undefined {
+    const test: PhoenixMessageTest = { flags: [], attributes: [], not: [] }
+
+    for (const part of compound.parts) {
+        if (part.kind === 'attribute') {
+            const key = part.path[0]
+            if (
+                part.path.length !== 1 ||
+                key === undefined ||
+                !MessageAttributes.includes(key as never)
+            )
+                return
+
+            const fact: PhoenixFactTest = {
+                key,
+                value: '',
+                me: false,
+                ignoreCase: part.ignoreCase,
+            }
+            if (part.operator !== undefined && part.value) {
+                fact.operator = part.operator
+                if (part.value.kind === 'me') fact.me = true
+                else fact.value = part.value.text
+            }
+            test.attributes.push(fact)
+            continue
+        }
+
+        if (part.name === 'not') {
+            if (!part.selectors) return
+            for (const inner of part.selectors) {
+                const found = toPhoenixMessageTest(inner)
+                if (!found) return
+                test.not.push(found)
+            }
+            continue
+        }
+
+        if (!MessagePseudos.includes(part.name as never)) return
+        if (!test.flags.includes(part.name)) test.flags.push(part.name)
+    }
+
+    return test
+}
+
+function viewOfMessage(
+    name: string,
+    operator: AttributeOperator,
+    message: PhoenixMessageTest | undefined,
+): PhoenixCompound {
+    const compound: PhoenixCompound = {
+        kinds: null,
+        names: [{ operator, value: name, ignoreCase: false }],
+        not: [],
+        child: false,
+    }
+    if (message) compound.message = message
+    return compound
+}
+
+/** How wide the line at the side of a message is, as on a mention in the other client. */
+const GutterWidth = 2
+
+/**
+ * The rules for Phoenix's views that the style of a message rule makes: the background and the line at the side for
+ * the row of the message, and the colors for its text, for the name of its author and for its time. Also tells
+ * whether the style has a property that Phoenix has no place for: the color of links and the opacity of files.
+ */
+function toMessageRules(
+    style: Readonly<Record<string, StyleValue>>,
+    message: PhoenixMessageTest | undefined,
+    context: ResolveContext,
+    toProps: ToPhoenixProps,
+): { rules: PhoenixRule[]; missed: boolean } {
+    const rules: PhoenixRule[] = []
+    let missed = false
+    const none: PhoenixProps = { box: {}, text: {}, image: {} }
+
+    const color = (key: string): string | undefined => {
+        const value = style[key]
+        if (typeof value !== 'object' || Array.isArray(value)) return
+        // A color of the theme that is not there is left out, as in a rule for a view
+        return resolveColor(value, context)
+    }
+
+    for (const key of Object.keys(style)) {
+        switch (key) {
+            case MessageKeys.background: {
+                const hex = color(key)
+                const props = hex ? toProps({ backgroundColor: hex }) : none
+                if (props.box.background === undefined) break
+                rules.push({
+                    compounds: [
+                        viewOfMessage(PhoenixMessageViews.row, '=', message),
+                    ],
+                    ...none,
+                    box: { background: props.box.background },
+                })
+                break
+            }
+            case MessageKeys.gutter: {
+                const hex = color(key)
+                const { box } = hex
+                    ? toProps({
+                          borderLeftWidth: GutterWidth,
+                          borderLeftColor: hex,
+                      })
+                    : none
+                if (box.borderColor === undefined) break
+                rules.push({
+                    compounds: [
+                        viewOfMessage(PhoenixMessageViews.row, '=', message),
+                    ],
+                    ...none,
+                    box: {
+                        borderSides: box.borderSides,
+                        borderColor: box.borderColor,
+                    },
+                })
+                break
+            }
+            case MessageKeys.text:
+            case MessageKeys.name:
+            case MessageKeys.timestamp: {
+                const hex = color(key)
+                const props = hex ? toProps({ color: hex }) : none
+                if (props.text.color === undefined) break
+
+                const name =
+                    key === MessageKeys.text
+                        ? PhoenixMessageViews.content
+                        : key === MessageKeys.name
+                          ? PhoenixMessageViews.author
+                          : PhoenixMessageViews.timestamp
+                const compounds = [viewOfMessage(name, '^=', message)]
+                // The text of a message is in views below the one that is named after it
+                if (key === MessageKeys.text)
+                    compounds.push({
+                        kinds: [...MessageTextKinds],
+                        names: [],
+                        not: [],
+                        child: false,
+                    })
+                rules.push({
+                    compounds,
+                    ...none,
+                    text: { color: props.text.color },
+                })
+                break
+            }
+            default:
+                missed = true
+        }
+    }
+
+    return { rules, missed }
+}
+
 /**
  * Turns the rules that apply into rules for Phoenix's views.
  *
@@ -206,8 +407,44 @@ export function toPhoenixRules(
     let messages = 0
 
     for (const rule of rules) {
+        const plain: Record<string, StyleValue> = {}
+        const important: Record<string, StyleValue> = {}
+        for (const declaration of rule.declarations)
+            (declaration.important ? important : plain)[declaration.key] =
+                declaration.value
+
         if (rule.kind !== 'view') {
-            messages++
+            const compound = rule.selector.compounds[0]
+            const test = compound && toPhoenixMessageTest(compound)
+            if (!test || rule.selector.compounds.length !== 1) {
+                leftOut++
+                continue
+            }
+            // A rule for every message asks nothing, so the app needn't know the message of a view
+            const asks =
+                test.flags.length || test.attributes.length || test.not.length
+                    ? test
+                    : undefined
+
+            let made = false
+            let missed = false
+            for (const [style, isImportant] of [
+                [plain, false],
+                [important, true],
+            ] as const) {
+                const result = toMessageRules(style, asks, context, toProps)
+                missed ||= result.missed
+                for (const part of result.rules) {
+                    made = true
+                    found.push({
+                        important: isImportant,
+                        specificity: rule.specificity,
+                        order: rule.order,
+                        rule: part,
+                    })
+                }
+            }
+            if (missed || !made) messages++
             continue
         }
 
@@ -216,12 +453,6 @@ export function toPhoenixRules(
             leftOut++
             continue
         }
-
-        const plain: Record<string, StyleValue> = {}
-        const important: Record<string, StyleValue> = {}
-        for (const declaration of rule.declarations)
-            (declaration.important ? important : plain)[declaration.key] =
-                declaration.value
 
         let made = false
         for (const [style, isImportant] of [
@@ -254,6 +485,20 @@ export function toPhoenixRules(
     return { rules: found.map(entry => entry.rule), leftOut, messages }
 }
 
+/** What the rules do on Phoenix's screens now, as the app tells it. */
+export interface PhoenixStylesState {
+    /** Whether rules can show there in this run */
+    on: boolean
+    /** Rules that the screens follow */
+    rules: number
+    /** Views with a style */
+    views: number
+    /** Whether a message on screen waits for the app to learn who wrote it */
+    waiting: boolean
+    /** Whether the app keeps the rules off, as Phoenix closed by a crash while they were new */
+    off: boolean
+}
+
 export interface PhoenixStylesStatus {
     /** Rules that went to the app */
     rules: number
@@ -263,6 +508,15 @@ export interface PhoenixStylesStatus {
     messages: number
     /** Whether the app refused the rules or didn't answer */
     failed: boolean
+    /** From the last {@link askPhoenixStyles} */
+    state?: PhoenixStylesState
+}
+
+/** A name that Discord's code gave a view of Phoenix. `#` stands for a long number in it, such as an ID. */
+export interface PhoenixViewName {
+    name: string
+    /** The kind of the first view with the name, such as `view` or `text` */
+    kind: string
 }
 
 /** The layer under the bundle sets this in Phoenix, and nothing sets it in the other client. */
@@ -278,9 +532,34 @@ function getToProps(): ToPhoenixProps | undefined {
 export const isPhoenix = () => getToProps() !== undefined
 
 let status: PhoenixStylesStatus | undefined
+let state: PhoenixStylesState | undefined
 let sent: string | undefined
 
-export const getPhoenixStylesStatus = () => status
+export const getPhoenixStylesStatus = (): PhoenixStylesStatus | undefined =>
+    status && state ? { ...status, state } : status
+
+/** Asks the app what the rules do on Phoenix's screens now, for the status. Does nothing in the other client. */
+export async function askPhoenixStyles(): Promise<void> {
+    if (!isPhoenix()) return
+    try {
+        state = await callNativeMethod('duskcord.phoenix.styles.state', [])
+    } catch {
+        state = undefined
+    }
+}
+
+/**
+ * Returns the names of the views that Phoenix drew since the app started, in the order of the alphabet. None in the
+ * other client, and none if the app can't tell.
+ */
+export async function getPhoenixViewNames(): Promise<PhoenixViewName[]> {
+    if (!isPhoenix()) return []
+    try {
+        return await callNativeMethod('duskcord.phoenix.styles.names', [])
+    } catch {
+        return []
+    }
+}
 
 /**
  * Sends the rules to the app, which shows them on Phoenix's screens. Does nothing in the other client, and nothing
@@ -334,6 +613,7 @@ export function showPhoenixStyles(
 /** For tests: forgets what was sent. */
 export function resetPhoenixStyles() {
     status = undefined
+    state = undefined
     sent = undefined
 }
 
@@ -344,5 +624,7 @@ declare module '@duskcord/modules/native' {
             [styles: { rules: PhoenixRule[] }],
             number | null,
         ]
+        'duskcord.phoenix.styles.state': [[], PhoenixStylesState]
+        'duskcord.phoenix.styles.names': [[], PhoenixViewName[]]
     }
 }

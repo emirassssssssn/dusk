@@ -9,5 +9,6 @@ if (__DEV__)
         1,
     )
 
-for (const plugin of pListOrdered)
+// Twice in the list: plugins with a dependent that an earlier stage ordered
+for (const plugin of new Set(pListOrdered))
     if (isPluginStartable(plugin)) startPlugin(plugin)

@@ -59,18 +59,46 @@ describe('what the app is told to hold', () => {
     it('asks for nothing but the events while no patch is there', () => {
         tellWants()
 
-        expect(wants()).toEqual({ sent: false, edits: false, events: true })
+        expect(wants()).toEqual({
+            sent: false,
+            edits: false,
+            events: true,
+            loaded: true,
+            channel: true,
+            holds: [],
+        })
     })
 
     it('asks for sent messages while a patch is on the function, and stops when the patch goes', () => {
         MessageActions.sendMessage = (...args) => sendOriginal(...args)
-        expect(wants()).toEqual({ sent: true, edits: false, events: true })
+        expect(wants()).toEqual({
+            sent: true,
+            edits: false,
+            events: true,
+            loaded: true,
+            channel: true,
+            holds: [],
+        })
 
         MessageActions.editMessage = (...args) => editOriginal(...args)
-        expect(wants()).toEqual({ sent: true, edits: true, events: true })
+        expect(wants()).toEqual({
+            sent: true,
+            edits: true,
+            events: true,
+            loaded: true,
+            channel: true,
+            holds: [],
+        })
 
         MessageActions.sendMessage = sendOriginal
-        expect(wants()).toEqual({ sent: false, edits: true, events: true })
+        expect(wants()).toEqual({
+            sent: false,
+            edits: true,
+            events: true,
+            loaded: true,
+            channel: true,
+            holds: [],
+        })
     })
 
     it('has both functions for a search by their names', () => {

@@ -425,6 +425,9 @@ internal interface PageTexts : CrashTexts {
     /** Shown once when Phoenix starts after a crash while plugins got the messages of Discord there. */
     val messagesOff: String
 
+    /** Shown once when Phoenix starts after a crash while plugins changed Phoenix's own screens. */
+    val screensOff: String
+
     /** Shown once when Phoenix starts after a crash turned Duskcord's JS engine off. */
     val engineOff: String
 

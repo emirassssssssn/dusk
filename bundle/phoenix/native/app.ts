@@ -75,6 +75,10 @@ export interface Window {
 
 let window: Window | undefined
 
+/** A text that Duskcord itself shows, in the language of the phone. Duskcord has its texts in these two. */
+export const appText = (english: string, turkish: string) =>
+    appWindow().locale.toLowerCase().startsWith('tr') ? turkish : english
+
 /** The size of the screen and other facts about the phone. Asked once. */
 export function appWindow(): Window {
     return (window ??= {

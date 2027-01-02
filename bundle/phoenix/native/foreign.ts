@@ -1,5 +1,5 @@
 import { parseColor } from './color'
-import { textProps } from './style'
+import { borderOf, textProps } from './style'
 import type { Props } from '../render/nodes'
 import type { StyleObject } from './style'
 
@@ -8,8 +8,8 @@ import type { StyleObject } from './style'
  *
  * Such a view is not made here. The app sets the props on it, on top of what Phoenix gave it, see `docs/phoenix.md`.
  * So only what a view looks like goes over, never where it sits among its neighbors, which Phoenix decided with
- * props that a style has no word for. A side of `padding` or `margin` that the style leaves alone is `null`, and
- * the view keeps what it has there.
+ * props that a style has no word for. A side of `padding`, of `margin` or of the border that the style leaves alone is
+ * `null`, and the view keeps what it has there.
  */
 export interface ForeignProps {
     /** For every kind of view. */
@@ -103,8 +103,6 @@ const Corners = [
     ['borderBottomRightRadius', 'radiusBottomRight'],
 ] as const
 
-const BorderSides = ['Top', 'Right', 'Bottom', 'Left'] as const
-
 export function foreignProps(style: StyleObject): ForeignProps {
     // A view of Phoenix has no parent that React Native knows, so nothing here may depend on one
     const all = textProps(style, 'column')
@@ -133,20 +131,12 @@ export function foreignProps(style: StyleObject): ForeignProps {
         if (corner !== undefined) box[to] = corner
     }
 
-    // Phoenix draws one border around a view, so the sides have to agree
-    const width = shared(
-        style,
-        'borderWidth',
-        BorderSides.map(side => `border${side}Width`),
-        number,
-    )
-    if (width !== undefined) box.borderWidth = width
-    const color = shared(
-        style,
-        'borderColor',
-        BorderSides.map(side => `border${side}Color`),
-        parseColor,
-    )
+    const border = borderOf(style)
+    const [top] = border.widths
+    if (border.widths.some(width => width !== top))
+        box.borderSides = border.widths.map(width => width ?? null)
+    else if (top !== undefined) box.borderWidth = top
+    const color = parseColor(border.color)
     if (color !== undefined) box.borderColor = color
 
     // Both ways, so a later rule can bring back what an earlier one hid

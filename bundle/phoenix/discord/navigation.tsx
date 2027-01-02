@@ -29,18 +29,40 @@ export interface PageOptions {
     headerShown?: boolean
 }
 
-export interface PageEntry {
+/** What a page knows of itself. It is one object until the page gets other parameters, as pages compare it. */
+export interface Route {
     /** Stays the same for as long as the page is open. */
     readonly key: string
     /** The route name the page was opened with. */
     readonly name: string
     readonly params: AnyProps | undefined
+}
+
+export interface PageEntry extends Route {
+    readonly route: Route
     readonly options: PageOptions
     readonly Component: React.ComponentType<any>
 }
 
 let pages: readonly PageEntry[] = []
+/** What the state of the navigation says of the pages. One list until a page comes, goes or gets other parameters. */
+let routes: readonly Route[] = []
 let nextKey = 1
+
+function newPage(
+    name: string,
+    params: AnyProps | undefined,
+    Component: React.ComponentType<any>,
+    options: PageOptions = {},
+): PageEntry {
+    const route = { key: `${name}-${nextKey++}`, name, params }
+    return { ...route, route, options, Component }
+}
+
+function withParams(page: PageEntry, more: AnyProps | undefined): PageEntry {
+    const params = { ...page.params, ...more }
+    return { ...page, params, route: { ...page.route, params } }
+}
 
 const listeners = new Set<() => void>()
 /** Listeners of a page, by its key and the name of the event: `focus`, `blur`, `beforeRemove`. */
@@ -70,6 +92,11 @@ function setPages(next: readonly PageEntry[]) {
             emit(page.key, 'beforeRemove', { data: {} })
 
     pages = next
+    if (
+        next.length !== routes.length ||
+        next.some(({ route }, index) => route !== routes[index])
+    )
+        routes = next.map(({ route }) => route)
     for (const listener of [...listeners]) listener()
 
     if (wasTop !== top) {
@@ -106,14 +133,7 @@ function open(
 
     // React Navigation stays on a page that is asked for again, and only hands it the new parameters
     if (!always && top?.name === name) {
-        if (params)
-            setPages(
-                pages.map(page =>
-                    page === top
-                        ? { ...page, params: { ...page.params, ...params } }
-                        : page,
-                ),
-            )
+        if (params) update(top.key, page => withParams(page, params))
         return true
     }
 
@@ -123,10 +143,7 @@ function open(
         return false
     }
 
-    setPages([
-        ...pages,
-        { key: `${name}-${nextKey++}`, name, params, options: {}, Component },
-    ])
+    setPages([...pages, newPage(name, params, Component)])
     return true
 }
 
@@ -139,9 +156,9 @@ export function openPageWith(
     Component: React.ComponentType<any>,
     options: PageOptions = {},
 ): string {
-    const key = `${name}-${nextKey++}`
-    setPages([...pages, { key, name, params: undefined, options, Component }])
-    return key
+    const page = newPage(name, undefined, Component, options)
+    setPages([...pages, page])
+    return page.key
 }
 
 function closeFrom(index: number) {
@@ -188,13 +205,7 @@ function dispatch(action: Action, key?: string) {
             if (index !== -1 && Component)
                 setPages([
                     ...pages.slice(0, index),
-                    {
-                        key: `${payload.name}-${nextKey++}`,
-                        name: payload.name,
-                        params: payload.params,
-                        options: {},
-                        Component,
-                    },
+                    newPage(payload.name, payload.params, Component),
                 ])
             break
         }
@@ -212,11 +223,7 @@ function dispatch(action: Action, key?: string) {
             closeFrom(1)
             break
         case 'SET_PARAMS':
-            if (key)
-                update(key, page => ({
-                    ...page,
-                    params: { ...page.params, ...payload.params },
-                }))
+            if (key) update(key, page => withParams(page, payload.params))
             break
     }
 }
@@ -250,13 +257,9 @@ export const CommonActions = {
 function stateOf() {
     return {
         key: 'duskcord-pages',
-        index: Math.max(0, pages.length - 1),
-        routeNames: pages.map(page => page.name),
-        routes: pages.map(page => ({
-            key: page.key,
-            name: page.name,
-            params: page.params,
-        })),
+        index: Math.max(0, routes.length - 1),
+        routeNames: routes.map(route => route.name),
+        routes,
         type: 'stack',
         stale: false as const,
     }
@@ -296,11 +299,7 @@ function navigationFor(key?: string) {
         },
         setParams(params: AnyProps) {
             const at = target()
-            if (at)
-                update(at, page => ({
-                    ...page,
-                    params: { ...page.params, ...params },
-                }))
+            if (at) update(at, page => withParams(page, params))
         },
         setOptions(options: PageOptions) {
             const at = target()
@@ -390,32 +389,31 @@ const rootRef = {
 
 rootRef.current = rootRef
 
-/** The page that a component is drawn in. */
-export const PageContext = createContext<PageEntry | null>(null)
+/**
+ * The page that a component is drawn in. It holds nothing of the title and the buttons. A page that sets these isn't
+ * drawn again for it, as in React Navigation. One that sets them at each draw would go on without an end.
+ */
+export const PageContext = createContext<Route | null>(null)
+
+/** What a component gets that is in no page. */
+const SettingsRoute: Route = {
+    key: 'settings',
+    name: 'settings',
+    params: undefined,
+}
 
 export function useNavigation(): Navigation {
-    const page = useContext(PageContext)
-    return page ? navigationOf(page.key) : rootNavigation
+    const route = useContext(PageContext)
+    return route ? navigationOf(route.key) : rootNavigation
 }
 
-export function useRoute() {
-    const page = useContext(PageContext)
-    // The entry in the list, which holds the newest parameters
-    const current = useSyncExternalStore(subscribePages, () =>
-        page ? pages.find(other => other.key === page.key) : undefined,
-    )
-    const shown = current ?? page
-
-    return shown
-        ? { key: shown.key, name: shown.name, params: shown.params }
-        : { key: 'settings', name: 'settings', params: undefined }
-}
+export const useRoute = (): Route => useContext(PageContext) ?? SettingsRoute
 
 export function useIsFocused(): boolean {
-    const page = useContext(PageContext)
+    const route = useContext(PageContext)
     return useSyncExternalStore(
         subscribePages,
-        () => !page || pages[pages.length - 1]?.key === page.key,
+        () => !route || pages[pages.length - 1]?.key === route.key,
     )
 }
 
@@ -433,8 +431,7 @@ export function useFocusEffect(effect: () => void | (() => void)) {
 export function useNavigationState<T>(
     select: (state: ReturnType<typeof stateOf>) => T,
 ): T {
-    const state = useSyncExternalStore(subscribePages, openPages)
-    void state
+    useSyncExternalStore(subscribePages, () => routes)
     return select(stateOf())
 }
 

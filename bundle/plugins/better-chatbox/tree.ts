@@ -106,6 +106,8 @@ export const withRow = (row: Element, { left, textBox, right, send }: Row) =>
 export const changeTextBox = (cell: Element, props: object | undefined) =>
     props
         ? ((changeElement(cell, element =>
-              isTextBox(element.props) ? cloneElement(element, props) : undefined,
+              isTextBox(element.props)
+                  ? cloneElement(element, props)
+                  : undefined,
           ) ?? cell) as Element)
         : cell

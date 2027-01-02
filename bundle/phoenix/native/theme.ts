@@ -80,17 +80,35 @@ function ask(): boolean {
     }
 }
 
-export function isLightTheme(): boolean {
-    if (base === undefined) base = askBase()
-    if (base) return base === 'light'
-    return (light ??= ask())
-}
-
-/** The theme of Discord that shows. Dark until the app can tell which of the dark ones it is. */
+/** The theme of Discord that Phoenix shows. Dark until the app can tell which of the dark ones it is. */
 export function themeBase(): ThemeBaseName {
     if (base === undefined) base = askBase()
-    return base ?? (isLightTheme() ? 'light' : 'darker')
+    return base ?? ((light ??= ask()) ? 'light' : 'darker')
 }
+
+let told: (() => string) | undefined
+
+/** Sets what Discord's code says about the theme that shows, which is the `ThemeStore`. */
+export function setShownTheme(get: () => string) {
+    told = get
+}
+
+/**
+ * The theme of Discord whose colors everything takes that Duskcord draws. That is the one that Phoenix shows, unless
+ * a plugin with themes of its own made Discord's code say another. Phoenix's own screens then get its look too.
+ */
+export function shownTheme(): ThemeBaseName {
+    try {
+        const name = told?.()
+        if (name !== undefined && BaseNames.includes(name))
+            return name as ThemeBaseName
+    } catch {
+        // The code of a plugin answers here
+    }
+    return themeBase()
+}
+
+export const isLightTheme = () => shownTheme() === 'light'
 
 export function setLightTheme(value: boolean) {
     if (light === value) return

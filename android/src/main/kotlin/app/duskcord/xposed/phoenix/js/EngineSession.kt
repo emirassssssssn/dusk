@@ -172,6 +172,10 @@ internal class EngineSession(
         for (surface in surfaces) send("gone", surface)
     }
 
+    override fun showing(on: Boolean) {
+        send("showing", on)
+    }
+
     override fun theme(light: Boolean) {
         // Kept for the next start too, which comes before Phoenix shows its colors
         owner.theme(light)
@@ -181,6 +185,10 @@ internal class EngineSession(
     override fun base(name: String) {
         owner.base(name)
         send("base", name)
+    }
+
+    override fun views(items: List<Any?>) {
+        send("views", items)
     }
 
     override fun broke(reason: String) = fail(reason)

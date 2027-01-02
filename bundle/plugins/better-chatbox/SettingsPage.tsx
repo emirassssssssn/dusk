@@ -9,6 +9,7 @@ import { getSideButtons } from './buttons'
 import { openColor, SizeField, Swatch } from './fields'
 import { ColorLabels, Presets, SizeInfos } from './look'
 import Preview from './Preview'
+import { isPhoenix } from './phoenix'
 import {
     DefaultSettings,
     exportSettings,
@@ -77,6 +78,14 @@ export default function SettingsPage({
     )
 }
 
+/** What a tab changes in Discord's Phoenix client, which draws its bar itself. */
+const PhoenixNote = ({ children }: { children: string }) =>
+    isPhoenix() && (
+        <Design.Text color="text-muted" variant="text-sm/medium">
+            {children}
+        </Design.Text>
+    )
+
 const Tabs = {
     Buttons: ButtonsTab,
     Shape: ShapeTab,
@@ -113,6 +122,11 @@ function ButtonsTab({ change, settings, storage }: TabProps) {
 
     return (
         <>
+            <PhoenixNote>
+                In Phoenix, Discord's own buttons keep their places, and you can
+                take them out. The buttons you added stand together beside the
+                text. Of the switches below, only the first one works there.
+            </PhoenixNote>
             {list('left')}
             {list('right')}
             <Design.TableRowGroup
@@ -169,6 +183,10 @@ function ShapeTab({ change, settings, storage }: TabProps) {
 
     return (
         <>
+            <PhoenixNote>
+                In Phoenix, this changes the buttons you added. The bar keeps
+                Discord's shape.
+            </PhoenixNote>
             <Design.TableRowGroup title="Ready-made">
                 {Presets.map(({ description, look, name }) => (
                     <Design.TableRow
@@ -221,6 +239,10 @@ function ColorsTab({ change, settings, storage }: TabProps) {
 
     return (
         <>
+            <PhoenixNote>
+                In Phoenix, this colors your text and the buttons you added. The
+                rest keeps Discord's colors.
+            </PhoenixNote>
             <Design.TableRowGroup description="Everything without a color of yours follows Discord and its theme.">
                 {(Object.keys(ColorLabels) as ColorName[]).map(name => {
                     const color = settings.colors[name]
@@ -270,6 +292,9 @@ function MoreTab({ change, settings, storage }: TabProps) {
 
     return (
         <>
+            <PhoenixNote>
+                In Phoenix, the placeholder stays Discord's own.
+            </PhoenixNote>
             <Design.TextInput
                 description="Shown while the text box is empty. {default} stands for Discord's own text, such as “Message #general”."
                 label="Placeholder"
@@ -303,10 +328,7 @@ function MoreTab({ change, settings, storage }: TabProps) {
                 />
                 <Design.TableRow
                     icon={
-                        <TableRowAssetIcon
-                            name="TrashIcon"
-                            variant="danger"
-                        />
+                        <TableRowAssetIcon name="TrashIcon" variant="danger" />
                     }
                     label="Start over"
                     onPress={() => {

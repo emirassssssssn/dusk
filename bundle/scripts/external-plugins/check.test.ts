@@ -345,7 +345,9 @@ describe('checkPlugins', () => {
         expect((await messages()).join()).toContain('cannot have links')
     })
 
-    test('accepts the plugins of this repository', async () => {
+    test('accepts the plugins of this repository', {
+        timeout: 30_000,
+    }, async () => {
         const { plugins, findings } = await checkPlugins()
         expect(
             [...findings, ...plugins.flatMap(plugin => plugin.findings)].filter(

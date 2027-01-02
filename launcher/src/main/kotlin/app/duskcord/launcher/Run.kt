@@ -114,6 +114,9 @@ internal enum class Verification { PENDING, RUNNING, PASSED, REFUSED }
 internal sealed interface Operation {
     data object Starting : Operation
 
+    /** An installation first finds out which Duskcord is the newest. */
+    data object LookingForUpdates : Operation
+
     /** Files of an earlier download are still there. */
     data class CheckingKept(val file: String) : Operation
     data class Connecting(val host: String) : Operation

@@ -29,7 +29,8 @@ internal abstract class AppActivity : ScreenActivity() {
     fun update() {
         val state = model.state.value
         val needsDownload = state.update is Update.Parts || !state.hasDiscord
-        onAnyNetwork(needsDownload) { start(model::install) }
+        // Without a download, nobody was asked about mobile data, which matters if a newer Duskcord turns up.
+        onAnyNetwork(needsDownload) { start { model.install(mayDownload = needsDownload) } }
     }
 
     fun updateLauncher() = onAnyNetwork(needsDownload = true) { start(model::updateLauncher) }

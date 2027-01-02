@@ -4,6 +4,24 @@ import type { FluxEventDispatchPatch } from '../flux/dispatcher'
 export const fPatchesAll: Set<FluxEventDispatchPatch<any>> = new Set()
 export const fPatches: Map<string, Set<FluxEventDispatchPatch<any>>> = new Map()
 
+/**
+ * In Discord's Phoenix client the dispatcher is Duskcord's own. It has to know which events a patch can block or
+ * change, as Phoenix gets them another way, see `phoenix/discord/incoming.ts`. Discord's dispatcher has no such
+ * function.
+ */
+export function tellPatches() {
+    const { onPatches } = Dispatcher as {
+        onPatches?: (types: string[] | undefined) => void
+    }
+    if (typeof onPatches !== 'function') return
+
+    onPatches(
+        fPatchesAll.size
+            ? undefined
+            : [...fPatches].filter(([, set]) => set.size).map(([type]) => type),
+    )
+}
+
 const originalDispatch = Dispatcher.dispatch.bind(Dispatcher)
 Dispatcher.dispatch = payload => {
     let res: typeof payload | undefined | void = payload

@@ -17,6 +17,8 @@ const tr: Translation<typeof en> = {
         'Kurtarma modunda stiller kapalı kalır. Normal açılıştan sonra açabilirsin.',
 
     intro: 'Kurallar uygulamanın parçalarını seçer ve görünüşlerini değiştirir: boşluk, köşe, boyut, renk, ya da gizleme. Değişiklik hemen görünür, üstteki çubuk onu kaydeder.',
+    introNoBar:
+        "Kurallar uygulamanın parçalarını seçer ve görünüşlerini değiştirir: boşluk, köşe, boyut, renk, ya da gizleme. Değişiklik hemen görünür. Yeniden başlatınca da kalması için kuralların altındaki Kaydet'e dokun.",
     enabled: 'Stilleri kullan',
     enabledDescription: 'Kapalıyken Discord her zamanki gibi görünür.',
     recovery:
@@ -33,6 +35,8 @@ const tr: Translation<typeof en> = {
     pasteEmpty: 'Yapıştırılacak metin yok.',
     clearTitle: 'Tüm kurallar silinsin mi?',
     clearBody: 'Kaydedene kadar üstteki çubuk bunu yine geri alabilir.',
+    clearBodyNoBar:
+        'Kaydedene kadar kuralların altındaki Geri al onları yine getirir.',
     cancel: 'Vazgeç',
     problems: 'Sorunlar',
     problemAt: (line, column, text) =>
@@ -51,6 +55,7 @@ const tr: Translation<typeof en> = {
     exampleOwn: 'Kendi mesajların, hafif bir arka planla',
     exampleMentioned: 'Senden bahseden mesajlar, yanda sarı bir çizgiyle',
     exampleBots: 'Botların adları, markanın renginde',
+    exampleGift: 'Mesaj kutusundaki hediye düğmesi, gizli',
 
     howTo: 'Kurallar nasıl yazılır',
     howToParts:
@@ -93,14 +98,36 @@ const tr: Translation<typeof en> = {
         leftOut
             ? `Phoenix'in ekranlarındaki kural: ${rules}, dışarıda kalan: ${leftOut}`
             : `Phoenix'in ekranlarındaki kural: ${rules}`,
+    phoenixParts: count => `Şu an stilli öğe: ${count}`,
+    phoenixWaiting:
+        'Bazı mesajlar stilini bekliyor, çünkü Duskcord onları kimin yazdığını henüz bilmiyor.',
+    phoenixStopped:
+        "Stiller bir sonraki açılışa kadar Phoenix'in ekranlarını değiştiremez. Nedeni Phoenix günlük dosyasında yazar.",
+    phoenixOff:
+        'Bu kurallar yeniyken Phoenix çökerek kapandı, bu yüzden kapalı kalıyorlar. Yeniden denemek için bir kuralı değiştir.',
     phoenixLeftOut:
-        'Bir bileşenin ya da bir özelliğin adını kullanan kural dışarıda kalır. Phoenix\'te bir kural görünümü türüne göre, örneğin View, Text ya da Image, ve adına göre seçer, örneğin [accessibilityId="composer.gift"].',
-    phoenixMessages: "Mesaj kuralları Phoenix'te çalışmaz.",
+        'Bir bileşenin ya da bir özelliğin adını kullanan kural dışarıda kalır. Phoenix\'te bir kural öğeyi türüne göre, örneğin View, Text ya da Image, ve adına göre seçer, örneğin [accessibilityId="composer.gift"].',
+    phoenixMessages:
+        "Phoenix'te mesajdaki bağlantı renginin ve dosya saydamlığının yeri yok, bu yüzden mesaj kuralları bunları atlar.",
     phoenixFailed: 'Uygulama kuralları almadı.',
     howToPhoenix:
-        'Phoenix\'te bir kural görünümü türüne göre, örneğin View, Text ya da Image, ve adına göre seçer: [accessibilityId="composer.gift"] { display: none }. Phoenix günlük dosyası ekranlarındaki görünümlerin adlarını listeler.',
+        'Phoenix\'te bir kural öğeyi türüne göre, örneğin View, Text ya da Image, ve adına göre seçer: [accessibilityId="composer.gift"] { display: none }. Adları "Öğe seç" listeler.',
+    howToPhoenixMessages:
+        'message kuralları sohbetteki mesajları değiştirir: background, border-left-color, color, name-color ve timestamp-color. Ardına :self, :mentioned, :bot, [author="ID"], [channel="ID"] ya da [guild="ID"] ekle.',
+
+    partsTitle: "Phoenix'in ekranlarındaki öğeler",
+    partsHint:
+        'Listede, Discord açıldığından beri açtığın ekranların öğeleri var. Aradığın öğe yoksa önce onun ekranını aç.',
+    partKind: kind => `Tür: ${kind}`,
+    moreParts: count => `Ve ${count} öğe daha. Bulmak için ara.`,
+    noParts: 'Öğe bulunamadı.',
+    partComment:
+        'Kırmızı, bu öğenin yerini gösterir. Yerine kendi özelliklerini yaz.',
+    partAdded: 'Kural eklendi. Öğe artık kırmızı.',
 
     unkept: 'Stiller kaydedilmedi',
+    unkeptReminder:
+        "Stillerin bir sonraki açılışta gider. Kalmaları için Stiller sayfasında Kaydet'e dokun.",
     keep: 'Kaydet',
     undo: 'Geri al',
     keepTitle: 'Bu stiller kalsın mı?',

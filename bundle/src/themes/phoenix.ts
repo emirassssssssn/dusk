@@ -194,17 +194,40 @@ export function getThemeLook(
 }
 
 /** The colors for Phoenix, with a theme or with `null` for Discord's own ones. `tables` has Discord's own colors. */
-export function getPhoenixSelection(
+export const getPhoenixSelection = (
     theme: Theme | null,
     tables: ColorTables,
-): PhoenixSelection {
-    const selection: PhoenixSelection = {
-        format: 1,
-        theme: theme?.id ?? null,
-        bases: {},
-    }
+): PhoenixSelection =>
+    select(
+        theme?.id ?? null,
+        tables,
+        theme ? getThemeLook(theme, tables) : undefined,
+    )
 
-    const look = theme ? getThemeLook(theme, tables) : undefined
+/** What {@link PhoenixSelection.theme} says for colors that a plugin made. */
+export const PluginTheme = 'plugin'
+
+/**
+ * The colors for Phoenix as Discord's tables have them now. For when something else than a theme of Duskcord changed
+ * them, such as a plugin with themes of its own.
+ *
+ * @param original Discord's own colors.
+ * @param shown The theme of Discord that Discord's code shows. A plugin can choose it, and Phoenix can show another.
+ */
+export const getTableSelection = (
+    original: ColorTables,
+    now: ColorTables,
+    shown: DiscordTheme,
+): PhoenixSelection =>
+    select(PluginTheme, original, name => resolveColor(now, name, shown))
+
+function select(
+    id: string | null,
+    tables: ColorTables,
+    look: ((name: string) => HexColor | undefined) | undefined,
+): PhoenixSelection {
+    const selection: PhoenixSelection = { format: 1, theme: id, bases: {} }
+
     for (const base of Bases) {
         const colors = getBaseColors(base, tables, look)
         // A Discord without this theme has no colors for it

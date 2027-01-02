@@ -5,12 +5,15 @@ import {
     useEffect,
     useImperativeHandle,
     useLayoutEffect,
+    useMemo,
     useRef,
     useState,
 } from 'react'
 import { parts } from './discord'
+import { PhoenixButtons } from './PhoenixButtons'
+import { isPhoenix } from './phoenix'
 import { getPluginButtonId } from './settings'
-import type { ReactElement } from 'react'
+import type { ReactNode } from 'react'
 import type {
     ActionsProps,
     ButtonProps,
@@ -39,7 +42,7 @@ function usePublish(place: Place | null, pieces: Piece[] | null) {
 }
 
 /** Buttons in here belong to Discord's component, and aren't from another plugin. */
-const Plain = ({ children }: { children: ReactElement }) => (
+const Plain = ({ children }: { children: ReactNode }) => (
     <parts.Place.Provider value={null}>{children}</parts.Place.Provider>
 )
 
@@ -47,7 +50,11 @@ const Plain = ({ children }: { children: ReactElement }) => (
 export function createActionsPiece() {
     return memo(function BetterChatboxActions(props: ActionsProps) {
         const place = useContext(parts.Place)
-        const element = createElement(parts.Actions!, props)
+        const element = createElement(
+            parts.Actions!,
+            // The buttons that this plugin adds hear there when the user starts to write
+            isPhoenix() ? { ...props, ref: undefined } : props,
+        )
 
         usePublish(
             place,
@@ -56,7 +63,13 @@ export function createActionsPiece() {
                 : null,
         )
 
-        return place?.publish ? null : <Plain>{element}</Plain>
+        if (place?.publish) return null
+        return (
+            <Plain>
+                {element}
+                {isPhoenix() && <PhoenixButtons actions={props} />}
+            </Plain>
+        )
     })
 }
 
@@ -175,8 +188,9 @@ export function createSendPiece() {
 export function createButtonPiece() {
     return memo(function BetterChatboxButton(props: ButtonProps) {
         const place = useContext(parts.Place)
-        const { button } = useContext(parts.Look)
-        const { accessibilityLabel } = props
+        const settings = useContext(parts.Settings)
+        const { button, icon } = useContext(parts.Look)
+        const { accessibilityLabel, IconComponent: Icon } = props
 
         // Stays the same when the button changes its label
         const [id] = useState(() => getPluginButtonId(accessibilityLabel))
@@ -185,9 +199,15 @@ export function createButtonPiece() {
             // Once is enough
         }, [])
 
+        const IconComponent = useMemo<ButtonProps['IconComponent']>(
+            () => (icon ? ({ style }) => <Icon style={[style, icon]} /> : Icon),
+            [Icon, icon],
+        )
         const element = createElement(
             parts.Button!,
-            button ? { ...props, style: [props.style, button] } : props,
+            button || icon
+                ? { ...props, IconComponent, style: [props.style, button] }
+                : props,
         )
 
         usePublish(
@@ -195,6 +215,9 @@ export function createButtonPiece() {
             place?.publish ? [{ id, home: place.side, element }] : null,
         )
 
-        return place?.publish ? null : element
+        // Without a bar of its own, as in Phoenix, this can only leave a button out
+        const isLeftOut =
+            place !== null && settings?.layout?.hidden.includes(id)
+        return place?.publish || isLeftOut ? null : element
     })
 }

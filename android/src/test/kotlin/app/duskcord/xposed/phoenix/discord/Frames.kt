@@ -34,10 +34,11 @@ internal object Frames {
         headers: WireValue = headers(),
         module: Int = keys.module,
         call: Int = keys.request,
+        id: Int = 42,
     ): ByteArray {
         val args = WireValue.Obj(
             listOf(
-                ID to WireValue.of(42),
+                ID to WireValue.of(id),
                 keys.method to WireValue.of(method),
                 keys.url to WireValue.of(url),
                 keys.headers to headers,
@@ -60,6 +61,31 @@ internal object Frames {
             bytes(body)
         }.toByteArray()
     }
+
+    /** A request for the messages of a channel, with the number [id]. */
+    fun load(channel: String, id: Int, query: String = "?limit=50"): ByteArray =
+        request(method = "GET", url = "https://discord.com/api/v9/channels/$channel/messages$query", body = "", id = id)
+
+    /** A message as Discord's API writes it, with a text that no test may find in a log or in what Duskcord keeps. */
+    fun message(
+        id: String,
+        channel: String,
+        author: String,
+        bot: Boolean = false,
+        mentions: List<String> = emptyList(),
+        everyone: Boolean = false,
+        guild: String? = null,
+    ): String {
+        val users = mentions.joinToString(",") { """{"id":"$it","username":"someone"}""" }
+        val server = guild?.let { ""","guild_id":"$it"""" } ?: ""
+        val robot = if (bot) ""","bot":true""" else ""
+        return """{"type":0,"content":"$TEXT","mentions":[$users],"mention_everyone":$everyone,""" +
+            """"author":{"username":"writer","id":"$author"$robot},"attachments":[{"id":"5"}],""" +
+            """"id":"$id","channel_id":"$channel"$server}"""
+    }
+
+    /** What a person wrote in the messages of the tests. */
+    const val TEXT = "what a person wrote"
 
     fun body(frame: ByteArray): String {
         val head = HostFrame.read(frame)!!

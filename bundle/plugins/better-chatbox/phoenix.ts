@@ -8,8 +8,9 @@ import type { Storage } from './store'
  * The chat bar of Discord's Phoenix client.
  *
  * Phoenix draws the bar without React, so the parts of this plugin can't take its place there. The app can still
- * hide a view of Phoenix by the name that Discord gave it, through a style sheet. So the buttons of Discord that
- * the user took out of the bar are gone there too. The order, the added buttons and the look stay Discord's own.
+ * change a view of Phoenix by the name that Discord gave it, through a style sheet. So the buttons of Discord that
+ * the user took out of the bar are gone there too, and the text has the user's color. The buttons that the user added
+ * stand together in the bar, see `PhoenixButtons.tsx`. Discord's own buttons keep their places and their look.
  */
 
 /** The names that Phoenix gives the buttons that Discord always has. */
@@ -21,26 +22,27 @@ const Names: Record<(typeof DiscordButtons)[number], string> = {
 
 const SheetKey = 'phoenix'
 
-/** Rules that hide the buttons of Discord that the user took out of the bar. */
-export function phoenixSheet({ layout }: Settings): string {
-    // Discord's own order has every button
-    if (!layout) return ''
-
+/** Rules that hide the buttons of Discord that the user took out of the bar, and color the text. */
+export function phoenixSheet({ layout, colors }: Settings): string {
+    // Discord's own order has every button.
     // A button that the layout doesn't know yet shows, as in the other client
-    return DiscordButtons.filter(id => layout.hidden.includes(id))
-        .map(id => `[accessibilityId="${Names[id]}"] { display: none }`)
-        .join('\n')
+    const rules = DiscordButtons.filter(id => layout?.hidden.includes(id)).map(
+        id => `[accessibilityId="${Names[id]}"] { display: none }`,
+    )
+    if (colors.text)
+        rules.push(`[accessibilityId="composer"] { color: ${colors.text} }`)
+    return rules.join('\n')
 }
 
-const isPhoenix = () =>
+export const isPhoenix = () =>
     (globalThis as { __DUSKCORD_PHOENIX__?: unknown }).__DUSKCORD_PHOENIX__ ===
     true
 
 /**
- * Hides the buttons in Phoenix's bar, and follows the settings. Does nothing in the other client, where the parts
+ * Changes Phoenix's own parts of the bar, and follows the settings. Does nothing in the other client, where the parts
  * of the plugin are the bar.
  *
- * @returns A function that shows the buttons again.
+ * @returns A function that gives Phoenix's parts back.
  */
 export function showInPhoenix(
     storage: Storage,

@@ -156,6 +156,7 @@ internal class PhoenixEngine(
     /** Phoenix has views that JS drew, or has them no more. A crash while it has them counts against the engine. */
     fun showing(on: Boolean) {
         if (on) guard.enter(EngineGuard.Phase.SHOWING) else guard.leave(EngineGuard.Phase.SHOWING)
+        session.showing(on)
     }
 
     // region EngineRunner

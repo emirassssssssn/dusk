@@ -228,7 +228,7 @@ The `index.json` of a repository can have `themes`, by ID:
 - **Discord's color themes (Nitro)** mix with a theme. Turn one of them off.
 - **Profiles with their own colors** keep them.
 - **Recovery Mode** always shows Discord's colors.
-- **Discord's Phoenix client** shows the colors of a theme. Of its styles it shows the rules that pick a view of Phoenix by its kind and its name, see [phoenix.md](phoenix.md#styles-on-phoenixs-screens). It keeps the theme of Discord that you chose in its settings, and the theme changes the colors of that one. [phoenix.md](phoenix.md#themes-on-phoenixs-screens) says what a theme doesn't reach there.
+- **Discord's Phoenix client** shows the colors of a theme. Of its styles it shows the message rules and the rules that pick a view of Phoenix by its kind and its name, see [phoenix.md](phoenix.md#styles-on-phoenixs-screens). It keeps the theme of Discord that you chose in its settings, and the theme changes the colors of that one. [phoenix.md](phoenix.md#themes-on-phoenixs-screens) says what a theme doesn't reach there.
 
 ## How it works
 

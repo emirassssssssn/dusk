@@ -2,6 +2,54 @@
   "format": 1,
   "releases": [
     {
+      "version": "1.17.13",
+      "date": "2027-01-02",
+      "changes": {
+        "en": {
+          "new": [
+            "Plugins now change Phoenix's own chat: its chat bar, the menu of a message, the question before you delete a message, how a message looks, and what a double tap on it does. They run there unchanged, as in the other client.",
+            "More plugins of the store work in Phoenix: Char Counter, Markdown Preview, Quick Delete, Double Tap Actions, File Content Preview, Voice Timer and Message Logger. A deleted message that Message Logger keeps stays in the chat in red, and its menu opens the edit history. Platform Indicators shows its icons in the chat, and Better Themes its colors.",
+            "Better Chatbox 1.2.0 puts the buttons that you added into Phoenix's chat bar.",
+            "Message rules work in Phoenix. They can color your own messages, the ones that mention you, and those of bots or of one person: the background, a line at the side, the text, the name and the time.",
+            "In Phoenix, Pick a part on the Styles page lists the parts of the screens that you opened. Tap one, and a rule colors it red so you see where it is.",
+            "Sheets, windows and pages of plugins open over a chat in Phoenix. The phone's back button closes them.",
+            "Plugins can go to a chat or a message in Phoenix. Jump To Top 1.1.0 goes to the first message of a chat, and the list of Keyword Alerts opens its messages."
+          ],
+          "improved": [
+            "In Phoenix, a plugin that keeps back or changes a message as it arrives also changes what Phoenix shows.",
+            "In Phoenix, pages of plugins can use much more of React Native: sizes, scrolling, long lists, touches and text fields.",
+            "Phoenix's log file now says how Phoenix builds its chat, its lists and its profiles, so more plugins can work there later. It holds no message, no name of a person and no ID.",
+            "If Phoenix closes while plugins change its screens for the first time, Duskcord keeps them off these screens and says so."
+          ],
+          "fixed": [
+            "In Phoenix, the example of the Styles page changed nothing. It now has rules that you see in a chat right away.",
+            "In Phoenix, one failing settings row of a plugin took Duskcord's whole section away. Now only that row stays out, and Duskcord tries it again each time the settings open."
+          ]
+        },
+        "tr": {
+          "new": [
+            "Eklentiler artık Phoenix'in kendi sohbetini değiştirir: mesaj çubuğunu, mesajın menüsünü, mesajı silmeden önceki soruyu, mesajın görünüşünü ve mesaja çift dokununca ne olacağını. Orada diğer istemcideki gibi, hiç değiştirilmeden çalışırlar.",
+            "Mağazadaki eklentilerin daha fazlası Phoenix'te çalışır: Char Counter, Markdown Preview, Quick Delete, Double Tap Actions, File Content Preview, Voice Timer ve Message Logger. Message Logger'ın sakladığı silinmiş bir mesaj sohbette kırmızı olarak kalır, menüsünden de düzenleme geçmişi açılır. Platform Indicators simgelerini sohbette, Better Themes de renklerini gösterir.",
+            "Better Chatbox 1.2.0, eklediğin düğmeleri Phoenix'in mesaj çubuğuna koyar.",
+            "Mesaj kuralları Phoenix'te çalışır. Kendi mesajlarını, senden bahseden mesajları, botların ya da tek bir kişinin mesajlarını renklendirebilirler: arka planı, yandaki çizgiyi, metni, adı ve saati.",
+            "Phoenix'te Stiller sayfasındaki Öğe seç, açtığın ekranlardaki öğeleri listeler. Birine dokun, bir kural onu kırmızıya boyar ve nerede olduğunu görürsün.",
+            "Eklentilerin alttan açılan menüleri, pencereleri ve sayfaları Phoenix'te bir sohbetin üzerinde açılır. Telefonun geri tuşu onları kapatır.",
+            "Eklentiler Phoenix'te bir sohbete ya da mesaja gidebilir. Jump To Top 1.1.0 sohbetin ilk mesajına gider, Keyword Alerts'in listesi de mesajlarını açar."
+          ],
+          "improved": [
+            "Phoenix'te, gelen bir mesajı geri tutan ya da değiştiren bir eklenti, Phoenix'in gösterdiğini de değiştirir.",
+            "Phoenix'te eklentilerin sayfaları React Native'in çok daha fazlasını kullanabilir: boyutlar, kaydırma, uzun listeler, dokunuşlar ve metin alanları.",
+            "Phoenix'in günlük dosyası artık Phoenix'in sohbetini, listelerini ve profillerini nasıl kurduğunu söyler, böylece ileride daha çok eklenti orada çalışabilir. İçinde mesaj, kişi adı ve kimlik numarası yoktur.",
+            "Eklentiler Phoenix'in ekranlarını ilk kez değiştirirken Phoenix kapanırsa Duskcord onları bu ekranlardan uzak tutar ve bunu söyler."
+          ],
+          "fixed": [
+            "Phoenix'te Stiller sayfasındaki örnek hiçbir şeyi değiştirmiyordu. Artık sohbette hemen görebileceğin kurallar var.",
+            "Phoenix'te bir eklentinin hata veren tek bir ayar satırı, Duskcord'un bütün bölümünü götürüyordu. Artık yalnızca o satır görünmez ve Duskcord ayarlar her açıldığında onu yeniden dener."
+          ]
+        }
+      }
+    },
+    {
       "version": "1.17.12",
       "date": "2027-01-01",
       "changes": {

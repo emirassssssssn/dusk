@@ -1,5 +1,6 @@
 package app.duskcord.xposed.phoenix.js
 
+import app.duskcord.xposed.phoenix.discord.ChatLink
 import app.duskcord.xposed.phoenix.style.StyleRules
 import app.duskcord.xposed.phoenix.style.StyleSet
 import java.io.File
@@ -45,6 +46,9 @@ internal class FakeApp(
 
     /** Texts that JS showed as toasts. */
     val toasts = ArrayList<String>()
+
+    /** The links to chats that Phoenix's activity got. */
+    val links = ArrayList<String>()
 
     /** The themes that the engine was told, true for the light one. */
     val themes = ArrayList<Boolean>()
@@ -221,7 +225,12 @@ internal class FakeApp(
         return answer(name, args) ?: answerOf(name, args)
     }
 
-    override fun async(name: String, args: List<Any?>, complete: (Map<String, Any?>) -> Unit) = complete(sync(name, args))
+    /** Takes a call whose answer comes later, such as a question to the user, and returns whether it did. */
+    var answerLater: (method: String, args: List<Any?>, complete: (Map<String, Any?>) -> Unit) -> Boolean = { _, _, _ -> false }
+
+    override fun async(name: String, args: List<Any?>, complete: (Map<String, Any?>) -> Unit) {
+        if (!answerLater(name, args, complete)) complete(sync(name, args))
+    }
 
     private fun result(value: Any?) = mapOf("result" to value)
 
@@ -303,17 +312,26 @@ internal class FakeApp(
             result(set.rules.size)
         }
 
+        "duskcord.phoenix.styles.state" -> result(
+            mapOf("on" to true, "rules" to (phoenixStyles.lastOrNull()?.rules?.size ?: 0), "views" to 0, "waiting" to false, "off" to false),
+        )
+
+        "duskcord.phoenix.styles.names" -> result(emptyList<Any?>())
         "duskcord.phoenix.network" -> result(mapOf("connected" to true, "metered" to false, "kind" to "wifi"))
         "duskcord.phoenix.toast" -> result(null).also { toasts += args[0].toString() }
+        "duskcord.phoenix.discord.open" -> result(ChatLink.of(args[0], args[1], args[2])?.let(links::add) ?: false)
         "duskcord.phoenix.clipboard.get" -> result(files[":clipboard"].orEmpty())
         "duskcord.phoenix.clipboard.set" -> result(null).also { files[":clipboard"] = args[0].toString() }
         "duskcord.phoenix.fetch" -> result(mapOf("error" to "The test has no network", "kind" to "network"))
 
         "duskcord.phoenix.drawables" -> result(drawables)
 
+        // An app whose Phoenix lets no script change its own screens. A test that is about them answers itself.
+        "duskcord.phoenix.views.state" -> result(mapOf("on" to false, "epoch" to 0))
+
         // Without an answer, JS keeps what its engine gives
         "duskcord.phoenix.header", "duskcord.phoenix.formatDate", "duskcord.phoenix.formatNumber",
-        "duskcord.phoenix.collationKey", "duskcord.phoenix.alert", "duskcord.phoenix.openUrl", "duskcord.phoenix.openAppSettings",
+        "duskcord.phoenix.collationKey", "duskcord.phoenix.alert", "duskcord.phoenix.closeAlert", "duskcord.phoenix.openUrl", "duskcord.phoenix.openAppSettings",
         "duskcord.phoenix.share", "duskcord.phoenix.vibrate", "duskcord.phoenix.hideKeyboard", "duskcord.phoenix.cancelFetch",
         // An app of before these methods. A test that is about messages answers them itself.
         "duskcord.phoenix.showing", "duskcord.phoenix.discord.want", "duskcord.phoenix.discord.answer",

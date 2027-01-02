@@ -7,19 +7,32 @@ import {
     guilds,
     memberCounts,
     onGatewayReady,
+    SentMessage,
     users,
 } from '../discord/gateway'
+import {
+    changeMessage,
+    chatOpened,
+    dropMessages,
+    keepMessages,
+    messageOf,
+    messagesOf,
+} from '../discord/history'
+import { onPresences, ownSessions, presenceOf } from '../discord/presences'
 import { define, esModule } from '../metro/table'
 import { appWindow } from '../native/app'
 import {
-    isLightTheme,
     onThemeChange,
     repaintTheme,
+    setShownTheme,
     themeBase,
 } from '../native/theme'
+import { onChannelHint, onOpenChannel, openChannel } from '../screens/channel'
+import { draftOf, onDraftChange } from '../screens/drafts'
 import { ImportTrackerId } from './core'
 import { DispatcherId } from './flux'
 import type { Store } from '../discord/flux'
+import type { User } from '../discord/history'
 
 /**
  * Discord's stores, which hold what the app knows: the user, the channels, the theme and so on.
@@ -97,7 +110,7 @@ const ThemeStore = namedStore('ThemeStore', {
         return themeBase()
     },
     get systemTheme(): string {
-        return isLightTheme() ? 'light' : 'dark'
+        return themeBase() === 'light' ? 'light' : 'dark'
     },
     get darkSidebar() {
         return false
@@ -109,6 +122,9 @@ const ThemeStore = namedStore('ThemeStore', {
         return { theme: themeBase() }
     },
 })
+
+// Asked each time, as a plugin with themes of its own puts another answer there
+setShownTheme(() => ThemeStore.theme)
 
 // Duskcord's themes tell this store when the colors change, see `src/themes/discord.ts`. Then everything that
 // shows colors has to be drawn again, as it is when Phoenix changes its theme.
@@ -156,8 +172,6 @@ const GatewayConnectionStore = namedStore(
     }),
 )
 
-type User = typeof users extends Map<string, infer U> ? U : never
-
 /**
  * A list or a table made of what the gateway told, made anew only after that changed. React asks a store again and
  * again and takes a new value for a change.
@@ -194,7 +208,7 @@ const UserStore = namedStore(
         forEach: (visit: (user: User) => void) => users.forEach(visit),
     },
     // People who write a message are remembered
-    () => ({ MESSAGE_CREATE() {} }),
+    () => ({ MESSAGE_CREATE() {}, LOAD_MESSAGES_SUCCESS() {} }),
 )
 
 /** A store of channels or servers changes with these actions of the gateway. */
@@ -215,6 +229,10 @@ const ChannelStore = namedStore(
             'CHANNEL_CREATE',
             'CHANNEL_UPDATES',
             'CHANNEL_DELETE',
+            'THREAD_CREATE',
+            'THREAD_UPDATE',
+            'THREAD_DELETE',
+            'THREAD_LIST_SYNC',
             'GUILD_CREATE',
             'GUILD_DELETE',
         ),
@@ -253,27 +271,99 @@ onGatewayReady(() => {
     for (const store of told) store.emitChange()
 })
 
-for (const store of [ThemeStore, LocaleStore, ...told]) defineStore(store)
+/** Discord's mark for a message that only the user sees. */
+const Ephemeral = 1 << 6
 
-const NoMap: ReadonlyMap<string, unknown> = new Map()
+/** The messages of the chats that the user opened, as far as Phoenix loaded them or the gateway told, see `discord/history.ts`. */
+export const MessageStore = namedStore(
+    'MessageStore',
+    {
+        getMessages: messagesOf,
+        getMessage: messageOf,
+        getLastMessage: (channel: string) => messagesOf(channel).last(),
+        /** The newest message that the user wrote and can change. */
+        getLastEditableMessage(channel: string) {
+            const me = currentUserId()
+            return messagesOf(channel).findNewest(
+                message =>
+                    message.author?.id === me &&
+                    (message.type === 0 || message.type === 19) &&
+                    !message.hasFlag(Ephemeral),
+            )
+        },
+        getLastNonCurrentUserMessage(channel: string) {
+            const me = currentUserId()
+            return messagesOf(channel).findNewest(
+                message => message.author?.id !== me,
+            )
+        },
+        isReady: (channel: string) => messagesOf(channel).ready,
+        /** Runs the callback once messages of the chat were loaded. */
+        whenReady(channel: string, callback: () => void) {
+            this.addConditionalChangeListener(() => {
+                if (!messagesOf(channel).ready) return true
+                callback()
+                return false
+            })
+        },
+        isLoadingMessages: () => false,
+        hasPresent: (channel: string) => messagesOf(channel).ready,
+        hasCurrentUserSentMessage(channel: string) {
+            const me = currentUserId()
+            return messagesOf(channel).some(
+                message => message.author?.id === me,
+            )
+        },
+        jumpedMessageId: () => undefined,
+        focusedMessageId: () => undefined,
+    },
+    () => ({
+        LOAD_MESSAGES_SUCCESS: ({
+            channelId,
+            messages,
+            isAfter,
+            hasMoreBefore,
+        }) =>
+            keepMessages(channelId, messages, currentUserId(), {
+                // Of a page after a message, Discord only says whether there are newer ones
+                hasMoreBefore: isAfter || hasMoreBefore,
+            }),
+        MESSAGE_CREATE: ({ channelId, message }) =>
+            keepMessages(channelId, [message], currentUserId()),
+        [SentMessage]: ({ channelId, message }) =>
+            keepMessages(channelId, [message], currentUserId()),
+        MESSAGE_UPDATE: ({ message }) =>
+            changeMessage(message, currentUserId()),
+        MESSAGE_DELETE: ({ channelId, id }) => dropMessages(channelId, [id]),
+        MESSAGE_DELETE_BULK: ({ channelId, ids }) =>
+            dropMessages(channelId, ids),
+    }),
+)
 
-/** What `MessageStore.getMessages` gives for a channel: Discord's list of messages, here with none. */
-const NoMessages = Object.freeze({
-    _array: NoList,
-    length: 0,
-    ready: false,
-    hasMoreBefore: false,
-    hasMoreAfter: false,
-    toArray: () => NoList,
-    get: () => undefined,
-    has: () => false,
-    first: () => undefined,
-    last: () => undefined,
-    forEach() {},
-    map: () => NoList,
-    filter: () => NoList,
-    find: () => undefined,
+// Discord's store only holds the messages of chats that the user opened
+onChannelHint((_, channel) => {
+    if (chatOpened(channel)) MessageStore.emitChange()
 })
+
+/** Discord's kind of draft for a normal message. The other kinds are for threads and the like. */
+const ChannelMessageDraft = 0
+
+/**
+ * The text in the message box of a chat, which the app tells while a chat bar shows, see `screens/composer.tsx`.
+ * A chat that isn't on screen has none here.
+ */
+const DraftStore = namedStore('DraftStore', {
+    getDraft: (channelId: string, type?: number) =>
+        type === undefined || type === ChannelMessageDraft
+            ? draftOf(channelId)
+            : '',
+    getRecentlyEditedDrafts: () => NoList,
+    getThreadSettings: () => undefined,
+})
+onDraftChange(() => DraftStore.emitChange())
+
+/** The server of a channel, or null for a chat outside every server. Undefined for a channel that nothing told of. */
+const guildOf = (channel: string) => channels.get(channel)?.guild_id
 
 const NoPresences = Object.freeze({
     statuses: NoTable,
@@ -281,6 +371,80 @@ const NoPresences = Object.freeze({
     activities: NoTable,
     activityMetadata: NoTable,
 })
+
+let voiceChannel: string | null = null
+
+/**
+ * The channel that the user has open, as far as Duskcord can tell, see `screens/channel.ts`. It answers nothing
+ * while nothing told the channel of the chat on the screen.
+ *
+ * Discord's store keeps one channel for every server. Here only the open one is known, so a question for a server
+ * is answered when the open channel is of that server.
+ */
+const SelectedChannelStore = namedStore(
+    'SelectedChannelStore',
+    {
+        getChannelId(guildId?: string | null) {
+            const channel = openChannel()
+            if (!channel || guildId === undefined) return channel
+
+            const asked = guildId === null || guildId === '@me' ? null : guildId
+            return guildOf(channel) === asked ? channel : undefined
+        },
+        getCurrentlySelectedChannelId(guildId?: string | null) {
+            return this.getChannelId(guildId)
+        },
+        /** The voice channel that this device is in. */
+        getVoiceChannelId: () => voiceChannel,
+    },
+    () => ({
+        VOICE_CHANNEL_SELECT({ channelId }) {
+            voiceChannel = channelId ?? null
+        },
+    }),
+)
+onOpenChannel(() => {
+    const channel = openChannel()
+    if (channel && chatOpened(channel)) MessageStore.emitChange()
+    SelectedChannelStore.emitChange()
+})
+
+/** Who is online. What people do is not told here, see `discord/presences.ts`. */
+export const PresenceStore = namedStore('PresenceStore', {
+    getStatus: (user: string, _guild?: string | null, otherwise = 'offline') =>
+        presenceOf(user)?.status ?? otherwise,
+    getClientStatus: (user: string) => presenceOf(user)?.devices,
+    isMobileOnline(user: string) {
+        const { mobile, desktop } = presenceOf(user)?.devices ?? {}
+        return mobile === 'online' && desktop !== 'online'
+    },
+    getActivities: () => NoList,
+    getState: () => NoPresences,
+})
+
+/** The devices of the user. */
+const SessionsStore = namedStore('SessionsStore', {
+    getSessions: () => ownSessions(),
+})
+
+onPresences(() => {
+    PresenceStore.emitChange()
+    SessionsStore.emitChange()
+})
+
+for (const store of [
+    ThemeStore,
+    LocaleStore,
+    ...told,
+    MessageStore,
+    DraftStore,
+    SelectedChannelStore,
+    PresenceStore,
+    SessionsStore,
+])
+    defineStore(store)
+
+const NoMap: ReadonlyMap<string, unknown> = new Map()
 
 /**
  * Stores that plugins ask for and that have nothing to tell yet.
@@ -299,11 +463,7 @@ const Quiet: Record<string, Record<string, () => unknown>> = {
         getGuildFolders: () => NoList,
         getFlattenedGuildIds: () => NoList,
     },
-    SelectedChannelStore: {},
     SelectedGuildStore: {},
-    MessageStore: {
-        getMessages: () => NoMessages,
-    },
     ReadStateStore: {
         getReadStatesByChannel: () => NoMap,
         getAllReadStates: () => NoList,
@@ -317,12 +477,6 @@ const Quiet: Record<string, Record<string, () => unknown>> = {
         getBlockedIDs: () => NoList,
         getIgnoredIDs: () => NoList,
         getPendingCount: () => 0,
-    },
-    PresenceStore: {
-        getState: () => NoPresences,
-        getStatus: () => 'offline',
-        getActivities: () => NoList,
-        getClientStatus: () => undefined,
     },
     SelfPresenceStore: {
         getStatus: () => 'online',
@@ -359,9 +513,6 @@ const Quiet: Record<string, Record<string, () => unknown>> = {
     CallStore: {},
     TypingStore: {
         getTypingUsers: () => NoTable,
-    },
-    DraftStore: {
-        getDraft: () => '',
     },
     EmojiStore: {},
     AuthenticationStore: {},

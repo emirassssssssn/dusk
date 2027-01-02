@@ -16,6 +16,20 @@ internal data class Prop(val key: Int, val value: WireValue)
 internal class ChildEdit(val keep: Int, val del: Int, val ins: IntArray)
 
 /**
+ * One thing that the phone's back button can close, as Phoenix's core lists it: an open window or a navigator by its
+ * view, or something that the core closes itself, with the view 0. [flags] say what closes it.
+ */
+internal class BackEntry(val id: Int, val view: Int, val flags: Int, val name: String) {
+    companion object {
+        /** The back button and the back gesture. */
+        const val BACK = 1
+
+        /** The escape key of a keyboard. */
+        const val ESCAPE = 2
+    }
+}
+
+/**
  * An op of a UI batch, which Phoenix's core sends its Java side through `GuestHost.applyOps`. See `docs/phoenix.md`.
  */
 internal sealed interface UiOp {
@@ -29,7 +43,16 @@ internal sealed interface UiOp {
 
     class ChildEdits(val id: Int, val edits: List<ChildEdit>) : UiOp
 
-    /** An op that Duskcord only passes on, such as focus or motion. Its bytes stay as they came. */
+    /** Gives the focus to the view [id], such as a text field. Without one, no view has it anymore. */
+    class Focus(val id: Int?) : UiOp
+
+    /** Scrolls a list, or a row that scrolls sideways. [target] says where to, by one of the views in it. */
+    class Scroll(val id: Int, val target: WireValue) : UiOp
+
+    /** What the phone's back button can close, the one on top first. It replaces the list before it. */
+    class BackEntries(val version: Int, val entries: List<BackEntry>) : UiOp
+
+    /** An op that Duskcord only passes on, such as motion. Its bytes stay as they came. */
     class Other(val code: Int) : UiOp
 }
 
@@ -63,16 +86,8 @@ internal object UiOps {
                     UiOp.Other(code)
                 }
 
-                6 -> {
-                    if (reader.u8() != 0) reader.i32()
-                    UiOp.Other(code)
-                }
-
-                7 -> {
-                    reader.i32()
-                    reader.value()
-                    UiOp.Other(code)
-                }
+                6 -> UiOp.Focus(if (reader.u8() != 0) reader.i32() else null)
+                7 -> UiOp.Scroll(reader.i32(), reader.value())
 
                 8 -> UiOp.Other(code)
                 9 -> {
@@ -87,18 +102,14 @@ internal object UiOps {
                 }
 
                 // Each starts with a number. Op 11 ends there.
-                11, 12, 13 -> {
+                11, 12 -> {
                     reader.i32()
                     // A list of ids, as in Children
                     if (code == 12) reader.take(reader.count(4) * 4)
-                    // Back handlers, each with an id, a view, a kind and a name
-                    if (code == 13) repeat(reader.count(11)) {
-                        reader.take(9)
-                        reader.take(reader.u16())
-                    }
                     UiOp.Other(code)
                 }
 
+                13 -> backEntries(reader)
                 else -> throw WireException("Unknown op $code at $start")
             }
             ops += BatchOp(op, start, reader.pos)
@@ -108,10 +119,24 @@ internal object UiOps {
 
     private fun props(reader: WireReader): List<Prop> = List(reader.u16()) { Prop(reader.u16(), reader.value()) }
 
+    /** Reads the op [UiOp.BackEntries], after its code. */
+    fun backEntries(reader: WireReader): UiOp.BackEntries {
+        val version = reader.i32()
+        val entries = List(reader.count(11)) { BackEntry(reader.i32(), reader.i32(), reader.u8(), reader.text(reader.u16())) }
+        return UiOp.BackEntries(version, entries)
+    }
+
     /** A whole batch of Duskcord's own ops. */
     fun encode(ops: List<UiOp>): ByteArray {
         val writer = WireWriter()
         writer.u8(VERSION)
+        ops.forEach { write(writer, it) }
+        return writer.toByteArray()
+    }
+
+    /** Duskcord's own ops without the byte that starts a batch, for behind the ops of another batch. */
+    fun encodeMore(ops: List<UiOp>): ByteArray {
+        val writer = WireWriter()
         ops.forEach { write(writer, it) }
         return writer.toByteArray()
     }
@@ -147,6 +172,19 @@ internal object UiOps {
                 writer.ints(op.ids)
             }
 
+            is UiOp.Focus -> {
+                writer.u8(6)
+                writer.u8(if (op.id != null) 1 else 0)
+                op.id?.let(writer::i32)
+            }
+
+            is UiOp.Scroll -> {
+                if (hasWords(op.target)) throw IllegalArgumentException("Duskcord's ops carry no word lists")
+                writer.u8(7)
+                writer.i32(op.id)
+                writer.value(op.target)
+            }
+
             is UiOp.ChildEdits -> {
                 writer.u8(10)
                 writer.i32(op.id)
@@ -155,6 +193,18 @@ internal object UiOps {
                     writer.i32(edit.keep)
                     writer.i32(edit.del)
                     writer.ints(edit.ins)
+                }
+            }
+
+            is UiOp.BackEntries -> {
+                writer.u8(13)
+                writer.i32(op.version)
+                writer.i32(op.entries.size)
+                for (entry in op.entries) {
+                    writer.i32(entry.id)
+                    writer.i32(entry.view)
+                    writer.u8(entry.flags)
+                    writer.shortText(entry.name)
                 }
             }
 

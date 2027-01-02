@@ -1,5 +1,6 @@
 package app.duskcord.xposed.phoenix.style
 
+import app.duskcord.xposed.phoenix.HiddenViews
 import app.duskcord.xposed.phoenix.ui.ChildEdit
 import app.duskcord.xposed.phoenix.ui.NodeIds
 import app.duskcord.xposed.phoenix.ui.Prop
@@ -23,7 +24,8 @@ class PhoenixStylerTest {
         ),
     )
     private var set = StyleSet.NONE
-    private val styler = PhoenixStyler(table) { set }
+    private val hiddenViews = HiddenViews()
+    private val styler = PhoenixStyler(table, hidden = hiddenViews) { set }
 
     private fun props(vararg props: Pair<String, WireValue>) = props.map { (name, value) -> Prop(table.key(name), value) }
 
@@ -85,6 +87,90 @@ class PhoenixStylerTest {
 
     private val hide = mapOf("hidden" to true)
     private val hidden = mapOf("hidden" to WireValue.Bool(true))
+
+    @Test
+    fun `a view that a script hides stays hidden whatever the rules say`() {
+        show(rule(compound(name = "composer.gift"), box = hide))
+        restyle(named(1, "composer.gift"))
+        hiddenViews.byScripts += 1
+
+        show()
+        assertEquals(mapOf(1 to hidden), refresh())
+        show(rule(compound(name = "composer.gift"), box = mapOf("hidden" to false)))
+        assertEquals(mapOf(1 to hidden), refresh())
+
+        // The script lets go of it, and the next rule counts again
+        hiddenViews.byScripts -= 1
+        show()
+        assertEquals(mapOf(1 to mapOf("hidden" to WireValue.Null)), refresh())
+    }
+
+    @Test
+    fun `tells which views the rules hide, and forgets the ones that are gone`() {
+        show(rule(compound(name = "composer.gift"), box = hide), rule(compound(name = "composer.send"), box = mapOf("hidden" to false)))
+        restyle(named(1, "composer.gift"), named(2, "composer.send"), named(3, "composer.emoji"))
+        assertEquals(mapOf(1 to true, 2 to false), hiddenViews.byStyles.toMap())
+
+        restyle(UiOp.Delete(intArrayOf(1)))
+        assertEquals(mapOf(2 to false), hiddenViews.byStyles.toMap())
+
+        // The core sets the prop itself in the batch with which the rule goes, so the styles send nothing
+        show()
+        assertEquals(emptyMap(), restyle(update(2, "hidden" to WireValue.Bool(true))))
+        assertEquals(emptyMap(), hiddenViews.byStyles.toMap())
+
+        show(rule(compound(name = "composer.emoji"), box = hide))
+        refresh()
+        assertEquals(mapOf(3 to true), hiddenViews.byStyles.toMap())
+        styler.reset()
+        assertEquals(emptyMap(), hiddenViews.byStyles.toMap())
+    }
+
+    @Test
+    fun `a rule never hides a window, which would still take every touch`() {
+        val faint = mapOf("opacity" to WireValue.F64(0.5))
+        show(rule(compound(kinds = listOf("modal", "view")), box = mapOf("hidden" to true, "opacity" to 0.5)))
+
+        assertEquals(mapOf(1 to faint, 2 to hidden + faint), restyle(create(1, "modal"), create(2, "view"), children(1, 2)))
+        assertEquals(mapOf(2 to true), hiddenViews.byStyles.toMap())
+        // The scripts ask for it when they let go of a window
+        assertEquals(mapOf<Int, WireValue>(1 to WireValue.F64(0.5)), hiddenViews.opacities.toMap())
+    }
+
+    @Test
+    fun `a rule never makes a window so see-through that nobody sees it`() {
+        val kinds = compound(kinds = listOf("sheet", "view"))
+        show(rule(kinds, box = mapOf("opacity" to 0.6)), rule(kinds, box = mapOf("opacity" to 0, "radius" to 4)))
+
+        val added = restyle(create(1, "sheet"), create(2, "view"), children(1, 2))
+
+        // The rest of the rule holds for the window too
+        val round = "radius" to WireValue.F64(4.0)
+        assertEquals(mapOf(1 to mapOf("opacity" to WireValue.F64(0.6), round), 2 to mapOf("opacity" to WireValue.F64(0.0), round)), added)
+        assertEquals(mapOf<Int, WireValue>(1 to WireValue.F64(0.6)), hiddenViews.opacities.toMap())
+    }
+
+    @Test
+    fun `a window that a script hides stays see-through whatever the rules say`() {
+        show(rule(compound(kinds = listOf("modal")), box = mapOf("opacity" to 0.5)))
+        restyle(create(1, "modal"), create(2, "modal"))
+        hiddenViews.byScripts += 1
+
+        show(rule(compound(kinds = listOf("modal")), box = mapOf("opacity" to 0.9)))
+        assertEquals(mapOf(1 to mapOf("opacity" to WireValue.F64(0.0)), 2 to mapOf("opacity" to WireValue.F64(0.9))), refresh())
+        assertEquals(setOf(1, 2), hiddenViews.opacities.keys.toSet())
+
+        show()
+        assertEquals(mapOf(1 to mapOf("opacity" to WireValue.F64(0.0)), 2 to mapOf("opacity" to WireValue.Null)), refresh())
+        assertEquals(emptyMap(), hiddenViews.opacities.toMap())
+
+        show(rule(compound(kinds = listOf("modal")), box = mapOf("opacity" to 0.9)))
+        refresh()
+        restyle(UiOp.Delete(intArrayOf(1)))
+        assertEquals(setOf(2), hiddenViews.opacities.keys.toSet())
+        styler.reset()
+        assertEquals(emptyMap(), hiddenViews.opacities.toMap())
+    }
 
     @Test
     fun `a rule finds a view by its name`() {
@@ -380,6 +466,84 @@ class PhoenixStylerTest {
 
         assertEquals(0, styler.size)
         assertEquals(mapOf(1 to hidden), restyle(named(1, "composer.gift")))
+    }
+
+    @Test
+    fun `the names of the views are kept for the page, with the kind of the first view of a name`() {
+        val early = UiOps.encode(listOf(named(1, "main-screen")))
+        styler.learn(early, early.size)
+        restyle(
+            named(2, "composer.gift"),
+            named(3, "composer.gift", "image"),
+            create(4, "text"),
+            named(5, "message.content:1234567890123456789"),
+            named(6, "message.content:1234567890123456790"),
+        )
+        restyle(update(4, "accessibilityId" to WireValue.Str("channel.title")))
+
+        assertEquals(
+            listOf("channel.title" to "text", "composer.gift" to "view", "main-screen" to "view", "message.content:#" to "view"),
+            styler.names(),
+        )
+
+        // A new core draws the same screens, so the names stay
+        styler.reset()
+        assertEquals(4, styler.names().size)
+    }
+
+    @Test
+    fun `a name that Discord's code can't have given is not kept, and neither is one of Duskcord's own views`() {
+        restyle(
+            named(1, "Hello there"),
+            named(2, "nav.back"),
+            named(3, "12345"),
+            named(4, "a".repeat(81)),
+            named(5, ""),
+            named(NodeIds.FIRST, "duskcord.page"),
+        )
+
+        assertEquals(listOf("nav.back" to "view"), styler.names())
+    }
+
+    @Test
+    fun `the list of names has an end`() {
+        restyle(*Array(PhoenixStyler.MAX_NAMES + 50) { named(it + 1, "part.a${"b".repeat(it % 40)}.c${it / 40}") })
+
+        assertEquals(PhoenixStyler.MAX_NAMES, styler.names().size)
+    }
+
+    @Test
+    fun `the number of views with a style follows every change`() {
+        show(rule(compound(name = "composer.gift"), box = mapOf("hidden" to true, "opacity" to 0.5)))
+        restyle(named(1, "composer.gift"), named(2, "composer.gift"), named(3, "composer"))
+        assertEquals(2, styler.styledViews)
+
+        // The core sets one of the two props, then both. The style goes on top again each time.
+        restyle(update(1, "hidden" to WireValue.Bool(false)))
+        assertEquals(2, styler.styledViews)
+        restyle(update(1, "hidden" to WireValue.Bool(false), "opacity" to WireValue.F64(1.0)))
+        assertEquals(2, styler.styledViews)
+
+        // Another view comes under the id of the first
+        restyle(named(1, "composer"))
+        assertEquals(1, styler.styledViews)
+        restyle(named(1, "composer.gift"))
+        assertEquals(2, styler.styledViews)
+
+        // A view that only was known by its name has no style
+        restyle(UiOp.Delete(intArrayOf(3)))
+        assertEquals(2, styler.styledViews)
+        restyle(UiOp.Delete(intArrayOf(1)))
+        assertEquals(1, styler.styledViews)
+
+        // A view of the same name that loses the name loses the style
+        restyle(update(2, "accessibilityId" to WireValue.Null))
+        assertEquals(0, styler.styledViews)
+
+        restyle(named(4, "composer.gift"))
+        assertEquals(1, styler.styledViews)
+        styler.reset()
+        assertEquals(0, styler.styledViews)
     }
 
     @Test

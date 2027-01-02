@@ -11,8 +11,12 @@ import app.duskcord.xposed.phoenix.wire.WireReader
 import app.duskcord.xposed.phoenix.wire.WireValue
 import app.duskcord.xposed.phoenix.wire.WireWriter
 
-/** The numbers of `Networking.request` and of the fields that Duskcord reads of it, in the Discord that runs. */
-internal class RequestKeys(val module: Int, val request: Int, val method: Int, val url: Int, val headers: Int) {
+/**
+ * The numbers of `Networking.request` and of the fields that Duskcord reads of it, in the Discord that runs. [id] is
+ * the field with the number that the core gives a request, which its reply names again. Null if this Discord names
+ * that field another way, and no reply finds its request then.
+ */
+internal class RequestKeys(val module: Int, val request: Int, val method: Int, val url: Int, val headers: Int, val id: Int? = null) {
     companion object {
         /** Null if this Discord names one of them another way. */
         fun of(names: HostNames): RequestKeys? {
@@ -23,10 +27,17 @@ internal class RequestKeys(val module: Int, val request: Int, val method: Int, v
                 names.number("method") ?: return null,
                 names.number("url") ?: return null,
                 names.number("headers") ?: return null,
+                names.number("id"),
             )
         }
     }
 }
+
+/**
+ * The method and the address of a request, and the number that the core gave it, for code that has no business with
+ * its headers or its body, see [RequestArgs.line].
+ */
+internal class RequestLine(val method: String, val url: String, val id: Int? = null)
 
 /**
  * The arguments of a request that Phoenix's core hands to its Java side: a record with the method, the address and
@@ -105,6 +116,7 @@ internal class RequestArgs private constructor(
     }
 
     companion object {
+        private const val WHOLE = 3
         private const val TEXT = 6
         private const val LIST = 7
         private const val RECORD = 8
@@ -148,6 +160,41 @@ internal class RequestArgs private constructor(
             }
             if (!reader.atEnd) return null
             return RequestArgs(frame, head, keys, fields, pairs, method ?: return null, url ?: return null)
+        }
+
+        /**
+         * Reads the method and the address of the request in [frame] and nothing else, or gives null if the arguments
+         * have another shape than a request has. The headers are passed over as one value: neither a name nor a value
+         * of them is read.
+         */
+        fun line(frame: ByteArray, head: HostFrame, keys: RequestKeys): RequestLine? = try {
+            parseLine(frame, head, keys)
+        } catch (e: WireException) {
+            null
+        }
+
+        private fun parseLine(frame: ByteArray, head: HostFrame, keys: RequestKeys): RequestLine? {
+            if (!head.hasArgs) return null
+            val reader = WireReader(frame, head.argsStart, head.argsEnd)
+            if (reader.peek() != RECORD) return null
+            reader.u8()
+            val count = reader.count(3)
+            if (count > MAX_FIELDS) return null
+
+            var method: String? = null
+            var url: String? = null
+            var id: Int? = null
+            repeat(count) {
+                val key = reader.u16()
+                when {
+                    key == keys.method -> method = text(reader)
+                    key == keys.url -> url = text(reader)
+                    key == keys.id && reader.peek() == WHOLE -> id = (reader.value() as WireValue.I32).value
+                    else -> reader.skip()
+                }
+            }
+            if (!reader.atEnd) return null
+            return RequestLine(method ?: return null, url ?: return null, id)
         }
 
         private fun text(reader: WireReader): String? {

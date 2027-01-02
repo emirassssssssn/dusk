@@ -32,6 +32,9 @@ internal class JsProps(private val table: PropTable) {
     /** Changed props of a view. A null takes the prop off. */
     fun update(kind: String, props: Map<String, Any?>): List<Prop> = encode(kind, props, removals = true)
 
+    /** An object that is no prop of a view, such as where to scroll. */
+    fun record(fields: Map<String, Any?>): WireValue = record("", fields, 0)
+
     private fun encode(kind: String, props: Map<String, Any?>, removals: Boolean): List<Prop> {
         val out = ArrayList<Prop>(props.size)
         for ((name, value) in props) {
@@ -126,8 +129,10 @@ internal class JsProps(private val table: PropTable) {
             "webframe", "zoom", "ring", "spinner", "datePicker", "markup", "slider", "vector_anim",
         )
 
-        /** Props that the core sends as whole numbers, besides the colors. */
-        private val WHOLE = setOf("fontWeight", "maxLines", "maxLength", "index", "steps", "seq", "start", "end", "eventCount")
+        /** Props that the core sends as whole numbers, besides the colors with a name that tells. */
+        private val WHOLE = setOf(
+            "fontWeight", "weight", "maxLines", "maxLength", "index", "steps", "seq", "start", "end", "eventCount", "bg",
+        )
 
         /** Props that hold a text, for which JS may give a number. */
         private val TEXTS = setOf("text", "placeholder", "accessibilityLabel", "paneTitle")

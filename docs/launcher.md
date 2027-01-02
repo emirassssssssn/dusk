@@ -120,6 +120,8 @@ The home screen shows what is installed, and the newest version. If there is som
 
 Builds with the Gradle property `duskcord.repository`, as `owner/name`, look for updates in that GitHub repository's latest release, and in its newest test build if the user wants those, see [Test builds](#test-builds). They do so when the user opens the launcher, at most every 15 minutes, unless the user turned that off, or when the user asks for it. With notifications turned on in the settings, they also do so once a day while the launcher is closed, and the notification opens the updates and looks again. As long as the repository has no release, the launcher says so, and installs the Duskcord that it came with. Without the property, the launcher never looks for updates, and only connects to the servers above. The release workflow sets it.
 
+An installation looks too, right before it starts, unless there is a look of the last minute. The main button also says "Update" for a newer Discord alone, and it is there before the look at the launcher's start is over. So the installation waits for the look, at most 10 seconds, and then brings the newest Duskcord. Without an answer it goes on with the Duskcord that it has, and the home screen says afterwards that the look failed. Two things that the look can find are left to the user, and the installation then ends before it changed anything. One is a new launcher, which the home screen then offers first. The other is a download over mobile data that nobody asked about, for those who want that question. Before launcher 2.4.2, a press on the button during the look installed the newer Discord with the Duskcord that the launcher had.
+
 Each release has an `update.json`, written by `.github/scripts/update-metadata.py`:
 
 ```json
@@ -263,6 +265,7 @@ Tested on December 16, 2026, on a Windows computer, the Git log and the new scre
 | Files with a foreign signature, another version, or another app, and web pages in place of files | Refused |
 | Updates with a wrong size, digest, version, package, or key, and changed patches | Refused |
 | The files of a release, made by the same steps as in the workflow, read by the launcher's update code | Accepted |
+| What an installation does after its own look for updates, and its wait for a look that ends in time, takes too long, fails, or is canceled | A newer Duskcord goes into the installation. A new launcher, and a download that nobody asked about, are left to the user. The wait ends at its limit, and the look goes on |
 | Memory for modding Discord | About 430 MB in total, and less than 64 MB of it for Java |
 | Every class and method that the patches take from the launcher | All there |
 | Every framework call in the APK, compared with the API of Android 9 | All exist, are behind a version check, or belong to parts of libraries that the launcher doesn't use |
@@ -272,9 +275,9 @@ Not tested yet:
 
 - **The Git log and the new screens on a phone,** and with GitHub's real limit reached.
 - **Discord versions other than 352.6 and 360.9 with Duskcord on a phone.** Discord 360.9 Alpha ran on a phone on December 20, 2026. Its renamed kinds of text broke Duskcord's plugin page until Duskcord 1.11.1. Other versions can break other parts.
-- **The launcher's whole way on a phone.** The modded Discord has started on a real phone, and Duskcord's settings opened in it. Updates, broken downloads, and other phones have only been tested on the computer, where the emulator does not run.
+- **The launcher's whole way on a phone.** The modded Discord has started on a real phone, Duskcord's settings opened in it, and updates of Duskcord and Discord arrived there. Broken downloads and other phones have only been tested on the computer, where the emulator does not run.
 - **Downloads in pieces on a phone.** They ran with Java's connections on a computer. Android has its own. Their source (`HttpURLConnectionImpl` and `HttpEngine` in Android's copy of OkHttp) keeps the `Range` header across a redirect, gives the address after it, and ends a connection that is still being made. That is reading, not a run on a phone. Without the address after a redirect, every piece would go through the two servers, and still arrive.
-- A release on GitHub, and an update from there, as there is no release yet.
+- **The look before an installation on a phone.** Its decisions are unit tests. How it fits into an installation is reading, as the tests have no Android.
 
 ## Limits
 

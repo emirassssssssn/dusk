@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import { describe } from '../env/console'
 import { hostLog, LogLevel } from '../host'
-import { Pressable } from '../native/components'
+import { Image, Pressable } from '../native/components'
 import { Text } from './design/text'
 import {
     closePage,
@@ -9,15 +9,17 @@ import {
     openPageWith,
     useNavigation,
 } from './navigation'
+import { BarButton, closeLabel } from './pages'
+import { semanticColor } from './tokens'
 import type React from 'react'
 import type { PageOptions } from './navigation'
 
 /**
- * Discord's modals: screens above the whole app, each with a bar of its own, such as Duskcord's setup guide.
+ * Discord's modals: screens above the whole app, each with a bar of its own, such as Duskcord's setup guide or the
+ * window of a plugin.
  *
- * Phoenix shows what Duskcord draws in its settings only. So a modal is one more page of Duskcord there, with
- * Phoenix's arrow back in place of Discord's button that closes a modal. A modal that is asked for while Phoenix's
- * settings are closed doesn't open.
+ * In Phoenix a modal is one more page of Duskcord, above what Phoenix shows. A modal that has no button of its own at
+ * the start of its bar gets Phoenix's arrow back there.
  */
 
 type AnyProps = Record<string, any>
@@ -155,6 +157,61 @@ export function Modal(props: {
 
     const screen = first === undefined ? undefined : screens[first]
     return screen ? <ScreenOf screen={screen} /> : null
+}
+
+/** A button of the bar that is a picture, such as one that opens a search. */
+export function HeaderActionButton(props: {
+    accessibilityLabel?: string
+    /** An image by its number, or by its address. */
+    source?: any
+    IconComponent?: React.ComponentType<any>
+    disabled?: boolean
+    onPress?(): void
+}) {
+    const { source, IconComponent, disabled } = props
+    const color = semanticColor('INTERACTIVE_NORMAL')
+
+    return (
+        <Pressable
+            accessibilityLabel={props.accessibilityLabel}
+            accessibilityRole="button"
+            disabled={disabled}
+            hitSlop={8}
+            onPress={props.onPress}
+            style={{
+                width: 40,
+                height: 40,
+                alignItems: 'center',
+                justifyContent: 'center',
+                opacity: disabled ? 0.5 : undefined,
+            }}
+        >
+            {IconComponent ? (
+                <IconComponent color={color} size="md" />
+            ) : (
+                source != null && (
+                    <Image
+                        source={source}
+                        style={{ width: 24, height: 24, tintColor: color }}
+                    />
+                )
+            )}
+        </Pressable>
+    )
+}
+
+/** The cross at the start of the bar that closes a modal. Returns the component that draws it. */
+export function getHeaderCloseButton(close: () => void): React.ComponentType {
+    return function HeaderCloseButton() {
+        return (
+            <BarButton
+                icon="ic_mana_x_large"
+                id="Close"
+                label={closeLabel()}
+                onPress={close}
+            />
+        )
+    }
 }
 
 /** A button of the bar that is a short text, such as "Skip". Returns the component that draws it. */

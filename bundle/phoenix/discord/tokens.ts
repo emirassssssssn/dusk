@@ -1,5 +1,6 @@
+import { answerLocally } from '../env/bridge'
 import { cssColor, parseColor } from '../native/color'
-import { onThemeBaseChange, themeBase } from '../native/theme'
+import { onThemeBaseChange, shownTheme, themeBase } from '../native/theme'
 import { PhoenixRawColors, PhoenixSemanticColors } from './colors'
 import type { ThemedColor } from '../native/color'
 import type { ThemeBaseName } from '../native/theme'
@@ -288,7 +289,7 @@ export function semanticColor(name: string): ThemedColor {
     if (!color) {
         // After the themes started, so a theme only moves it with its raw color
         const entry = (semanticTable[name] ??= entryOf(fallback(name)))
-        const resolve = () => resolveReference(entry[themeBase()])
+        const resolve = () => resolveReference(entry[shownTheme()])
         color = Object.freeze({
             semantic: name,
             resolve,
@@ -368,6 +369,21 @@ const MobileSizes: Record<string, SizeToken> = {}
 for (const [name, value] of Object.entries(KnownSizes))
     MobileSizes[name] = { resolve: () => value }
 
+const sentListeners = new Set<() => void>()
+
+/** Hears when a theme of Duskcord or a plugin sends its colors to the parts of the app that aren't JavaScript. */
+function onColorsSent(listener: () => void) {
+    sentListeners.add(listener)
+    return () => void sentListeners.delete(listener)
+}
+
+// These are for what Android draws with colors of the app's resources, which Phoenix doesn't. Here they only tell
+// that the color tables changed, and Duskcord's themes make the colors for Phoenix's screens from the tables.
+answerLocally('duskcord.themes.setColors', () => {
+    for (const listener of [...sentListeners]) listener()
+    return null
+})
+
 /** What Discord's tokens module exports, as far as Duskcord and plugins read it. */
 export const Tokens = {
     colors,
@@ -375,7 +391,12 @@ export const Tokens = {
     RawColor: rawTable,
     SemanticColor: semanticTable,
     /** Phoenix shows the theme of Discord that the user chose there, and Duskcord's themes follow it. */
-    duskcordFixedTheme: { get: themeBase, subscribe: onThemeBaseChange },
+    duskcordFixedTheme: {
+        get: themeBase,
+        subscribe: onThemeBaseChange,
+        getShown: shownTheme,
+        onColorsSent,
+    },
     radii: {
         none: 0,
         xs: 4,

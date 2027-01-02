@@ -1,5 +1,11 @@
-import type { ComponentType, Context, ReactElement, ReactNode, Ref } from 'react'
-import type { StyleProp, ViewStyle } from 'react-native'
+import type {
+    ComponentType,
+    Context,
+    ReactElement,
+    ReactNode,
+    Ref,
+} from 'react'
+import type { ImageStyle, StyleProp, ViewStyle } from 'react-native'
 import type { Side } from './layout'
 import type { LookEngine, SizeContext } from './look'
 import type { Settings } from './settings'
@@ -31,6 +37,8 @@ export interface ActionsProps {
     canStartThreads: boolean
     canPostPolls: boolean
     isAppLauncherEnabled: boolean
+    /** Only in Phoenix, where Duskcord gives the text box along. In the other client it is found in Discord's bar. */
+    chatInputRef?: TextBoxRef
 }
 
 /** Discord tells the buttons when the user starts to write, and when the text is gone. */
@@ -87,6 +95,8 @@ export interface ThemeContextValue extends SizeContext {
 export interface ButtonLook {
     button?: ViewStyle
     send?: ViewStyle
+    /** Only in Phoenix. In the other client the icon gets its look from Discord's own sizes and colors. */
+    icon?: ImageStyle
 }
 
 export interface Parts {

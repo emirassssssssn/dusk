@@ -1,5 +1,14 @@
-import React, { memo, useEffect } from 'react'
+import React, {
+    memo,
+    useCallback,
+    useEffect,
+    useLayoutEffect,
+    useState,
+} from 'react'
+import { describe } from '../env/console'
+import { hostLog, LogLevel } from '../host'
 import { useLightTheme } from '../native/theme'
+import { Guard } from '../render/guard'
 import { TableRow, TableSwitchRow } from './design/table'
 import { Text } from './design/text'
 import { extraScreens, useNavigation } from './navigation'
@@ -104,6 +113,29 @@ function identity(item: object): number {
     return id
 }
 
+/** The rest of the list stays, so the user can still turn off the plugin that the row is from. */
+function leaveOut(error: unknown) {
+    hostLog(
+        LogLevel.Error,
+        `A row of the settings failed and is left out: ${describe(error)}`,
+    )
+}
+
+type TellHidden = (item: SettingsItem, isHidden: boolean) => void
+
+/** A row that asks its item whether it shows, and tells its section if it doesn't. */
+function MaybeRow(props: { item: SettingsItem; tell: TellHidden }) {
+    const { item, tell } = props
+    const shows = Boolean(item.usePredicate?.() ?? true)
+
+    useLayoutEffect(() => {
+        tell(item, !shows)
+        return () => tell(item, false)
+    }, [item, shows, tell])
+
+    return shows && <SettingRow item={item} />
+}
+
 function SettingRow(props: { item: SettingsItem }) {
     const { item } = props
     const navigation = useNavigation()
@@ -161,9 +193,16 @@ function Section(props: { section: SettingsSection; items: SettingsItem[] }) {
     useLightTheme()
     const { section, items } = props
 
-    // biome-ignore lint/correctness/useHookAtTopLevel: The same items in the same order for as long as this section lives, see the key it gets
-    const shown = items.map(item => item.usePredicate?.() ?? true)
-    if (!shown.some(Boolean)) return null
+    const [hidden, setHidden] = useState<ReadonlySet<SettingsItem>>(new Set())
+    const tell = useCallback<TellHidden>((item, isHidden) => {
+        setHidden(before => {
+            if (before.has(item) === isHidden) return before
+            const after = new Set(before)
+            if (isHidden) after.add(item)
+            else after.delete(item)
+            return after
+        })
+    }, [])
 
     const text = (
         content: React.ReactNode,
@@ -185,7 +224,13 @@ function Section(props: { section: SettingsSection; items: SettingsItem[] }) {
         )
 
     return (
-        <view direction="column" width="fill" align="stretch">
+        <view
+            direction="column"
+            width="fill"
+            align="stretch"
+            // The rows stay, as they tell when one of them shows again
+            hidden={items.every(item => hidden.has(item)) || undefined}
+        >
             {section.label != null &&
                 section.label !== '' &&
                 text(
@@ -208,12 +253,11 @@ function Section(props: { section: SettingsSection; items: SettingsItem[] }) {
                     align="stretch"
                     margin={[0, -1, 0, 0]}
                 >
-                    {items.map(
-                        (item, index) =>
-                            shown[index] && (
-                                <SettingRow item={item} key={identity(item)} />
-                            ),
-                    )}
+                    {items.map(item => (
+                        <Guard failed={leaveOut} key={identity(item)}>
+                            <MaybeRow item={item} tell={tell} />
+                        </Guard>
+                    ))}
                 </view>
             </view>
             {section.subLabel != null &&
@@ -234,12 +278,10 @@ export function Sections(props: { sections: SettingsSection[] }) {
         if (!items.length) return null
 
         return (
-            <Section
-                items={items}
-                // biome-ignore lint/suspicious/noArrayIndexKey: Two sections can hold the same rows
-                key={`${index}:${items.map(identity).join(',')}`}
-                section={section}
-            />
+            // biome-ignore lint/suspicious/noArrayIndexKey: Two sections can hold the same rows
+            <Guard failed={leaveOut} key={index}>
+                <Section items={items} section={section} />
+            </Guard>
         )
     })
 }

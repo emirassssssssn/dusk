@@ -1,7 +1,7 @@
 import { getThemeColors, resolveColor as resolve } from './palette'
-import { getPhoenixSelection, getThemeLook } from './phoenix'
+import { getPhoenixSelection, getTableSelection, getThemeLook } from './phoenix'
 import { DiscordThemes } from './types'
-import type { ColorTables, ThemeColors } from './palette'
+import type { ColorReference, ColorTables, ThemeColors } from './palette'
 import type { PhoenixSelection } from './phoenix'
 import type { DiscordTheme, HexColor, Theme } from './types'
 
@@ -33,8 +33,17 @@ export interface ThemeEngine {
     getNativeColors(theme: Theme): NativeColors
     /** Colors of a theme that doesn't have to be shown. */
     preview(theme: Theme, names: readonly string[]): (HexColor | undefined)[]
-    /** What a theme makes of each color of Discord, for Discord's Phoenix client. `null` is Discord's own colors. */
-    getPhoenixColors(theme: Theme | null): PhoenixSelection
+    /**
+     * What each color of Discord looks like, for Discord's Phoenix client. That is what the theme makes of it, or
+     * Discord's own color with `null`.
+     *
+     * @param shown The theme of Discord that Discord's code shows. With it, colors count that something else put into
+     * Discord's tables, such as a plugin with themes of its own. Without it, only the theme counts.
+     */
+    getPhoenixColors(
+        theme: Theme | null,
+        shown?: DiscordTheme,
+    ): PhoenixSelection
 }
 
 export function createThemeEngine(tables: ColorTables): ThemeEngine {
@@ -50,16 +59,20 @@ export function createThemeEngine(tables: ColorTables): ThemeEngine {
         ),
     }
 
-    const changedRaw = new Set<string>()
-    const changedSemantic = new Map<string, DiscordTheme>()
+    /** What the shown theme put into the tables. */
+    const changedRaw = new Map<string, HexColor>()
+    const changedSemantic = new Map<
+        string,
+        { base: DiscordTheme; reference: ColorReference }
+    >()
 
     function restore() {
-        for (const name of changedRaw)
+        for (const name of changedRaw.keys())
             if (Object.hasOwn(originalRaw, name))
                 tables.raw[name] = originalRaw[name]!
             else delete tables.raw[name]
 
-        for (const [name, base] of changedSemantic)
+        for (const [name, { base }] of changedSemantic)
             tables.semantic[name]![base] = original.semantic[name]![base]
 
         changedRaw.clear()
@@ -71,13 +84,41 @@ export function createThemeEngine(tables: ColorTables): ThemeEngine {
         semantic: original.semantic,
     })
 
+    function setRaw(name: string, hex: HexColor) {
+        changedRaw.set(name, hex)
+        tables.raw[name] = hex
+    }
+
     function setSemantic(name: string, base: DiscordTheme, hex: HexColor) {
         const raw = RawPrefix + name
-        changedRaw.add(raw)
-        tables.raw[raw] = hex
+        setRaw(raw, hex)
 
-        changedSemantic.set(name, base)
-        tables.semantic[name]![base] = { raw, opacity: getOpacity(hex) }
+        const reference = { raw, opacity: getOpacity(hex) }
+        changedSemantic.set(name, { base, reference })
+        tables.semantic[name]![base] = reference
+    }
+
+    /**
+     * Whether something else than {@link apply} changed a color of Discord. New names in the tables don't count by
+     * themselves, as nothing of Discord shows them.
+     */
+    function isChangedByOthers(): boolean {
+        for (const [name, own] of Object.entries(originalRaw))
+            if (tables.raw[name] !== (changedRaw.get(name) ?? own)) return true
+
+        for (const [name, color] of Object.entries(original.semantic)) {
+            const change = changedSemantic.get(name)
+            for (const base of Object.values(DiscordThemes)) {
+                const own: ColorReference | undefined =
+                    change?.base === base ? change.reference : color[base]
+                const now: ColorReference | undefined =
+                    tables.semantic[name]?.[base]
+                if (now?.raw !== own?.raw || now?.opacity !== own?.opacity)
+                    return true
+            }
+        }
+
+        return false
     }
 
     function apply(theme: Theme | null, shownOn?: DiscordTheme) {
@@ -92,10 +133,7 @@ export function createThemeEngine(tables: ColorTables): ThemeEngine {
         restore()
         if (!theme || !colors || !base) return
 
-        for (const [name, hex] of Object.entries(colors.raw)) {
-            changedRaw.add(name)
-            tables.raw[name] = hex
-        }
+        for (const [name, hex] of Object.entries(colors.raw)) setRaw(name, hex)
 
         // Another theme of Discord shows than the one the theme starts from. Each of its colors takes the look
         // that the theme gives that color in its own.
@@ -154,7 +192,10 @@ export function createThemeEngine(tables: ColorTables): ThemeEngine {
             )
         },
 
-        getPhoenixColors: theme => getPhoenixSelection(theme, original),
+        getPhoenixColors: (theme, shown) =>
+            shown && isChangedByOthers()
+                ? getTableSelection(original, tables, shown)
+                : getPhoenixSelection(theme, original),
     }
 }
 

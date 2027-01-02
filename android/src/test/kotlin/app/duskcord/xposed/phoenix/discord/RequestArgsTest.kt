@@ -92,6 +92,41 @@ class RequestArgsTest {
     }
 
     @Test
+    fun `the method and the address are read without the headers`() {
+        fun line(frame: ByteArray) = RequestArgs.line(frame, HostFrame.read(frame)!!, Frames.keys)
+
+        val line = assertNotNull(line(Frames.request(method = "GET", url = "https://discord.com/api/v9/users/@me")))
+        assertEquals("GET", line.method)
+        assertEquals("https://discord.com/api/v9/users/@me", line.url)
+
+        // The number that the core gave the request, which its reply names again
+        assertEquals(42, line.id)
+        assertEquals(77, assertNotNull(line(Frames.request(id = 77))).id)
+        val unnumbered = RequestKeys(Frames.keys.module, Frames.keys.request, Frames.keys.method, Frames.keys.url, Frames.keys.headers)
+        val frame = Frames.request()
+        assertNull(assertNotNull(RequestArgs.line(frame, HostFrame.read(frame)!!, unnumbered)).id, "A Discord that names no such field")
+
+        // Headers that no reader of headers would take are passed over as one value
+        val odd = assertNotNull(line(Frames.request(headers = WireValue.Arr(listOf(WireValue.of(1), WireValue.of(Frames.secret))))))
+        assertEquals("POST", odd.method)
+        assertEquals(Frames.SEND, odd.url)
+
+        val keys = Frames.keys
+        assertNull(line(Frames.frame(HostFrame.CALL, keys.module, keys.request, null, ByteArray(0))))
+        assertNull(line(Frames.frame(HostFrame.CALL, keys.module, keys.request, WireValue.of("text"), ByteArray(0))))
+        assertNull(line(Frames.frame(HostFrame.CALL, keys.module, keys.request, WireValue.Obj(listOf(keys.url to WireValue.of("u"))), ByteArray(0))))
+        val number = WireValue.Obj(listOf(keys.method to WireValue.of(1), keys.url to WireValue.of("u")))
+        assertNull(line(Frames.frame(HostFrame.CALL, keys.module, keys.request, number, ByteArray(0))))
+
+        // The length says less than the record needs
+        val cut = Frames.request()
+        val shorter = HostFrame.read(cut)!!.argsEnd - HostFrame.HEADER - 9
+        cut[12] = shorter.toByte()
+        cut[13] = (shorter shr 8).toByte()
+        assertNull(line(cut))
+    }
+
+    @Test
     fun `arguments of another shape are no request`() {
         val keys = Frames.keys
         assertNull(read(Frames.frame(HostFrame.CALL, keys.module, keys.request, null, ByteArray(0))))

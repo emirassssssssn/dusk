@@ -216,15 +216,12 @@ export function install(storage: Storage, logError: (error: unknown) => void) {
         setSettings(readSettings(storage.cache)),
     )
 
-    storage.get().then(
-        saved => {
-            if (!settings) return
-            isLoaded = true
-            setSettings(readSettings(saved))
-            if (found.size) timer ??= setTimeout(saveFound, RememberDelay)
-        },
-        logError,
-    )
+    storage.get().then(saved => {
+        if (!settings) return
+        isLoaded = true
+        setSettings(readSettings(saved))
+        if (found.size) timer ??= setTimeout(saveFound, RememberDelay)
+    }, logError)
 
     // There are still some if the last chat bar from before is open
     if (!hooks.length) installHooks(logError)

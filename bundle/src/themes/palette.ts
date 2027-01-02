@@ -11,9 +11,15 @@ import type { DiscordTheme, HexColor, Theme } from './types'
  * This moves both scales to the colors of the theme, so everything that belongs together stays together.
  */
 
+/** What a semantic color shows: a raw color, and how much of it. */
+export interface ColorReference {
+    raw: string
+    opacity: number
+}
+
 export interface SemanticColor {
     category?: string
-    [theme: string]: { raw: string; opacity: number } | any
+    [theme: string]: ColorReference | any
 }
 
 export interface ColorTables {

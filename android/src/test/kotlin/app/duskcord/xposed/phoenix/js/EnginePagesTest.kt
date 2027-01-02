@@ -1,5 +1,6 @@
 package app.duskcord.xposed.phoenix.js
 
+import app.duskcord.xposed.phoenix.discord.PhoenixMessages
 import app.duskcord.xposed.phoenix.settings.FakePageHost
 import app.duskcord.xposed.phoenix.settings.Shows
 import app.duskcord.xposed.phoenix.wire.WireValue
@@ -20,8 +21,12 @@ import kotlin.test.assertTrue
  * so the texts are the Turkish ones.
  */
 class EnginePagesTest {
-    private class World(withPlugins: Boolean = false, ownPlugins: List<Pair<Map<*, *>, String>> = emptyList()) {
-        val app = FakeApp(withPlugins = withPlugins, ownPlugins = ownPlugins)
+    private class World(
+        withPlugins: Boolean = false,
+        ownPlugins: List<Pair<Map<*, *>, String>> = emptyList(),
+        files: Map<String, String> = emptyMap(),
+    ) {
+        val app = FakeApp(withPlugins = withPlugins, ownPlugins = ownPlugins).also { it.files += files }
         val host = FakePageHost()
         val phoenix = FakePhoenix(host, app.session)
 
@@ -57,6 +62,19 @@ class EnginePagesTest {
 
         fun goBack(index: Int) {
             phoenix.goBack(index)
+            app.settle(500.0)
+        }
+
+        /** Somebody writes [text], which the plugin of [asked] hears. */
+        fun say(text: String) {
+            app.session.call(PhoenixMessages.MODULE, "event", listOf("MESSAGE_CREATE", """{"t":"MESSAGE_CREATE","s":2,"op":0,"d":${ScreenTest.said("1", text)}}""", null))
+            app.settle(500.0)
+        }
+
+        /** Phoenix tells how large the views of the section are, as it does each time they come onto the screen. */
+        fun laySectionOut() {
+            val size = WireValue.Obj(listOf("width" to 400.0, "height" to 600.0).map { (name, dp) -> phoenix.key(name) to WireValue.F64(dp) })
+            for (view in section.flatMap(phoenix::tree)) if (phoenix.listens(view, "layout")) phoenix.event(view.id, "layout", size)
             app.settle(500.0)
         }
 
@@ -129,6 +147,78 @@ class EnginePagesTest {
         assertEquals(FakePhoenix.SECTION, world.phoenix.rows.last(), "the core's own section stays below")
         assertEquals(Shows.JS, world.phoenix.screen.shows)
         assertEquals(emptyList(), world.phoenix.ownViews, "nothing of the pages that are written in Kotlin")
+        world.assertHealthy()
+    }
+
+    @Test
+    fun `a row of a plugin that fails is left out, and the rest of the section stays`() = FakeApp.onEngineThread {
+        val broken = ScreenTest.plugin("test.broken", """addRow(api, "TEST_BROKEN", function () { throw new Error("for the test"); });""")
+        val world = World(ownPlugins = listOf(broken, ScreenTest.SECTION_ROW))
+        world.startInSettings()
+
+        assertTrue("Eklentiler" in world.sectionTexts, "${world.sectionTexts}")
+        assertTrue("A row of the tests" in world.sectionTexts, "${world.sectionTexts}")
+        val error = world.app.errors.single { !it.startsWith("A view failed to render: ") }
+        assertTrue(error.startsWith("A row of the settings failed and is left out: ") && "for the test" in error, error)
+        world.pressInSection("Eklentiler")
+        assertEquals(3, world.phoenix.pages.size)
+        world.assertHealthy()
+    }
+
+    @Test
+    fun `a row of a plugin whose data comes late is there when the settings open`() = FakeApp.onEngineThread {
+        val late = ScreenTest.plugin(
+            "test.late",
+            """
+            var data;
+            setTimeout(function () { data = { title: "The late row" }; }, 3000);
+            addRow(api, "TEST_LATE", function () { return data.title; });
+            """,
+        )
+        val world = World(ownPlugins = listOf(late))
+        world.startInSettings()
+        assertFalse("The late row" in world.sectionTexts, "The section was drawn before the data came")
+
+        world.laySectionOut()
+
+        assertTrue("The late row" in world.sectionTexts, "${world.sectionTexts}")
+        assertEquals(1, world.app.errors.count { "A row of the settings failed" in it }, "${world.app.errors}")
+        world.assertHealthy()
+    }
+
+    @Test
+    fun `a row that fails when it is asked whether it shows takes no other row with it`() = FakeApp.onEngineThread {
+        val world = World(ownPlugins = listOf(asked("""api.cleanup(settings.addSettingsItemToSection("DUSKCORD", "TEST_ASKED"));""")))
+        world.startInSettings()
+
+        assertTrue("Eklentiler" in world.sectionTexts, "${world.sectionTexts}")
+        assertFalse("The asked row" in world.sectionTexts)
+        assertEquals(1, world.app.errors.count { "A row of the settings failed" in it }, "${world.app.errors}")
+
+        world.say("yes")
+        assertTrue("The asked row" in world.sectionTexts, "${world.sectionTexts}")
+        world.say("no")
+        assertFalse("The asked row" in world.sectionTexts)
+        world.assertHealthy()
+    }
+
+    @Test
+    fun `a section hides while none of its rows shows`() = FakeApp.onEngineThread {
+        val world = World(
+            ownPlugins = listOf(
+                asked("""api.cleanup(settings.registerSettingsSection("TESTS", { label: "A section of the tests", settings: ["TEST_ASKED"] }));"""),
+            ),
+        )
+        world.startInSettings()
+        fun hidden() = world.section.flatMap(world.phoenix::tree)
+            .filter { it.props[world.phoenix.key("hidden")] == WireValue.Bool(true) }
+            .map { world.phoenix.texts(it.id) }
+
+        world.say("no")
+        assertEquals(listOf(listOf("A section of the tests")), hidden())
+        world.say("yes")
+        assertEquals(emptyList(), hidden())
+        assertTrue("The asked row" in world.sectionTexts, "${world.sectionTexts}")
         world.assertHealthy()
     }
 
@@ -388,6 +478,28 @@ class EnginePagesTest {
             assertEquals(list, world.top, "The settings page ${opened.last()} didn't close")
         }
         println("Settings pages: $opened")
+        world.assertHealthy()
+    }
+
+    @Test
+    fun `an entry of Keyword Alerts opens its message, and the plugin's page closes`() = FakeApp.onEngineThread {
+        val settings = "/data/files/duskcord/plugins/storage/emirassn.keyword-alerts/storage.json"
+        val world = World(withPlugins = true, files = mapOf(settings to """{"words":"pizza","withBots":false}"""))
+        world.startInSettings()
+        val message = """{"id":"500","channel_id":"900","guild_id":"10","content":"who wants pizza","author":{"id":"2","username":"other"}}"""
+        world.app.session.call(PhoenixMessages.MODULE, "event", listOf("MESSAGE_CREATE", """{"t":"MESSAGE_CREATE","s":2,"op":0,"d":$message}""", null))
+        world.app.settle(500.0)
+        world.pressInSection("Eklentiler")
+        world.event(world.buttonWith("SettingsIcon", world.cards.getValue("Keyword Alerts").id), "press")
+        assertEquals(4, world.phoenix.pages.size)
+
+        world.phoenix.press(world.top, "other: who wants pizza")
+        world.app.settle(500.0)
+
+        assertEquals(listOf("https://discord.com/channels/10/900/500"), world.app.links)
+        // The chat would open below them
+        assertEquals(2, world.phoenix.pages.size, "Duskcord's pages closed")
+        assertEquals(1, world.app.toasts.size, "Only the one that tells of the word: ${world.app.toasts}")
         world.assertHealthy()
     }
 
@@ -754,6 +866,33 @@ class EnginePagesTest {
     private companion object {
         /** What a page shows in place of a part that failed. */
         val FAILURE = Regex("went wrong|TypeError|ReferenceError|undefined is not|is not a function", RegexOption.IGNORE_CASE)
+
+        /**
+         * A plugin with a row that asks the last message whether it shows: `yes` or `no`. It fails before the first one.
+         * [place] puts the row into a section.
+         */
+        fun asked(place: String) = ScreenTest.plugin(
+            "test.asked",
+            """
+            var settings = duskcord.discord.modules.settings;
+            var answer;
+            api.cleanup(settings.onSettingsModulesLoaded(function () {
+                api.cleanup(settings.registerSettingsItem("TEST_ASKED", {
+                    type: "static",
+                    parent: null,
+                    useTitle: function () { return "The asked row"; },
+                    usePredicate: function () { return answer.text === "yes"; },
+                }));
+                $place
+                settings.refreshSettings();
+            }));
+            api.cleanup(duskcord.discord.flux.onFluxEventDispatched("MESSAGE_CREATE", function (event) {
+                answer = { text: event.message.content };
+                settings.refreshSettings();
+                return event;
+            }));
+            """,
+        )
 
         /**
          * A plugin whose settings page shows the parts that Phoenix draws in its own way: sliders, views that take

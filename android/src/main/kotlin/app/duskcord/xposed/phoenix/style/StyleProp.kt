@@ -16,6 +16,7 @@ internal enum class StyleProp {
     FLAG,
     SIZE,
     INSETS,
+    WIDTHS,
     ALIGN,
     FONT;
 
@@ -30,6 +31,8 @@ internal enum class StyleProp {
         INSETS -> value is WireValue.Rect ||
             (value is WireValue.Arr && value.items.size == 4 && value.items.all { it is WireValue.Null || isNumber(it) })
 
+        // The borders of four sides, from the top on with the clock. A side that the style leaves alone is null too.
+        WIDTHS -> value is WireValue.Arr && value.items.size == 4 && value.items.all { it is WireValue.Null || isWidth(it) }
         ALIGN -> value is WireValue.Str && value.value in ALIGNS
         FONT -> value is WireValue.Str && value.value == "monospace"
     }
@@ -47,11 +50,21 @@ internal enum class StyleProp {
             else -> false
         }
 
+        private fun isWidth(value: WireValue): Boolean = when (value) {
+            is WireValue.I32 -> value.value in 0..MAX_WIDTH
+            is WireValue.F64 -> value.value in 0.0..MAX_WIDTH.toDouble()
+            else -> false
+        }
+
+        /** No border is wider than this. */
+        private const val MAX_WIDTH = 1000
+
         /** For every kind of view. */
         val BOX: Map<String, StyleProp> = mapOf(
             "background" to COLOR,
             "borderColor" to COLOR,
             "borderWidth" to NUMBER,
+            "borderSides" to WIDTHS,
             "radius" to NUMBER,
             "radiusTopLeft" to NUMBER,
             "radiusTopRight" to NUMBER,

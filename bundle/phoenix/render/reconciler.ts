@@ -8,8 +8,14 @@ import {
 } from 'react-reconciler/constants'
 import { describe } from '../env/console'
 import { hostLog, LogLevel } from '../host'
-import { liveNode, Surface, ViewNode } from './nodes'
-import type { Handler, Props, PropValue, SurfaceKind } from './nodes'
+import {
+    flushSurfaces,
+    liveNode,
+    Surface,
+    takeSurfaceId,
+    ViewNode,
+} from './nodes'
+import type { Handler, Props, PropValue, Size, SurfaceKind } from './nodes'
 
 /**
  * React for Phoenix's views.
@@ -77,7 +83,8 @@ const renderer = Reconciler({
     cancelTimeout: (id: number) => clearTimeout(id),
     noTimeout: -1,
 
-    getRootHostContext: () => null,
+    // Nothing to pass down. React takes null for a mistake.
+    getRootHostContext: () => ({}),
     getChildHostContext: (parent: unknown) => parent,
     getPublicInstance: (instance: ViewNode) => instance,
 
@@ -166,7 +173,8 @@ const renderer = Reconciler({
     unhideTextInstance: (node: ViewNode) => node.surface?.suspend(node, false),
 
     prepareForCommit: () => null,
-    resetAfterCommit: (surface: Surface) => surface.flush(),
+    // A portal draws into another surface than the one of its tree
+    resetAfterCommit: () => flushSurfaces(),
     preparePortalMount() {},
     detachDeletedInstance() {},
 
@@ -201,8 +209,6 @@ const renderer = Reconciler({
     getInstanceFromScope: () => null,
 } as never)
 
-let nextSurface = 1
-
 export interface Root {
     readonly surface: Surface
     render(element: React.ReactNode): void
@@ -211,7 +217,7 @@ export interface Root {
 
 /** Makes a place for a React tree. The app puts its views where the kind says. */
 export function createRoot(kind: SurfaceKind): Root {
-    const surface = new Surface(nextSurface++, kind)
+    const surface = new Surface(takeSurfaceId(), kind)
 
     const container = renderer.createContainer(
         surface,
@@ -253,6 +259,45 @@ export function discrete<T>(run: () => T): T {
 }
 
 /**
+ * Events that a view tells of itself, such as its place. If it doesn't listen to one, it is none of the business of
+ * the views around it. Its size is such an event too, see {@link laidOut}.
+ */
+const OwnEvents = new Set([
+    'scrollOffset',
+    'scrollSettle',
+    'load',
+    'loaded',
+    'loadProgress',
+    'error',
+    'selectionChange',
+    'changeText',
+    'revealEnd',
+])
+
+/**
+ * Phoenix told the size of a view. The view keeps it, and hears of it if it listens. So does whoever asked for it.
+ * Returns whether someone did.
+ */
+function laidOut(node: ViewNode, payload: unknown): boolean {
+    const { width, height } = (payload ?? {}) as Partial<Size>
+    if (typeof width !== 'number' || typeof height !== 'number') return false
+
+    node.size = { width, height }
+    const { layout } = node.handlers
+    const asked = [...node.asked]
+    if (!layout && !asked.length) return false
+
+    discrete(() => {
+        try {
+            layout?.(payload)
+        } finally {
+            for (const answer of asked) answer()
+        }
+    })
+    return true
+}
+
+/**
  * An event of a view from Phoenix. It goes to the view, or to the nearest view around it that listens to it.
  * Returns whether a view took it.
  */
@@ -261,13 +306,19 @@ export function dispatchViewEvent(
     name: string,
     payload: unknown,
 ): boolean {
+    const target = liveNode(id)
+    if (name === 'layout' && target) return laidOut(target, payload)
+
     for (
-        let node = liveNode(id);
+        let node = target;
         node;
         node = node.parent instanceof ViewNode ? node.parent : undefined
     ) {
         const handler = node.handlers[name]
-        if (!handler) continue
+        if (!handler) {
+            if (OwnEvents.has(name)) return false
+            continue
+        }
 
         discrete(() => handler(payload))
         return true
@@ -277,4 +328,21 @@ export function dispatchViewEvent(
 }
 
 export const flushSync = <T>(run: () => T): T => discrete(run)
+
+/**
+ * A spot among the views of one of Phoenix's own screens, for a part of a React tree, see {@link createPortal}.
+ * It shows nothing until it has a place, see `Surface.setPlace`.
+ */
+export function createGraft(): Surface {
+    return new Surface(0, 'graft')
+}
+
+/** Draws a part of a React tree into another surface, as React DOM draws a part of a page into another element. */
+export function createPortal(
+    children: React.ReactNode,
+    surface: Surface,
+    key?: string | null,
+): React.ReactNode {
+    return renderer.createPortal(children, surface, null, key ?? null)
+}
 export const batchedUpdates = renderer.batchedUpdates

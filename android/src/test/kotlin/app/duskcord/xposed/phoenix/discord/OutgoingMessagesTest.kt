@@ -14,6 +14,9 @@ class OutgoingMessagesTest {
 
     private val asked = ArrayList<Asked>()
     private val released = ArrayList<ByteArray>()
+
+    /** The core that each message of [released] leaves for. */
+    private val cores = ArrayList<Any?>()
     private val timers = ArrayList<Pair<Long, () -> Unit>>()
     private val lines = ArrayList<String>()
     private var reachable = true
@@ -23,7 +26,10 @@ class OutgoingMessagesTest {
             if (reachable) asked += Asked(id, edit, channel, message, fields)
             reachable
         },
-        release = { released += it },
+        release = { frame, from ->
+            released += frame
+            cores += from
+        },
         later = { ms, work -> timers += ms to work },
         info = { lines += it },
         warn = { lines += it },
@@ -207,16 +213,47 @@ class OutgoingMessagesTest {
         assertFalse(lines.any { "didn't answer" in it })
     }
 
-    @Test
-    fun `after three lost messages the scripts get no more until the next start`() {
-        repeat(OutgoingMessages.MAX_SILENT) { n ->
-            assertTrue(outgoing.take(Frames.request(body = """{"content":"m","nonce":"$n"}""")))
-            ring(OutgoingMessages.ANSWER_MS)
-        }
+    private fun lose(n: Int) {
+        assertTrue(outgoing.take(Frames.request(body = """{"content":"m","nonce":"$n"}""")))
+        ring(OutgoingMessages.ANSWER_MS)
+    }
 
+    @Test
+    fun `after three lost messages in a row the scripts get no more until they answer`() {
+        repeat(OutgoingMessages.MAX_SILENT, ::lose)
         assertTrue(outgoing.off)
         assertFalse(outgoing.take(Frames.request()))
         assertEquals(OutgoingMessages.MAX_SILENT, released.size)
+
+        // The scripts were busy and answer now, too late for their messages
+        outgoing.send(asked.first().id, "late", null)
+        assertFalse(outgoing.off)
+        assertEquals(OutgoingMessages.MAX_SILENT, released.size)
+        assertTrue(outgoing.take(Frames.request(body = """{"content":"m","nonce":"50"}""")))
+        outgoing.send(asked.last().id, null, null)
+        assertEquals(1, lines.count { "answer again, so" in it })
+    }
+
+    @Test
+    fun `slow answers now and then don't add up`() {
+        repeat(OutgoingMessages.MAX_SILENT * 2) { n ->
+            lose(n)
+            assertTrue(outgoing.take(Frames.request(body = """{"content":"m","nonce":"1$n"}""")))
+            outgoing.send(asked.last().id, null, null)
+        }
+        assertFalse(outgoing.off)
+        assertEquals(1, lines.count { "didn't answer" in it }, "$lines")
+    }
+
+    @Test
+    fun `messages that are lost at the same time count once`() {
+        repeat(OutgoingMessages.MAX_SILENT + 1) { n ->
+            assertTrue(outgoing.take(Frames.request(body = """{"content":"m","nonce":"$n"}""")))
+        }
+        ring(OutgoingMessages.ANSWER_MS)
+
+        assertEquals(OutgoingMessages.MAX_SILENT + 1, released.size)
+        assertFalse(outgoing.off)
     }
 
     @Test
@@ -246,17 +283,98 @@ class OutgoingMessagesTest {
         assertFalse(outgoing.off)
     }
 
+    private fun message(nonce: Any) = Frames.request(body = """{"content":"m","nonce":"$nonce"}""")
+
     @Test
-    fun `messages that wait leave as they came when the scripts stop`() {
-        val first = Frames.request(body = """{"content":"a","nonce":"1"}""")
-        val second = Frames.request(body = """{"content":"b","nonce":"2"}""")
-        outgoing.take(first)
-        outgoing.take(second)
+    fun `messages that wait leave as they came and in their order when the scripts stop`() {
+        // Some came and went before, as the order of a few first numbers would hold in any list
+        repeat(14) { n ->
+            outgoing.take(message(n))
+            outgoing.send(asked.last().id, null, null)
+        }
+        released.clear()
+        val frames = (20..25).map(::message).onEach { assertTrue(outgoing.take(it)) }
 
         outgoing.letGo()
 
-        assertEquals(setOf(first, second), released.toSet())
+        assertEquals(frames, released.toList())
         assertEquals(0, outgoing.waiting)
+    }
+
+    @Test
+    fun `a message that a script asks the user about stays back when the scripts stop`() {
+        outgoing.take(message(1))
+        outgoing.take(message(2))
+        outgoing.wait(asked[0].id)
+
+        outgoing.letGo()
+
+        assertEquals(listOf(RequestArgs.NOWHERE, Frames.SEND), released.map(::url))
+        // A yes that comes now finds nothing to send
+        outgoing.send(asked[0].id, null, null)
+        assertEquals(2, released.size)
+    }
+
+    @Test
+    fun `a message that was kept back stays back whatever the scripts do`() {
+        outgoing.take(message(1))
+        outgoing.keep(asked.single().id)
+
+        // The scripts don't want messages anymore, and then they are lost for them
+        outgoing.wantsSent = false
+        outgoing.wantsEdits = false
+        assertTrue(outgoing.take(message(1)))
+        assertFalse(outgoing.take(message(2)), "Nobody kept this one back")
+        outgoing.wantsSent = true
+        repeat(OutgoingMessages.MAX_SILENT) { n -> lose(n + 10) }
+        assertTrue(outgoing.off)
+        released.clear()
+
+        assertTrue(outgoing.take(message(1)))
+        assertEquals(RequestArgs.NOWHERE, url(released.single()))
+        assertEquals(1, asked.count { it.fields["nonce"] == "1" }, "The scripts aren't asked twice")
+        assertFalse(outgoing.take(Frames.request(method = "PATCH", url = Frames.SEND + "/1", body = """{"content":"m"}""")))
+    }
+
+    @Test
+    fun `a message leaves for the core that it came from, whichever way it leaves`() {
+        fun take(nonce: Int, core: String) = assertTrue(outgoing.take(message(nonce), core))
+        take(1, "as it came")
+        outgoing.send(asked.last().id, null, null)
+        take(2, "changed")
+        outgoing.send(asked.last().id, "other", null)
+        take(3, "kept")
+        outgoing.keep(asked.last().id)
+        take(3, "tried again")
+        take(4, "lost")
+        ring(OutgoingMessages.ANSWER_MS)
+        take(5, "let go")
+        outgoing.letGo()
+
+        assertEquals(listOf<Any?>("as it came", "changed", "kept", "tried again", "lost", "let go"), cores.toList())
+    }
+
+    @Test
+    fun `a message that left while the scripts were told of it doesn't leave twice`() {
+        val frame = message(1)
+        lateinit var stopping: OutgoingMessages
+        stopping = OutgoingMessages(
+            // The scripts end right now: everything that waits leaves, and then they can't get the message
+            toScripts = { _, _, _, _, _ ->
+                stopping.letGo()
+                false
+            },
+            release = { left, _ -> released += left },
+            later = { _, _ -> },
+            info = {},
+            warn = {},
+        ).apply {
+            keys = Frames.keys
+            wantsSent = true
+        }
+
+        assertTrue(stopping.take(frame), "The caller must not send it as well")
+        assertSame(frame, released.single())
     }
 
     @Test

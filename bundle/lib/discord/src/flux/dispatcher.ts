@@ -1,4 +1,4 @@
-import { fPatches, fPatchesAll } from '../patches/flux'
+import { fPatches, fPatchesAll, tellPatches } from '../patches/flux'
 import type { DiscordModules } from '../types'
 
 export type FluxEventDispatchPatch<T extends object = object> = (
@@ -15,9 +15,11 @@ export type FluxEventDispatchPatch<T extends object = object> = (
  */
 export function onAnyFluxEventDispatched(patch: FluxEventDispatchPatch) {
     fPatchesAll.add(patch)
+    tellPatches()
 
     return () => {
         fPatchesAll.delete(patch)
+        tellPatches()
     }
 }
 
@@ -60,8 +62,10 @@ export function onFluxEventDispatched<T extends object = object>(
     if (!set) fPatches.set(type, (set = new Set<FluxEventDispatchPatch>()))
 
     set.add(patch)
+    tellPatches()
 
     return () => {
         set.delete(patch)
+        tellPatches()
     }
 }

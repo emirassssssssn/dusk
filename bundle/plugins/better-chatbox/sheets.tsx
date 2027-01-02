@@ -244,11 +244,7 @@ function TextButtonSheet({
                     />
                 ))}
             </View>
-            <Design.Button
-                disabled={!text.trim()}
-                onPress={save}
-                text="Save"
-            />
+            <Design.Button disabled={!text.trim()} onPress={save} text="Save" />
             {button && (
                 <Design.Button
                     onPress={remove}

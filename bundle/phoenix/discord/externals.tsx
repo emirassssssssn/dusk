@@ -3,6 +3,7 @@ import { describe } from '../env/console'
 import { Clipboard } from '../native/apis'
 import { appWindow, callAppLater } from '../native/app'
 import {
+    FlashList,
     FlatList,
     ScrollView,
     SectionList,
@@ -92,11 +93,11 @@ export const ClipboardModule = {
     },
 }
 
-/** `@shopify/flash-list`. Its list only draws the rows on screen. These draw every row. */
+/** `@shopify/flash-list` */
 export const FlashListModule = {
-    FlashList: FlatList,
-    MasonryFlashList: FlatList,
-    AnimatedFlashList: FlatList,
+    FlashList,
+    MasonryFlashList: FlashList,
+    AnimatedFlashList: FlashList,
     useBlankAreaTracker: () => [{ current: null }, () => {}],
     useMappingHelper: () => ({ getMappingKey: (key: unknown) => key }),
     useRecyclingState: useState,

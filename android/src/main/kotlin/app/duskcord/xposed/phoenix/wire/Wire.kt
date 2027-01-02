@@ -51,6 +51,14 @@ internal sealed interface WireValue {
     /** The field of a record, or null. */
     fun field(key: Int): WireValue? = (this as? Obj)?.fields?.firstOrNull { it.first == key }?.second
 
+    /** The number that this is as a whole one, or null. */
+    fun whole(): Long? = when (this) {
+        is I32 -> value.toLong()
+        is I64 -> value
+        is F64 -> value.toLong()
+        else -> null
+    }
+
     companion object {
         const val MAX_DEPTH = 128
 

@@ -1,22 +1,42 @@
 import { createElement, memo, useEffect, useMemo } from 'react'
 import { WithMarker } from './Bar'
 import { parts } from './discord'
+import { isPhoenix } from './phoenix'
 import { DefaultSettings } from './settings'
-import type { ViewStyle } from 'react-native'
-import type { ButtonLook } from './discord'
+import type { ImageStyle, ViewStyle } from 'react-native'
+import type { ButtonLook, Place } from './discord'
 import type { Settings } from './settings'
 
 function getButtonLook({ colors, sizes }: Settings): ButtonLook {
     const button: ViewStyle = {}
-    if (colors.buttonBackground) button.backgroundColor = colors.buttonBackground
+    if (colors.buttonBackground)
+        button.backgroundColor = colors.buttonBackground
     if (sizes.buttonRadius !== undefined)
         button.borderRadius = sizes.buttonRadius
 
     const look: ButtonLook = {}
+    if (isPhoenix()) {
+        // There the buttons of plugins are all that this plugin can change
+        const { buttonSize, iconSize } = sizes
+        if (buttonSize !== undefined)
+            Object.assign(button, { width: buttonSize, height: buttonSize })
+
+        const icon: ImageStyle = {}
+        if (iconSize !== undefined) icon.width = icon.height = iconSize
+        if (colors.icon) icon.tintColor = colors.icon
+        if (Object.keys(icon).length) look.icon = icon
+    }
     if (Object.keys(button).length) look.button = button
     if (sizes.sendRadius !== undefined)
         look.send = { borderRadius: sizes.sendRadius }
     return look
+}
+
+/** Phoenix has no bar of this plugin. There, the buttons of other plugins stay where they are, or are left out. */
+const PhoenixPlace: Place = {
+    side: 'left',
+    setTyping() {},
+    remember: (id, label, side) => parts.remember(id, label, side),
 }
 
 /**
@@ -45,12 +65,21 @@ export function createChatInput(
             [settings],
         )
 
-        const chatInput = createElement(parts.ChatInput!, props)
+        const discords = createElement(parts.ChatInput!, props)
+        const chatInput = isPhoenix() ? (
+            <parts.Place.Provider value={PhoenixPlace}>
+                {discords}
+            </parts.Place.Provider>
+        ) : (
+            discords
+        )
 
         return (
             <parts.Guard fallback={chatInput} resetKey={settings}>
                 <WithMarker marker={marker ?? undefined}>
-                    <parts.Settings.Provider value={settings ?? DefaultSettings}>
+                    <parts.Settings.Provider
+                        value={settings ?? DefaultSettings}
+                    >
                         <parts.Look.Provider value={look}>
                             {chatInput}
                         </parts.Look.Provider>

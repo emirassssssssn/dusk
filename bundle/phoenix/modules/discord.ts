@@ -10,6 +10,7 @@ import {
     nodeUtil,
     SafeAreaContext,
 } from '../discord/externals'
+import { JumpActions, RouterUtils } from '../discord/jumps'
 import { MessageActions } from '../discord/messages'
 import { ModalActionCreators } from '../discord/modals'
 import {
@@ -35,6 +36,7 @@ import {
     screenOf,
 } from '../discord/settings'
 import { define, Empty, esModule, fillers, shape } from '../metro/table'
+import { AlertsModule } from '../screens/menu'
 import { ClassCallCheckId, CreateClassId, ImportTrackerId } from './core'
 import { ReactModuleId } from './react'
 import { ReactNativeModuleId } from './react-native'
@@ -81,10 +83,22 @@ define('ActionSheetActionCreators', () => ActionSheetActionCreators, {
     finds: { 'duskcord.discord.actions.ActionSheetActionCreators': 3 },
 })
 
-define('AlertActionCreators', () => AlertActionCreators, {
-    deps: () => [ImportTrackerId],
-    finds: { 'duskcord.discord.actions.AlertActionCreators': 3 },
-})
+// Discord has its alerts of before the new design in the same module, as the default export. Plugins find that
+// one by the path.
+define(
+    'AlertActionCreators',
+    () =>
+        esModule(
+            Object.assign(AlertActionCreators, {
+                default: AlertsModule.default,
+            }),
+        ),
+    {
+        deps: () => [ImportTrackerId],
+        path: 'actions/native/AlertActionCreators.tsx',
+        finds: { 'duskcord.discord.actions.AlertActionCreators': 3 },
+    },
+)
 
 // The bundle takes the first module with these names whose first dependency is not the import tracker
 define('ToastActionCreators', () => ToastActionCreators, {
@@ -92,8 +106,16 @@ define('ToastActionCreators', () => ToastActionCreators, {
     finds: { 'duskcord.discord.actions.ToastActionCreators': 3 },
 })
 
-// Found by the names of its two functions, which plugins patch to change a message before it leaves
-define('MessageActionCreators', () => MessageActions, {
+// Found by the names of its functions. Plugins patch two of them to change a message before it leaves, and call
+// another one to go to a message.
+define(
+    'MessageActionCreators',
+    () => Object.assign(MessageActions, JumpActions),
+    { deps: () => [ImportTrackerId] },
+)
+
+// Found by the names of its functions, with which plugins open a chat
+define('RouterUtils', () => esModule(RouterUtils), {
     deps: () => [ImportTrackerId],
 })
 

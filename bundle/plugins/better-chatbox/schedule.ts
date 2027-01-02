@@ -19,7 +19,8 @@ interface EntryPoints {
     ScheduledMessageEntryPoint: { ATTACH_MENU: unknown }
 }
 
-const ActionsPath = 'modules/chat_input/native/action_buttons/ChatInputActions.tsx'
+const ActionsPath =
+    'modules/chat_input/native/action_buttons/ChatInputActions.tsx'
 
 /** Not everyone has scheduled messages. */
 export function canSchedule(channel: Channel) {

@@ -11,11 +11,14 @@ import { describe } from '../env/console'
 import { hostLog, LogLevel } from '../host'
 import { callApp, callAppLater } from '../native/app'
 import { View } from '../native/components'
+import { isOnlyText } from '../native/text'
 import { ThemeRoot, useLightTheme } from '../native/theme'
+import { Guard } from '../render/guard'
 import { createRoot } from '../render/reconciler'
 import { AlertContext, DialogContext } from './design/buttons'
 import { TableRow, TableRowGroup } from './design/table'
 import { Text } from './design/text'
+import { openPages } from './navigation'
 import { PageSurface, semanticColor } from './tokens'
 import type { Root } from '../render/reconciler'
 import type { DialogButton, DialogParts } from './design/buttons'
@@ -27,9 +30,10 @@ import type { DialogButton, DialogParts } from './design/buttons'
  * shade behind and its handle, and tells when the user swipes it away. An alert is a sheet with a title, a content
  * and buttons.
  *
- * A sheet needs a view of Duskcord on screen to hang on: its section in the settings, or one of its pages. Until
- * one shows, a sheet waits. An alert doesn't wait: Android shows it as a dialog then, as a plugin can ask something
- * while the user is in a chat of Phoenix.
+ * A sheet needs a view to hang on: Duskcord's section in the settings, one of its pages, or else the view around all
+ * of Phoenix's screens, see `screens/sheets.tsx`. If scripts can't change Phoenix's screens, a sheet waits until a
+ * view of Duskcord shows. An alert hangs on a view of Duskcord too. Without one, as in a chat of Phoenix, Android
+ * shows it as a dialog. An alert with more than a text and three buttons stays a sheet.
  */
 
 type AnyProps = Record<string, any>
@@ -40,8 +44,23 @@ interface Overlay {
     element: React.ReactNode
     dismissable: boolean
     onDismiss?: () => unknown
-    /** Where the alert runs while Android shows it as a dialog. No view of Duskcord draws it then. */
-    dialog?: Root
+    /** The alert while Android shows it as a dialog, where no view of Duskcord draws it. */
+    dialog?: {
+        /** Where it runs. */
+        readonly root: Root
+        /** Names the dialog for the app. */
+        readonly id: number
+    }
+    /**
+     * The button of the alert that the user pressed, by its text, and the outlet where they did. The alert closes once
+     * the button did its work. Until then it shows nowhere else, and nobody can press the button again.
+     */
+    pressed?: { readonly button: string; readonly outlet: number }
+    /**
+     * Tells the frame of a sheet that the sheet closes. The sheet can be on its way to another view then, where it
+     * isn't drawn yet.
+     */
+    tellFrame?: () => void
 }
 
 /** Hears of every alert that opens and of every one that is gone. */
@@ -72,13 +91,29 @@ function tellWatchers(run: (watcher: AlertWatcher) => void) {
 let overlays: readonly Overlay[] = []
 const listeners = new Set<() => void>()
 
+/** Asks whether what is open now has to hang on Phoenix's own screens, see {@link setPhoenixOutlet}. */
+let asksPhoenix = () => false
+/** Whether it does. Settled at each change, so what is open stays where it is until the next one. */
+let isOnPhoenix = false
+
+function publish(next: readonly Overlay[]) {
+    // An alert whose button works stays where it is
+    const stays = isOnPhoenix && next.some(worksHere)
+    overlays = next
+    isOnPhoenix = (stays || needsOutlet()) && asksPhoenix()
+    for (const listener of [...listeners]) listener()
+}
+
 function change(next: Overlay[]) {
     const closed = overlays.filter(overlay => !next.includes(overlay))
-    overlays = next
-    for (const listener of [...listeners]) listener()
+    publish(next)
 
     for (const overlay of closed) {
-        overlay.dialog?.unmount()
+        if (overlay.dialog) {
+            overlay.dialog.root.unmount()
+            // Without the user, when its own code closes the alert
+            callApp('closeAlert', overlay.dialog.id)
+        }
         // An alert that opened again under its key is still there
         if (
             overlay.kind === 'alert' &&
@@ -86,14 +121,15 @@ function change(next: Overlay[]) {
         )
             tellWatchers(watcher => watcher.closed(overlay.key))
 
-        try {
-            overlay.onDismiss?.()
-        } catch (error) {
-            hostLog(
-                LogLevel.Error,
-                `Closing ${overlay.key} failed: ${describe(error)}`,
-            )
-        }
+        for (const tell of [overlay.tellFrame, overlay.onDismiss])
+            try {
+                tell?.()
+            } catch (error) {
+                hostLog(
+                    LogLevel.Error,
+                    `Closing ${overlay.key} failed: ${describe(error)}`,
+                )
+            }
     }
 }
 
@@ -102,16 +138,86 @@ const subscribe = (listener: () => void) => {
     return () => void listeners.delete(listener)
 }
 
+/** Hears when a sheet or an alert opens or closes. */
+export const watchOverlays = subscribe
+
+/** Whether the overlay needs a view to hang on. One that Android shows as a dialog doesn't. */
+const waits = ({ dialog, pressed }: Overlay) => !dialog && !pressed
+
+/** Whether the overlay is an alert whose button works, on the outlet that shows the overlays now. */
+const worksHere = ({ pressed }: Overlay) =>
+    pressed !== undefined && pressed.outlet === activeHost()
+
+export const needsOutlet = () => overlays.some(waits)
+
+/**
+ * `screens/sheets.tsx` has an outlet over Phoenix's own screens, and says here when a sheet belongs there: while no
+ * view of Duskcord shows. Duskcord's section in the settings has an outlet all the time, also while the settings are
+ * closed.
+ */
+export function setPhoenixOutlet(asks: () => boolean) {
+    asksPhoenix = asks
+}
+
+/** Whether what is open hangs on Phoenix's own screens. */
+export const hangsOnPhoenix = () => isOnPhoenix
+
+/** Phoenix has no place for what is open. What stays open shows on the next view of Duskcord. */
+export function leavePhoenix() {
+    if (!isOnPhoenix) return
+    isOnPhoenix = false
+    for (const listener of [...listeners]) listener()
+}
+
+/**
+ * Duskcord's views came onto the screen or left it, as the app tells. What is open can hang on one that left, such as
+ * the question of a page that closes itself. It needs another place then: Android's dialog for an alert, and one of
+ * Phoenix's screens for a sheet.
+ */
+export function viewsShown() {
+    if (isOnPhoenix || !needsOutlet()) return
+    // A page that just opened shows in a moment
+    if (openPages().length || callApp<boolean>('showing') !== false) return
+
+    for (const overlay of overlays)
+        if (overlay.kind === 'alert' && waits(overlay)) showDialog(overlay)
+    publish([...overlays])
+}
+
+/** A sheet that Phoenix draws itself, which Discord's code opens by a name, such as the menu of a message. */
+export interface PhoenixSheet {
+    readonly key: string
+    /** Draws the component of the sheet, which holds what plugins add to it. */
+    open(Sheet: React.ComponentType<any>, props: AnyProps): void
+    close(): void
+}
+
+/** The sheet of Phoenix that is open. It is below every sheet of Duskcord. */
+let phoenixSheet: PhoenixSheet | undefined
+
+/** Phoenix opened a sheet of its own, or closed it. */
+export function setPhoenixSheet(sheet: PhoenixSheet | undefined) {
+    phoenixSheet = sheet
+}
+
+function closePhoenixSheet() {
+    const sheet = phoenixSheet
+    phoenixSheet = undefined
+    sheet?.close()
+}
+
 function open(overlay: Overlay, stacking?: string) {
     let next = overlays.filter(other => other.key !== overlay.key)
 
     // Discord shows one sheet at a time unless it is asked to stack them
     if (overlay.kind === 'sheet') {
-        if (stacking === 'replaceAll')
+        if (stacking === 'replaceAll') {
             next = next.filter(other => other.kind !== 'sheet')
-        else if (stacking !== 'stack') {
+            closePhoenixSheet()
+        } else if (stacking !== 'stack') {
             const top = next.findLastIndex(other => other.kind === 'sheet')
             if (top !== -1) next = next.filter((_, index) => index !== top)
+            else closePhoenixSheet()
         }
     } else {
         tellWatchers(watcher => watcher.opened(overlay.key))
@@ -124,6 +230,7 @@ function open(overlay: Overlay, stacking?: string) {
 
 /** Android's dialog has room for three buttons. */
 const MaxDialogButtons = 3
+let nextDialog = 1
 
 /** What the app answers for a dialog that Android couldn't show, as when no activity is on the screen. */
 const DialogNotShown = -2
@@ -132,7 +239,8 @@ const DialogNotShown = -2
  * Shows an alert as an Android dialog. The alert runs as a React tree that draws nothing, where Discord's alert and
  * its buttons tell their texts and what a press does.
  *
- * Returns false for an alert that isn't made of these parts. It waits as a sheet then.
+ * Returns false for an alert that isn't made of these parts, and for one that holds more than a dialog can show, such
+ * as a field for a text. It is a sheet then.
  */
 function showDialog(overlay: Overlay): boolean {
     const parts: DialogParts = { buttons: [] }
@@ -143,7 +251,7 @@ function showDialog(overlay: Overlay): boolean {
             <ThemeRoot>
                 <DialogContext.Provider value={parts}>
                     <AlertContext.Provider
-                        value={{ close: () => close(overlay.key) }}
+                        value={{ close: () => closeThis(overlay) }}
                     >
                         {overlay.element}
                     </AlertContext.Provider>
@@ -159,12 +267,18 @@ function showDialog(overlay: Overlay): boolean {
     }
 
     const { modal } = parts
-    if (!modal) {
+    const isPlain =
+        parts.buttons.length <= MaxDialogButtons &&
+        !root.surface.children.length &&
+        isOnlyText([modal?.title, modal?.content, modal?.extraContent])
+    // Without a place for a sheet, the question alone is better than none
+    if (!modal || (!isPlain && asksPhoenix())) {
         root.unmount()
         return false
     }
 
-    overlay.dialog = root
+    const id = nextDialog++
+    overlay.dialog = { root, id }
     const buttons = parts.buttons.slice(0, MaxDialogButtons)
 
     callAppLater<number>(
@@ -178,16 +292,16 @@ function showDialog(overlay: Overlay): boolean {
             style: button.variant === 'destructive' ? 'destructive' : 'default',
         })),
         overlay.dismissable,
+        id,
     ).then(chosen => {
         // Its own code closed the alert while the dialog showed
         if (!overlays.includes(overlay)) return
 
         if (chosen === DialogNotShown) {
-            // It waits as a sheet, for the next view of Duskcord
+            // It waits as a sheet, for a view that it can hang on
             root.unmount()
             overlay.dialog = undefined
-            overlays = [...overlays]
-            for (const listener of [...listeners]) listener()
+            publish([...overlays])
             return
         }
 
@@ -202,7 +316,7 @@ function showDialog(overlay: Overlay): boolean {
 
 /** Runs what a button of a dialog does and closes the alert after it, as a button of an alert on a sheet does. */
 function pressDialogButton(overlay: Overlay, button?: DialogButton) {
-    const done = () => close(overlay.key)
+    const done = () => closeThis(overlay)
     let result: unknown
 
     try {
@@ -224,6 +338,12 @@ function close(key: string) {
         change(overlays.filter(overlay => overlay.key !== key))
 }
 
+/** Closes this one, and not another one that opened under its key since. */
+function closeThis(overlay: Overlay) {
+    if (overlays.includes(overlay))
+        change(overlays.filter(other => other !== overlay))
+}
+
 export const ActionSheetActionCreators = {
     openLazy(
         sheet: Promise<{ default: React.ComponentType<any> }>,
@@ -231,8 +351,13 @@ export const ActionSheetActionCreators = {
         props?: AnyProps,
         stacking?: string,
     ) {
+        // The one of now, as the user can close it before the component is there
+        const own = phoenixSheet?.key === key ? phoenixSheet : undefined
+
         Promise.resolve(sheet).then(
-            ({ default: Sheet }) =>
+            ({ default: Sheet }) => {
+                if (own) return own.open(Sheet, props ?? {})
+
                 open(
                     {
                         key,
@@ -241,7 +366,8 @@ export const ActionSheetActionCreators = {
                         dismissable: true,
                     },
                     stacking,
-                ),
+                )
+            },
             error =>
                 hostLog(
                     LogLevel.Error,
@@ -252,10 +378,13 @@ export const ActionSheetActionCreators = {
     hideActionSheet(key?: string) {
         const target =
             key ?? overlays.findLast(overlay => overlay.kind === 'sheet')?.key
-        if (target !== undefined) close(target)
+        if (target === undefined || target === phoenixSheet?.key)
+            closePhoenixSheet()
+        else close(target)
     },
     hideAllActionSheets() {
         change(overlays.filter(overlay => overlay.kind !== 'sheet'))
+        closePhoenixSheet()
     },
     setActionSheetZIndex() {},
     resetActionSheetsForAppEntryKey() {},
@@ -314,8 +443,24 @@ export const ToastActionCreators = {
 /** The sheet that holds what is drawn inside it, for the calls that close it. */
 const OverlayContext = createContext<Overlay | null>(null)
 
-// Hosts in the order they came on screen. The last one shows the overlays.
-let hosts: number[] = []
+/** Closes a sheet or an alert whose component failed, as it would stay empty. */
+function failed(overlay: Overlay, error: unknown) {
+    const { key, kind } = overlay
+    hostLog(
+        LogLevel.Error,
+        `The ${kind} ${key} failed and closes: ${describe(error)}`,
+    )
+    closeThis(overlay)
+}
+
+interface Host {
+    id: number
+    /** Over Phoenix's own screens. */
+    onPhoenix: boolean
+}
+
+// In the order they came on screen. The last one of its kind shows the overlays.
+let hosts: readonly Host[] = []
 let nextHost = 1
 const hostListeners = new Set<() => void>()
 
@@ -324,35 +469,43 @@ const subscribeHosts = (listener: () => void) => {
     return () => void hostListeners.delete(listener)
 }
 
-function setHosts(next: number[]) {
+function setHosts(next: readonly Host[]) {
     hosts = next
     for (const listener of [...hostListeners]) listener()
 }
 
+const activeHost = () =>
+    hosts.findLast(host => host.onPhoenix === isOnPhoenix)?.id
+
+function subscribeActive(listener: () => void) {
+    const ends = [subscribe(listener), subscribeHosts(listener)]
+    return () => {
+        for (const end of ends) end()
+    }
+}
+
 /**
- * Where sheets hang on. Every page of Duskcord and its section in the settings have one. The one that came on
- * screen last shows the sheets.
+ * Where sheets hang on. Every page of Duskcord and its section in the settings have one, and Phoenix's screens get
+ * one while a sheet needs it, see `screens/sheets.tsx`. One of them shows the sheets, so each is drawn once: the one
+ * over Phoenix's screens while no view of Duskcord shows, else the one that came on screen last.
  */
-export function OverlayOutlet() {
+export function OverlayOutlet({ onPhoenix = false }: { onPhoenix?: boolean }) {
     useLightTheme()
     const id = useRef(0)
     if (!id.current) id.current = nextHost++
 
     useEffect(() => {
-        const own = id.current
+        const own = { id: id.current, onPhoenix }
         setHosts([...hosts, own])
         return () => setHosts(hosts.filter(host => host !== own))
-    }, [])
+    }, [onPhoenix])
 
     const shown = useSyncExternalStore(subscribe, () => overlays)
-    const active = useSyncExternalStore(
-        subscribeHosts,
-        () => hosts[hosts.length - 1],
-    )
+    const active = useSyncExternalStore(subscribeActive, activeHost)
     if (active !== id.current) return null
 
     return shown
-        .filter(overlay => !overlay.dialog)
+        .filter(overlay => waits(overlay) || worksHere(overlay))
         .map(overlay => (
             <sheet
                 key={overlay.key}
@@ -377,9 +530,18 @@ export function OverlayOutlet() {
                     <view direction="column" width="fill" align="stretch">
                         <OverlayContext.Provider value={overlay}>
                             <AlertContext.Provider
-                                value={{ close: () => close(overlay.key) }}
+                                value={{
+                                    close: () => closeThis(overlay),
+                                    pressed(button) {
+                                        const outlet = id.current
+                                        overlay.pressed = { button, outlet }
+                                    },
+                                    working: overlay.pressed?.button,
+                                }}
                             >
-                                {overlay.element}
+                                <Guard failed={error => failed(overlay, error)}>
+                                    {overlay.element}
+                                </Guard>
                             </AlertContext.Provider>
                         </OverlayContext.Provider>
                     </view>
@@ -390,21 +552,20 @@ export function OverlayOutlet() {
 
 /**
  * Closes the sheets and alerts that the user may close, as when the screen below them goes away. An alert that
- * has to be answered stays, and shows again on the next view of Duskcord.
+ * has to be answered stays, see {@link viewsShown}. So does one that Android shows, which hangs on no screen.
  */
 export function closeOverlaysOfUser() {
-    if (overlays.some(overlay => overlay.dismissable))
-        change(overlays.filter(overlay => !overlay.dismissable))
-}
-
-/** Whether a sheet or an alert waits or shows. */
-export function hasOverlays() {
-    return overlays.length > 0
+    const stay = overlays.filter(
+        overlay => !overlay.dismissable || overlay.dialog,
+    )
+    if (stay.length !== overlays.length) change(stay)
 }
 
 /** Closes the top sheet or alert that the user may close. Returns whether there was one. */
 export function closeTopOverlay(): boolean {
-    const top = overlays[overlays.length - 1]
+    const top = overlays.findLast(
+        overlay => waits(overlay) || worksHere(overlay),
+    )
     if (!top) return false
     if (top.dismissable) close(top.key)
     return true
@@ -432,15 +593,19 @@ export const ActionSheet = forwardRef(function ActionSheet(
             expandActionSheet() {},
             collapseActionSheet() {},
             snapToIndex() {},
-            closeActionSheet: () => overlay && close(overlay.key),
+            closeActionSheet: () => overlay && closeThis(overlay),
         }),
         [overlay],
     )
 
-    // Runs when the sheet goes away, in whatever way
-    const dismissed = useRef(onDismiss)
-    dismissed.current = onDismiss
-    useEffect(() => () => void dismissed.current?.(), [])
+    // Runs when the sheet goes away, in whatever way. One that only moves to another view is drawn anew there.
+    const latest = useRef(onDismiss)
+    latest.current = onDismiss
+    useEffect(() => {
+        const tell = () => latest.current?.()
+        if (!overlay) return tell
+        overlay.tellFrame = tell
+    }, [overlay])
 
     return (
         <View
